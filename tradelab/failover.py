@@ -1,9 +1,11 @@
 """Laptop <-> Android phone failover for the intraday paper-trading loop.
 
-Shared store: a PRIVATE git repo (your personal account), cloned on both devices at [failover] state_dir.
-  lease/<date>.json      who trades today: {"runner": "laptop"|"phone", "heartbeat": ISO time}
-  state/state.json.gz    trading state (trades, predictions, calls, post-mortems, learning status)
-  state/bars_<date>.json.gz   that day's 1-minute bars (for reports and post-mortems)
+Shared store: the `state` branch of the code repo, cloned on both devices at [failover] state_dir.
+The code is public; the results are not: every state file is AES-256 encrypted with a key that only
+your laptop and phone hold (~/.tradelab/state.key). Without the key the files are unreadable.
+  lease/<date>.json           who trades today: {"runner": "laptop"|"phone", "heartbeat": ISO time} (plain)
+  state/state.json.gz.enc     trading state (trades, predictions, calls, post-mortems, learning status)
+  state/bars_<date>.json.gz.enc   that day's 1-minute bars (for reports and post-mortems)
 
 Rules
   - Exactly one runner trades per day: the one holding a fresh lease (heartbeat newer than stale_minutes).
@@ -44,7 +46,62 @@ def cfg() -> dict:
 
 
 def enabled() -> bool:
-    return (cfg()["state_dir"] / ".git").exists()
+    return (cfg()["state_dir"] / ".git").exists() and key_file().exists()
+
+
+# ------------------------------------------------------------------ encryption
+# Results live on the public repo's `state` branch, so every state file is AES-256 encrypted (openssl,
+# PBKDF2). Only devices holding the key file can read them. Lease files (runner + time) stay plain.
+
+def key_file() -> Path:
+    return Path(os.environ.get("TRADELAB_STATE_KEY", os.path.expanduser("~/.tradelab/state.key")))
+
+
+def make_key() -> str:
+    import secrets
+    f = key_file()
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(secrets.token_urlsafe(32))
+        f.chmod(0o600)
+    return f.read_text().strip()
+
+
+def _openssl() -> str:
+    for c in (shutil.which("openssl"), "/opt/homebrew/bin/openssl", "/usr/local/bin/openssl", "/usr/bin/openssl"):
+        if c and Path(c).exists():
+            return c
+    raise RuntimeError("openssl not found")
+
+
+def _crypt(src: Path, dst: Path, decrypt: bool) -> None:
+    args = [_openssl(), "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-salt",
+            "-pass", f"file:{key_file()}", "-in", str(src), "-out", str(dst)]
+    if decrypt:
+        args.insert(2, "-d")
+    subprocess.run(args, check=True, capture_output=True, timeout=120)
+
+
+def _write_json(path: Path, data) -> None:
+    """Write gzip JSON, encrypt to path.enc, remove the plain file."""
+    plain = path.with_suffix(path.suffix + ".tmp")
+    with gzip.open(plain, "wt") as fh:
+        json.dump(data, fh, default=str)
+    _crypt(plain, path.with_name(path.name + ".enc"), decrypt=False)
+    plain.unlink()
+
+
+def _read_json(path: Path):
+    enc = path.with_name(path.name + ".enc")
+    if not enc.exists():
+        return None
+    plain = path.with_suffix(path.suffix + ".tmp")
+    _crypt(enc, plain, decrypt=True)
+    try:
+        with gzip.open(plain, "rt") as fh:
+            return json.load(fh)
+    finally:
+        plain.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ git
@@ -137,33 +194,28 @@ def export_state(con: sqlite3.Connection, d: date | None = None) -> None:
     kv["rows"] = [r for r in kv["rows"] if not str(r[0]).startswith(KV_SKIP_PREFIX)]
     data["kv"] = kv
     data["_meta"] = {"exported_at": now().isoformat(timespec="seconds"), "runner": cfg()["runner"]}
-    with gzip.open(sd / "state.json.gz", "wt") as fh:
-        json.dump(data, fh, default=str)
+    _write_json(sd / "state.json.gz", data)
     if d:
         t0 = int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())   # ts = IST clock as epoch
         bars = _rows(con, "intraday_bars", "WHERE ts>=? AND ts<?", (t0, t0 + 86400)) \
             if _has(con, "intraday_bars") else None
         if bars and bars["rows"]:
-            with gzip.open(sd / f"bars_{d.isoformat()}.json.gz", "wt") as fh:
-                json.dump(bars, fh, default=str)
+            _write_json(sd / f"bars_{d.isoformat()}.json.gz", bars)
 
 
 def import_state(con: sqlite3.Connection, d: date | None = None) -> int:
     """Upsert the shared state into the local DB. Returns rows applied."""
     sd = cfg()["state_dir"] / "state"
-    f = sd / "state.json.gz"
-    if not f.exists():
+    data = _read_json(sd / "state.json.gz")
+    if data is None:
         return 0
-    with gzip.open(f, "rt") as fh:
-        data = json.load(fh)
     if (data.get("_meta") or {}).get("runner") == cfg()["runner"] and _local_newer(con, data):
         return 0
     n = 0
     files = [(t, data[t]) for t in (*STATE_TABLES, "kv") if t in data]
-    bf = sd / f"bars_{d.isoformat()}.json.gz" if d else None
-    if bf and bf.exists():
-        with gzip.open(bf, "rt") as fh:
-            files.append(("intraday_bars", json.load(fh)))
+    bars = _read_json(sd / f"bars_{d.isoformat()}.json.gz") if d else None
+    if bars:
+        files.append(("intraday_bars", bars))
     for table, blob in files:
         if table == "postmortems":
             from .postmortem import SCHEMA

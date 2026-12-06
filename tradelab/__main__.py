@@ -10,6 +10,7 @@
   holidays                 refresh NSE trading holidays
   eod [--date YYYY-MM-DD]  after-close job: load data, manage swing trades, scan for next session, report
   failover [--role laptop|phone]  start-of-day runner: trades unless the other device is alive (see failover.py)
+  state-key                create/show the key that encrypts results on the public repo's state branch
   sync-in / sync-out       import / push shared state (private state repo)
   live                     market-hours intraday loop (run from 09:10; exits after the close)
   archive [--date]         save 1-minute bars for the watchlist
@@ -59,6 +60,10 @@ def main() -> None:
     elif a.cmd == "failover":
         from . import failover
         print(failover.run(a.role, _d(a.date)))
+    elif a.cmd == "state-key":
+        from . import failover
+        print(failover.make_key())
+        print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
     elif a.cmd == "sync-in":
         from . import failover
         print(f"imported {failover.sync_in(_d(a.date))} rows" if failover.enabled() else "failover not configured")

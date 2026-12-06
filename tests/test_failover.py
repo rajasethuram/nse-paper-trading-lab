@@ -16,6 +16,9 @@ def test_decide_standby_only_when_other_is_fresh():
 
 
 def test_state_roundtrip_through_git(tmp_path, monkeypatch):
+    keyf = tmp_path / "k"
+    keyf.write_text("test-key-123")
+    monkeypatch.setenv("TRADELAB_STATE_KEY", str(keyf))
     remote, a, b = tmp_path / "remote.git", tmp_path / "a", tmp_path / "b"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     for clone in (a, b):
@@ -39,3 +42,6 @@ def test_state_roundtrip_through_git(tmp_path, monkeypatch):
     con.execute("DELETE FROM trades WHERE symbol='FOX'")
     assert failover.import_state(con) > 0
     assert con.execute("SELECT COUNT(*) FROM trades WHERE symbol='FOX'").fetchone()[0] == 1
+
+    raw = (b / "state" / "state.json.gz.enc").read_bytes()
+    assert b"FOX" not in raw and not (b / "state" / "state.json.gz").exists()     # encrypted, no plain copy

@@ -1,26 +1,33 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # One-time setup of the paper-trading backup runner on an Android phone (Termux from F-Droid).
 # Paper trading only: nothing here can place real orders.
-# Usage (inside Termux):  bash setup.sh git@github.com:<you>/tradelab-state.git
+# Usage (inside Termux):  bash setup.sh
+# Results are shared through the code repo's `state` branch, AES-encrypted with the key from the laptop
+# (run `python -m tradelab state-key` on the laptop and type it here when asked).
 set -euo pipefail
-STATE_REPO="${1:?give the PRIVATE state repo SSH url}"
 CODE_REPO="https://github.com/rajasethuram/nse-paper-trading-lab.git"
+STATE_REPO="git@github.com:rajasethuram/nse-paper-trading-lab.git"
 
 pkg update -y
-pkg install -y python git openssh termux-api termux-services cronie python-numpy
+pkg install -y python git openssh openssl-tool termux-api termux-services cronie python-numpy
 pip install --upgrade pip
 pkg install -y python-pandas 2>/dev/null || pip install pandas      # pip build takes ~20 min on a phone
 pip install httpx
 
-# deploy key for the private state repo (add the printed public key on GitHub: repo > Settings > Deploy keys,
-# tick "Allow write access")
+# deploy key so the phone can push the encrypted state branch (GitHub: nse-paper-trading-lab > Settings >
+# Deploy keys > Add, tick "Allow write access")
 [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -C "tradelab-phone"
-echo; echo "=== add this deploy key (write access) to the PRIVATE state repo, then press Enter ==="
+echo; echo "=== add this deploy key (write access) to nse-paper-trading-lab, then press Enter ==="
 cat ~/.ssh/id_ed25519.pub; read -r _
 
 cd ~
 [ -d tradelab ] || git clone "$CODE_REPO" tradelab
-[ -d tradelab-state ] || git clone "$STATE_REPO" tradelab-state
+[ -d tradelab-state ] || git clone -b state --single-branch "$STATE_REPO" tradelab-state
+mkdir -p ~/.tradelab
+if [ ! -f ~/.tradelab/state.key ]; then
+  read -r -p "Type the state key shown by 'python -m tradelab state-key' on the laptop: " KEY
+  printf '%s' "$KEY" > ~/.tradelab/state.key; chmod 600 ~/.tradelab/state.key
+fi
 git -C tradelab-state config user.name "tradelab-phone"
 git -C tradelab-state config user.email "tradelab-phone@localhost"
 

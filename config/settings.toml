@@ -104,8 +104,8 @@ request_gap_seconds = 0.35         # be polite to NSE
 slab_rate_pct = 30.0
 
 [failover]
-# Laptop <-> Android phone failover (tradelab/failover.py). Off until state_dir is a git clone of your
-# PRIVATE state repo. Each device sets its role with TRADELAB_RUNNER=laptop|phone (or the line below).
+# Laptop <-> Android phone failover (tradelab/failover.py). Off until state_dir is a clone of this repo's
+# `state` branch AND ~/.tradelab/state.key exists (results are AES-encrypted there; code stays public). Each device sets its role with TRADELAB_RUNNER=laptop|phone (or the line below).
 state_dir = "~/tradelab-state"
 runner = "laptop"
 heartbeat_minutes = 5
