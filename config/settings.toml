@@ -1,0 +1,98 @@
+# NSE Paper Trading Lab — settings
+# Personal paper trading only. No real orders are ever placed.
+# Every rule that can go stale carries a source and an as-of date: re-check them.
+
+[account]
+virtual_capital = 1000000          # Rs 10 lakh
+risk_per_trade_pct = 1.0           # 1% of capital at risk per trade
+daily_loss_cap_pct = 3.0           # stop new entries after a 3% loss in a day
+max_entries_per_day = 5
+max_sector_pct = 25.0              # max share of capital in one sector
+cash_buffer_pct = 5.0              # never use the last 5% of cash
+min_reward_risk = 1.5
+
+[paths]
+db = "data/tradelab.sqlite"
+cache_dir = "data/cache"
+reports_dir = "reports"
+
+[market]
+timezone = "Asia/Kolkata"
+pre_open_start = "09:00"
+open = "09:15"
+close = "15:30"
+intraday_first_entry = "09:30"
+intraday_last_entry = "14:30"
+# Zerodha MIS auto square-off; source: india-day-trader-skill (Oct 2026), verify on support.zerodha.com
+mis_squareoff_cas = "15:12"        # closing-auction (F&O) stocks
+mis_squareoff_other = "15:25"
+flat_by_cas = "15:00"              # our own exit time, before broker square-off
+flat_by_other = "15:10"
+
+[liquidity]
+min_price = 20.0
+min_turnover_cr = 5.0              # 20-day average traded value, Rs crore
+
+[slippage]
+intraday_round_trip_pct = 0.04
+delivery_per_side_pct = 0.05
+fo_per_side_pct = 0.03
+
+# Charges: Zerodha-style schedule. Source: india-day-trader-skill + market-lab (as of Oct-Nov 2026).
+# F&O STT rates may have changed in Budget 2026 — verify against a real contract note.
+[charges.equity_delivery]
+brokerage_flat = 0.0
+brokerage_pct = 0.0
+brokerage_cap = 0.0
+stt_buy_pct = 0.1
+stt_sell_pct = 0.1
+exchange_pct = 0.00297
+sebi_per_crore = 10.0
+stamp_buy_pct = 0.015
+gst_pct = 18.0
+dp_charge_per_sell = 15.93
+
+[charges.equity_intraday]
+brokerage_flat = 0.0
+brokerage_pct = 0.03
+brokerage_cap = 20.0
+stt_buy_pct = 0.0
+stt_sell_pct = 0.025
+exchange_pct = 0.00297
+sebi_per_crore = 10.0
+stamp_buy_pct = 0.003
+gst_pct = 18.0
+dp_charge_per_sell = 0.0
+
+[charges.futures]
+brokerage_flat = 0.0
+brokerage_pct = 0.03
+brokerage_cap = 20.0
+stt_buy_pct = 0.0
+stt_sell_pct = 0.02
+exchange_pct = 0.00173
+sebi_per_crore = 10.0
+stamp_buy_pct = 0.002
+gst_pct = 18.0
+dp_charge_per_sell = 0.0
+
+[charges.options]                  # percentages apply to premium turnover
+brokerage_pct = 0.0
+brokerage_cap = 0.0
+brokerage_flat = 20.0
+stt_buy_pct = 0.0
+stt_sell_pct = 0.1
+exchange_pct = 0.03503
+sebi_per_crore = 10.0
+stamp_buy_pct = 0.003
+gst_pct = 18.0
+dp_charge_per_sell = 0.0
+
+[data]
+# NSE public archive (same source stockmcp uses). UDiFF bhavcopy format since July 2024.
+bhavcopy_cm_url = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{yyyymmdd}_F_0000.csv.zip"
+bhavcopy_fo_url = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{yyyymmdd}_F_0000.csv.zip"
+holidays_url = "https://www.nseindia.com/api/holiday-master?type=trading"
+chart_base = "https://charting.nseindia.in"
+user_agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+request_gap_seconds = 0.35         # be polite to NSE

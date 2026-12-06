@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0e">
+<title>NSE Paper Trading Lab</title>
+<style>
+  :root{--bg:#0b0c0e;--card:#15171b;--line:#24272d;--ink:#e9eaec;--mute:#8b9098;--up:#3fbf7f;--down:#e5534b;--warn:#e3a53b;--acc:#7c8cff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+  header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.2px}
+  nav{display:flex;gap:6px;flex-wrap:wrap}
+  nav a{color:var(--mute);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:13px}
+  nav a.on,nav a:hover{background:var(--card);color:var(--ink)}
+  .status{margin-left:auto;font-size:12px;color:var(--mute)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mute)}
+  main{padding:20px 24px;display:grid;grid-template-columns:repeat(12,1fr);gap:16px;max-width:1400px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+  .card h2{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.6px;margin:0 0 12px}
+  .c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+  @media(max-width:900px){main{grid-template-columns:1fr;padding:12px}.card{grid-column:span 1!important}header{flex-wrap:wrap}}
+  .big{font-size:34px;font-weight:650;letter-spacing:-.5px}
+  .sub{color:var(--mute);font-size:12px}
+  .up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--mute);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  .chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#23262c;color:var(--mute)}
+  .chip.triggered,.chip.promoted,.chip.active{background:rgba(63,191,127,.15);color:var(--up)}
+  .chip.blocked,.chip.disabled{background:rgba(229,83,75,.15);color:var(--down)}
+  .chip.pending,.chip.learning{background:rgba(227,165,59,.15);color:var(--warn)}
+  .row{display:flex;gap:18px;flex-wrap:wrap}
+  .kv{min-width:120px}
+  .bar{height:8px;border-radius:999px;background:#23262c;overflow:hidden;margin-top:6px}
+  .bar>i{display:block;height:100%}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(22px,1fr));gap:5px}
+  .tile{aspect-ratio:1;border-radius:6px;background:#23262c}
+  .why{color:var(--mute);font-size:12px;max-width:380px}
+  .empty{color:var(--mute);font-size:13px;padding:8px 0}
+  pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:#c9ccd1;margin:0;max-height:520px;overflow:auto}
+  footer{color:var(--mute);font-size:12px;text-align:center;padding:16px 24px 32px}
+  section[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>NSE Paper Trading Lab</h1>
+  <nav id="nav">
+    <a href="#home" class="on">Home</a><a href="#predictions">Predictions</a><a href="#trades">Trades</a>
+    <a href="#lab">Lab</a><a href="#journal">Report</a>
+  </nav>
+  <div class="status" id="status"><span class="dot"></span>loading…</div>
+</header>
+
+<section id="home"><main>
+  <div class="card c4">
+    <h2>Account (virtual)</h2>
+    <div class="big" id="equity">—</div>
+    <div class="sub" id="equity-sub"></div>
+    <div class="row" style="margin-top:14px">
+      <div class="kv"><div class="sub">Today net</div><div id="today-net" style="font-size:18px">—</div></div>
+      <div class="kv"><div class="sub">Free cash</div><div id="cash" style="font-size:18px">—</div></div>
+      <div class="kv"><div class="sub">Open risk</div><div id="open-risk" style="font-size:18px">—</div></div>
+    </div>
+  </div>
+  <div class="card c4">
+    <h2>Risk used today</h2>
+    <svg viewBox="0 0 200 116" width="100%" style="max-width:260px;display:block;margin:0 auto" aria-label="risk gauge">
+      <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#23262c" stroke-width="14" stroke-linecap="round"/>
+      <path id="gauge" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--up)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 999"/>
+      <text id="gauge-txt" x="100" y="92" text-anchor="middle" fill="var(--ink)" font-size="26" font-weight="650">0%</text>
+    </svg>
+    <div class="sub" style="text-align:center" id="gauge-sub"></div>
+  </div>
+  <div class="card c4">
+    <h2>Market</h2>
+    <div id="indices" class="row"></div>
+    <div class="sub" style="margin-top:14px">Breadth (all EQ stocks, last session)</div>
+    <div class="bar"><i id="breadth-bar" style="width:0;background:var(--up)"></i></div>
+    <div class="sub" id="breadth-txt" style="margin-top:6px"></div>
+  </div>
+  <div class="card c8">
+    <h2>Equity curve (closed trades, after charges)</h2>
+    <svg id="curve" viewBox="0 0 800 220" width="100%" preserveAspectRatio="none" aria-label="equity curve"></svg>
+    <div class="empty" id="curve-empty">No closed trades yet.</div>
+  </div>
+  <div class="card c4">
+    <h2>Win / loss calendar</h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="sub" style="margin-top:10px">One tile per day with closed trades: green = net gain, red = net loss.</div>
+  </div>
+  <div class="card c12">
+    <h2>Latest predictions</h2>
+    <div id="pred-home"></div>
+  </div>
+</main></section>
+
+<section id="predictions" hidden><main><div class="card c12"><h2>Predictions</h2><div id="pred-all"></div></div></main></section>
+<section id="trades" hidden><main>
+  <div class="card c12"><h2>Open positions</h2><div id="open"></div></div>
+  <div class="card c12"><h2>Closed trades</h2><div id="closed"></div></div>
+</main></section>
+<section id="lab" hidden><main>
+  <div class="card c12"><h2>Setup scorecard</h2><div id="setups"></div>
+    <div class="sub" style="margin-top:10px">A setup is judged after 30 closed trades: disabled if average net R &lt; 0; promoted if t-stat ≥ 3.</div></div>
+  <div class="card c12"><h2>Engine log</h2><div id="log"></div></div>
+</main></section>
+<section id="journal" hidden><main><div class="card c12"><h2>Daily report</h2><pre id="report"></pre></div></main></section>
+
+<footer id="disc">For personal education and research only. Not investment advice. Paper trading only.</footer>
+
+<script>
+const inr = (x, d=0) => x==null ? "—" : "₹" + Number(x).toLocaleString("en-IN", {maximumFractionDigits:d});
+const sign = x => x>0 ? "up" : x<0 ? "down" : "";
+const arrow = x => x>0 ? "▲" : x<0 ? "▼" : "";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const get = u => fetch(u).then(r => r.ok ? (u.includes("/report") ? r.text() : r.json()) : Promise.reject(r.status));
+
+function table(cols, rows){
+  if(!rows.length) return '<div class="empty">Nothing yet.</div>';
+  return `<div style="overflow-x:auto"><table><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr>${
+    rows.map(r=>`<tr>${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+
+const predCols = [
+  ["Session", p=>esc(p.session_date)], ["Symbol", p=>`<b>${esc(p.symbol)}</b>`], ["Setup", p=>esc(p.setup)],
+  ["Ref", p=>p.trigger_price], ["Stop", p=>p.stop], ["Target", p=>p.target],
+  ["Status", p=>`<span class="chip ${esc(p.status)}">${esc(p.status)}</span>`],
+  ["Why", p=>`<div class="why">${esc((p.reasons||[]).join(" · "))}${p.status_note?`<br><span class="warn">${esc(p.status_note)}</span>`:""}</div>`]];
+
+async function load(){
+  try{
+    const s = await get("/api/summary");
+    const m = s.market;
+    document.getElementById("status").innerHTML =
+      `<span class="dot" style="background:${m.is_open?"var(--up)":"var(--mute)"}"></span>${m.state}${m.reason?" · "+m.reason:""} · data ${s.data_as_of||"none"} · next ${m.next_session}`;
+    const a = s.account, pnl = a.equity - a.start;
+    document.getElementById("equity").textContent = inr(a.equity);
+    document.getElementById("equity-sub").innerHTML = `<span class="${sign(pnl)}">${arrow(pnl)} ${inr(pnl)}</span> since start (${inr(a.start)})`;
+    document.getElementById("today-net").innerHTML = `<span class="${sign(a.today_net)}">${arrow(a.today_net)} ${inr(a.today_net)}</span>`;
+    document.getElementById("cash").textContent = inr(a.cash_free);
+    document.getElementById("open-risk").textContent = inr(a.open_risk);
+    const pct = Math.min(1, a.risk_used_today / (a.risk_cap_today||1)), len = Math.PI*80;
+    const g = document.getElementById("gauge");
+    g.setAttribute("stroke-dasharray", `${(len*pct).toFixed(1)} 999`);
+    g.setAttribute("stroke", pct<.5?"var(--up)":pct<.85?"var(--warn)":"var(--down)");
+    document.getElementById("gauge-txt").textContent = Math.round(pct*100)+"%";
+    document.getElementById("gauge-sub").textContent = `${inr(a.risk_used_today)} of ${inr(a.risk_cap_today)} daily cap · ${a.entries_today}/${a.max_entries} entries`;
+    document.getElementById("indices").innerHTML = s.indices.length ? s.indices.map(i=>{
+      const ch = i.close - i.prev_close, pc = i.prev_close ? ch/i.prev_close*100 : 0;
+      return `<div class="kv"><div class="sub">${esc(i.name)}</div><div style="font-size:18px">${Number(i.close).toLocaleString("en-IN")}</div><div class="sub ${sign(ch)}">${arrow(ch)} ${pc.toFixed(2)}%</div></div>`;}).join("")
+      : '<div class="empty">Run backfill to load index data.</div>';
+    const b = s.breadth, up = b.total ? b.up/b.total*100 : 0;
+    document.getElementById("breadth-bar").style.width = up+"%";
+    document.getElementById("breadth-txt").textContent = b.total ? `${b.up} up · ${b.down} down · ${up.toFixed(0)}% advancing` : "";
+    const ec = s.equity_curve, svg = document.getElementById("curve");
+    document.getElementById("curve-empty").style.display = ec.length ? "none" : "block";
+    if(ec.length){
+      const ys = [a.start, ...ec.map(e=>e.equity)], lo = Math.min(...ys), hi = Math.max(...ys), span = (hi-lo)||1;
+      const pts = ys.map((y,i)=>`${(i/(ys.length-1||1))*780+10},${210-(y-lo)/span*190}`).join(" ");
+      svg.innerHTML = `<line x1="10" x2="790" y1="${210-(a.start-lo)/span*190}" y2="${210-(a.start-lo)/span*190}" stroke="#2a2d33" stroke-dasharray="4 4"/>
+        <polyline points="${pts}" fill="none" stroke="${pnl>=0?"var(--up)":"var(--down)"}" stroke-width="2"/>`;
+    }
+    const cal = await get("/api/calendar");
+    document.getElementById("tiles").innerHTML = cal.map(c=>`<div class="tile" title="${esc(c.d)}: ${c.n} trades, ${inr(c.net)}" style="background:${c.net>0?"var(--up)":c.net<0?"var(--down)":"#23262c"};opacity:${Math.min(1,.35+Math.abs(c.net)/20000)}"></div>`).join("") || '<div class="empty">No days yet.</div>';
+    const preds = await get("/api/predictions");
+    document.getElementById("pred-home").innerHTML = table(predCols, preds.slice(0,12));
+    document.getElementById("pred-all").innerHTML = table(predCols, preds);
+    const tr = await get("/api/trades");
+    const open = tr.filter(t=>t.status==="open"), closed = tr.filter(t=>t.status==="closed");
+    document.getElementById("open").innerHTML = table([["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)],["Qty",t=>t.qty],
+      ["Entry",t=>t.entry_price],["Stop",t=>t.stop],["Target",t=>t.target],["Since",t=>esc(t.entry_time.slice(0,16))],["Source",t=>esc(t.data_source)]], open);
+    document.getElementById("closed").innerHTML = table([["Exit",t=>esc((t.exit_time||"").slice(0,16))],["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)],
+      ["Qty",t=>t.qty],["Entry",t=>t.entry_price],["Exit price",t=>t.exit_price],["Reason",t=>esc(t.exit_reason)],["Charges",t=>inr(t.charges,2)],
+      ["Net",t=>`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(t.net_pnl)}</span>`],["Net R",t=>`<span class="${sign(t.r_net)}">${t.r_net}</span>`]], closed);
+    const st = await get("/api/setups");
+    document.getElementById("setups").innerHTML = table([["Setup",r=>`<b>${esc(r.setup)}</b>`],["Style",r=>esc(r.style)],["Trades",r=>r.trades],
+      ["Win %",r=>r.win_rate],["Avg net R",r=>`<span class="${sign(r.avg_r_net)}">${r.avg_r_net}</span><div class="bar" style="width:120px"><i style="width:${Math.min(100,Math.abs(r.avg_r_net)*50)}%;background:${r.avg_r_net>=0?"var(--up)":"var(--down)"}"></i></div>`],
+      ["Avg gross R",r=>r.avg_r_gross],["Net P&L",r=>inr(r.net_pnl)],["Max DD",r=>inr(r.max_drawdown)],["t",r=>r.t_stat],["Status",r=>`<span class="chip ${esc(r.status)}">${esc(r.status)}</span>`]], st);
+    const lg = await get("/api/log?limit=60");
+    document.getElementById("log").innerHTML = table([["Time",l=>esc(l.ts.slice(5,19).replace("T"," "))],["Level",l=>`<span class="${l.level==="error"?"down":l.level==="warning"?"warn":""}">${esc(l.level)}</span>`],["Kind",l=>esc(l.kind)],["Message",l=>esc(l.message)]], lg);
+    document.getElementById("report").textContent = await get("/api/report");
+    document.getElementById("disc").textContent = s.disclaimer;
+  }catch(e){ document.getElementById("status").textContent = "API not reachable: " + e; }
+}
+function route(){
+  const id = (location.hash||"#home").slice(1);
+  document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
+  document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
+}
+window.addEventListener("hashchange", route); route(); load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

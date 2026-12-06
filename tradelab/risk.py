@@ -1,0 +1,94 @@
+"""Position sizing and the PASS/BLOCK risk gate every paper order must clear.
+
+Defaults (config [account]): 1% risk per trade, 3% daily loss cap, 5 entries a day,
+25% max per sector, 5% cash buffer, reward:risk >= 1.5.
+"""
+from __future__ import annotations
+
+import math
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .config import settings
+from .setups.base import Signal
+
+
+@dataclass
+class Account:
+    capital: float           # starting virtual capital + realised net P&L
+    cash_free: float         # capital minus money in open positions
+    open_risk: float         # sum of risk in open positions
+    today_realised: float    # net P&L of trades closed today
+    today_open_risk: float   # risk still open from trades entered today
+    entries_today: int
+    open_symbols: set[str] = field(default_factory=set)
+
+
+def account_state(con: sqlite3.Connection, session_date: str) -> Account:
+    a = settings()["account"]
+    realised = con.execute("SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed'").fetchone()[0]
+    capital = a["virtual_capital"] + realised
+    rows = con.execute("SELECT symbol, qty, entry_price, risk_per_unit, session_date, product FROM trades "
+                       "WHERE status='open'").fetchall()
+    # cash tied up: full value for delivery and option premium, ~20% margin for MIS and futures (verify)
+    used = sum(r["qty"] * r["entry_price"] * (0.2 if r["product"] in ("equity_intraday", "futures") else 1.0)
+               for r in rows)
+    today_closed = con.execute(
+        "SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed' AND substr(exit_time,1,10)=?",
+        (session_date,)).fetchone()[0]
+    entries = con.execute("SELECT COUNT(*) FROM trades WHERE session_date=?", (session_date,)).fetchone()[0]
+    return Account(
+        capital=capital, cash_free=capital - used,
+        open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows),
+        today_realised=today_closed,
+        today_open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows if r["session_date"] == session_date),
+        entries_today=entries, open_symbols={r["symbol"] for r in rows})
+
+
+def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
+    """Units (shares, or contracts as a multiple of lot) so the loss at the stop is about risk_per_trade_pct."""
+    a = settings()["account"]
+    risk_unit = abs(entry_price - sig.stop)
+    if risk_unit <= 0:
+        return 0
+    max_loss = acct.capital * a["risk_per_trade_pct"] / 100
+    qty = math.floor(max_loss / risk_unit)
+    cash_cap = acct.cash_free - acct.capital * a["cash_buffer_pct"] / 100
+    if sig.product in ("equity_delivery",) and entry_price > 0:
+        qty = min(qty, math.floor(max(cash_cap, 0) / entry_price))
+    if sig.product == "equity_intraday" and entry_price > 0:
+        # MIS margin is ~20% of value at Zerodha (verify); cap exposure at 5x free cash
+        qty = min(qty, math.floor(max(cash_cap, 0) * 5 / entry_price))
+    if lot > 1:
+        qty = (qty // lot) * lot
+    return max(qty, 0)
+
+
+def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetime,
+         upper_circuit: float | None = None, series: str = "EQ") -> list[str]:
+    """Return a list of BLOCK reasons; an empty list means PASS."""
+    a = settings()["account"]
+    blocks: list[str] = []
+    if qty <= 0:
+        blocks.append("size is zero (risk per share too large for 1% or no free cash)")
+    if sig.direction == "LONG" and sig.stop >= entry_price:
+        blocks.append("stop is not below entry")
+    if sig.direction == "LONG" and sig.target <= entry_price:
+        blocks.append("target is not above entry")
+    rr = abs(sig.target - entry_price) / abs(entry_price - sig.stop) if entry_price != sig.stop else 0
+    min_rr = a["min_reward_risk"] if sig.style != "swing" or sig.plan.get("exit") != "mean_reversion" else 1.0
+    if rr < min_rr - 1e-9:
+        blocks.append(f"reward:risk {rr:.2f} below {min_rr}")
+    loss_cap = acct.capital * a["daily_loss_cap_pct"] / 100
+    if -acct.today_realised + acct.today_open_risk + qty * abs(entry_price - sig.stop) > loss_cap + 1e-6:
+        blocks.append(f"daily loss cap: realised loss + open risk today would exceed {loss_cap:,.0f}")
+    if acct.entries_today >= a["max_entries_per_day"]:
+        blocks.append(f"max {a['max_entries_per_day']} entries a day reached")
+    if sig.symbol in acct.open_symbols:
+        blocks.append("already holding this symbol")
+    if sig.product == "equity_intraday" and series in ("BE", "BZ"):
+        blocks.append(f"series {series} is trade-to-trade: no intraday")
+    if upper_circuit and entry_price >= upper_circuit * 0.99:
+        blocks.append("within 1% of upper circuit")
+    return blocks
