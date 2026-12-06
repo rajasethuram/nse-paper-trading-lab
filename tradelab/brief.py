@@ -37,6 +37,14 @@ def build(con: sqlite3.Connection, d: date) -> str:
                  [[r["side"], r["rank"], r["symbol"], f"{r['prob'] * 100:.1f}%", r["ref_close"],
                    " · ".join(json.loads(r["reasons"] or "[]"))[:120]] for r in calls]) if calls
               else "_No calls for today (calls are made the evening before)._\n")
+    from . import news
+    nw = [r for r in news.today(con, d) if r["score"]][:15]
+    md += ["## In the news this morning (score: + bullish, - bearish)\n",
+           _t(["Symbol", "Score", "Gap %", "Tips", "Headline / filing"],
+              [[r["symbol"], f"{r['score']:+.0f}", r["gap_pct"],
+                ", ".join(t["side"] for t in r["tips"]),
+                (r["headlines"][0]["title"][:100] if r["headlines"] else
+                 (r["filings"][0]["subject"][:100] if r["filings"] else ""))] for r in nw])]
     preds = con.execute("SELECT symbol, setup, trigger_price, stop, target, reasons FROM predictions "
                         "WHERE session_date=? AND status='pending' ORDER BY score DESC LIMIT 25", (ds,)).fetchall()
     md += ["## Setup triggers to watch (entry at open if valid)\n",

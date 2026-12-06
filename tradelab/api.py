@@ -240,3 +240,14 @@ def postmortem_view() -> dict:
     from . import postmortem
     with session() as con:
         return {"summary": postmortem.summary(con), "recent": postmortem.recent(con, 60)}
+
+
+@app.get("/api/news")
+def news_view(day: str | None = None) -> dict:
+    from datetime import date as _date
+    from . import news
+    with session() as con:
+        news.SCHEMA and con.execute(news.SCHEMA)
+        day = day or con.execute("SELECT MAX(session_date) FROM morning_news").fetchone()[0]
+        return {"session": day, "rows": news.today(con, _date.fromisoformat(day)) if day else [],
+                "scorecard": news.scorecard(con)}

@@ -32,7 +32,7 @@ from .config import settings
 from .db import log, session
 from .market import is_trading_day, now, session_state
 
-STATE_TABLES = ("trades", "predictions", "daily_calls", "postmortems")
+STATE_TABLES = ("trades", "predictions", "daily_calls", "postmortems", "morning_news")
 KV_SKIP_PREFIX = ("view_", "momentum_research", "model_info")
 
 
@@ -220,6 +220,9 @@ def import_state(con: sqlite3.Connection, d: date | None = None) -> int:
         if table == "postmortems":
             from .postmortem import SCHEMA
             con.execute(SCHEMA)
+        if table == "morning_news":
+            from .news import SCHEMA as NS
+            con.execute(NS)
         if not _has(con, table) or not blob["rows"]:
             continue
         local = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}

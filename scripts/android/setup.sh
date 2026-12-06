@@ -40,6 +40,7 @@ python -m tradelab sync-in || true
 # schedule (phone clock must be IST). 08:45 + 22:00 copy the laptop's results to the phone; 08:55 start of day;
 # 18:30 load the day's Bhavcopy; 03:00 code update.
 cat > "$PREFIX/tmp/tl.cron" <<CRON
+0 7 * * 1-5 cd ~/tradelab && python -m tradelab news >> ~/tradelab/logs/news.log 2>&1
 55 8 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1; termux-wake-unlock
 30 18 * * 1-5 cd ~/tradelab && python -m tradelab backfill --days 5 --fo-days 1 >> ~/tradelab/logs/backfill.log 2>&1
 0 22 * * 1-5 cd ~/tradelab && python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1

@@ -3,6 +3,7 @@
   init                     create the database
   backfill [--days 300]    load past Bhavcopy sessions (needed once; 210+ days for SMA200)
   backfill-extras [--days] delivery % and F&O summaries for loaded days
+  news [--date]            07:00 morning scan: headlines, tips, NSE filings (+ pre-open gaps after 09:08)
   brief                    pre-open brief for today (reports/brief_<date>.md)
   sectors                  fetch sector per F&O stock (Moneycontrol, cached 30 days)
   momentum                 Varsity momentum portfolio research (variants, DSR, PBO)
@@ -70,6 +71,18 @@ def main() -> None:
     elif a.cmd == "sync-out":
         from . import failover
         print("pushed" if failover.sync_out(_d(a.date)) else "nothing pushed (failover not configured?)")
+    elif a.cmd == "news":
+        from . import brief, news
+        from .market import is_trading_day, next_trading_day
+        d = _d(a.date)
+        d = d if is_trading_day(d) else next_trading_day(d)
+        with session() as con:
+            rows = news.scan(con, d)
+            print(news.write_report(con, d))
+            brief.write(con, d)
+        for r in rows[:15]:
+            print(f"{r['symbol']:<12} {r['score']:+.0f}  {r['mentions']} mentions  "
+                  f"{(r['headlines'][0]['title'][:80] if r['headlines'] else (r['filings'][0]['subject'] if r['filings'] else ''))}")
     elif a.cmd == "brief":
         from . import brief
         from .market import now

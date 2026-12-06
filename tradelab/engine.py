@@ -210,6 +210,11 @@ def eod(d: date | None = None) -> None:
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         swing_manage(con, d)
         _postmortem(con, d)
+        try:
+            from . import news
+            news.score(con, d)
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "news", f"news scoring failed: {exc!r}")
         changes = learning.update_statuses(con)
         for k, (old, new) in changes.items():
             log(con, "info", "learning", f"{k}: {old} -> {new}")
@@ -332,6 +337,16 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
         if not syms:
             log(con, "error", "live", "no watchlist: run backfill first")
             return False
+        try:                                   # refresh the morning news with NSE pre-open gaps, add news stocks
+            from . import news
+            if now().time() >= datetime.strptime("09:08", "%H:%M").time():
+                news.scan(con, d)
+            extra = [s for s in news.watch_symbols(con, d) if s not in syms]
+            syms += extra
+            if extra:
+                log(con, "info", "news", f"added {len(extra)} stocks in the news to the watchlist: {', '.join(extra)}")
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "news", f"news watchlist skipped: {exc!r}")
         log(con, "info", "live", f"live loop started for {len(syms)} symbols")
         con.commit()
         while session_state() in ("pre_open", "open"):

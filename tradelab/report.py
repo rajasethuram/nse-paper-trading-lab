@@ -86,6 +86,10 @@ def build(con: sqlite3.Connection, d: date) -> str:
                        r["loss_causes_pct"]["wrong_direction"], r["loss_causes_pct"]["market"],
                        r["loss_causes_pct"]["gap"], f"{r['missed_would_have_won']}/{r['missed_signals']}",
                        r["suggestion"]] for r in postmortem.summary(con)]))
+    from . import news
+    nsc = news.scorecard(con)
+    md.append("\n## News and tips: how often each source was right\n")
+    md.append(_table(["Source", "Calls", "Hit rate %"], [[x["source"], x["calls"], x["hit_rate_pct"]] for x in nsc]))
     md.append(f"\n## Things that looked wrong today ({len(logs)})\n")
     md.append(_table(["Time", "Level", "Kind", "Message"],
                      [[l["ts"][11:19], l["level"], l["kind"], l["message"][:160]] for l in logs]))

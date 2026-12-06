@@ -60,7 +60,7 @@
 <header>
   <h1>NSE Paper Trading Lab</h1>
   <nav id="nav">
-    <a href="#home" class="on">Home</a><a href="#calls">Calls</a><a href="#predictions">Setups</a>
+    <a href="#home" class="on">Home</a><a href="#news">News</a><a href="#calls">Calls</a><a href="#predictions">Setups</a>
     <a href="#trades">Trades</a><a href="#stock">Stock</a><a href="#fno">F&amp;O</a><a href="#strategies">Strategies</a>
     <a href="#lab">Lab</a><a href="#journal">Report</a>
   </nav>
@@ -123,6 +123,11 @@
   <div class="card c12"><h2>Next-day model: walk-forward test</h2><pre id="wf"></pre></div>
   <div class="card c12"><h2>Engine log</h2><div id="log"></div></div>
 </main></section>
+<section id="news" hidden><main>
+  <div class="card c8"><h2 id="news-h">Stocks in the news this morning</h2><div id="news-rows"></div></div>
+  <div class="card c4"><h2>Whose tips are right?</h2><div id="news-sc"></div><div class="sub" style="margin-top:8px">Checked every evening against the real close. Trust a source only after many calls above 55%.</div></div>
+</main></section>
+
 <section id="calls" hidden><main>
   <div class="card c4"><h2>Next-day calls: running score</h2><div id="calls-score"></div></div>
   <div class="card c8"><h2>Hit rate by day</h2><svg id="calls-chart" viewBox="0 0 800 160" width="100%" preserveAspectRatio="none"></svg><div class="sub" id="calls-chart-sub"></div></div>
@@ -253,6 +258,17 @@ function line(svgId, pts, color){
 const pct = x => x==null ? "—" : `<span class="${sign(x)}">${x>0?"+":""}${Number(x).toFixed(2)}%</span>`;
 const loaded = {};
 
+async function loadNews(){
+  const n = await get("/api/news");
+  document.getElementById("news-h").textContent = `Stocks in the news: ${n.session||"—"}`;
+  document.getElementById("news-rows").innerHTML = table([["Stock",r=>`<a href="#stock" onclick="openStock('${esc(r.symbol)}')"><b>${esc(r.symbol)}</b></a>`],
+    ["Score",r=>`<b class="${sign(r.score)}">${r.score>0?"+":""}${r.score}</b>`],["Gap",r=>r.gap_pct==null?"—":pct(r.gap_pct)],
+    ["Tips",r=>esc(r.tips.map(t=>t.side+" ("+t.source+")").join(", "))],
+    ["Why",r=>`<div class="why">${r.headlines.slice(0,2).map(h=>`<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>`).join("<br>")}${r.filings.slice(0,2).map(f=>"<br>NSE: "+esc(f.subject)).join("")}</div>`],
+    ["Result",r=>r.ret_pct==null?'<span class="chip pending">today</span>':`${pct(r.ret_pct)} ${r.hit===1?'<span class="ok">✓</span>':r.hit===0?'<span class="no">✗</span>':""}`]], n.rows);
+  document.getElementById("news-sc").innerHTML = table([["Source",x=>esc(x.source)],["Calls",x=>x.calls],["Right",x=>x.hit_rate_pct+"%"]], n.scorecard);
+}
+
 async function loadCalls(){
   const c = await get("/api/calls"), sc = c.scorecard;
   const cell = k => sc[k].calls ? `${(sc[k].hit_rate*100).toFixed(1)}% <span class="sub">(${sc[k].hits}/${sc[k].calls}, avg net ${sc[k].avg_net_pct}%)</span>` : "—";
@@ -359,7 +375,7 @@ function route(){
   const id = (location.hash||"#home").slice(1);
   document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
-  const lazy = {calls: loadCalls, fno: loadFno, strategies: loadStrategies};
+  const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
   if(id==="lab"){ get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);
     get("/api/postmortem").then(p=>{

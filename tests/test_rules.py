@@ -147,3 +147,21 @@ def test_candle_support_hammer_at_vwap():
     s = candle_support("TEST", pd.DataFrame(rows))
     assert s is not None and s.setup == "intra_candle_sr" and s.stop < s.ref_price < s.target
     assert "hammer" in s.reasons[0]
+
+
+def test_news_scan_scores_headlines_offline():
+    from datetime import date
+    from tradelab.db import connect
+    from tradelab import news
+    con = connect()
+    for sym in ("NEWSCO", "BADCO"):
+        con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
+                    "turnover,trades,isin) VALUES (?, '2032-01-05','EQ',100,101,99,100,100,1,9e8,1,'INE1')", (sym,))
+    items = [{"source": "T", "title": "NEWSCO bags big order, shares jump", "desc": "", "link": "x", "published": ""},
+             {"source": "T", "title": "Stocks to buy today: analyst recommends NEWSCO", "desc": "", "link": "y",
+              "published": ""},
+             {"source": "T", "title": "BADCO falls after penalty", "desc": "", "link": "z", "published": ""}]
+    rows = {r["symbol"]: r for r in news.scan(con, date(2032, 1, 6), online=False, items=items, filings=[], gaps={})}
+    assert rows["NEWSCO"]["score"] == 2 and rows["NEWSCO"]["tips"][0]["side"] == "BUY"
+    assert rows["BADCO"]["score"] == -1
+    assert news.watch_symbols(con, date(2032, 1, 6))[0] == "NEWSCO"
