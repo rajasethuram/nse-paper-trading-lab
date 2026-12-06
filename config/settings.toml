@@ -102,3 +102,12 @@ request_gap_seconds = 0.35         # be polite to NSE
 [tax]
 # Used only for the "estimated tax" column in reports (rules as of 2026-12-06; verify each year).
 slab_rate_pct = 30.0
+
+[failover]
+# Laptop <-> Android phone failover (tradelab/failover.py). Off until state_dir is a git clone of your
+# PRIVATE state repo. Each device sets its role with TRADELAB_RUNNER=laptop|phone (or the line below).
+state_dir = "~/tradelab-state"
+runner = "laptop"
+heartbeat_minutes = 5
+stale_minutes = 12
+phone_wait_until = "09:14"      # the phone claims an empty day only after this (laptop starts 09:10)

@@ -104,3 +104,59 @@ def index_above_vwap(index_bars1: pd.DataFrame) -> bool:
         return False
     tp = (index_bars1["high"] + index_bars1["low"] + index_bars1["close"]) / 3
     return float(index_bars1["close"].iloc[-1]) > float(tp.mean())
+
+
+def candle_support(symbol: str, bars1: pd.DataFrame, prev_day_low: float | None = None,
+                   near_pct: float = 0.15, min_volume_x: float = 1.5) -> Signal | None:
+    """intra_candle_sr - candle trading (Varsity Module 2 / Nison): a bullish 5-minute candle AT support.
+
+    Pattern on a completed 5-minute bar: bullish engulfing (body covers the previous red body) or hammer
+    (lower shadow >= 2x body, upper shadow <= body, close in the top third).
+    Support: opening-range low, session VWAP, or the previous day's low; the pattern's low must be within
+    near_pct % of one. Volume >= 1.5x the average of the previous 6 bars (a pattern without volume is noise).
+    Stop = pattern low rounded down to tick; target 2R. Entry window and next-bar entry as the other setups.
+    """
+    if bars1.empty:
+        return None
+    b5 = resample_minutes(bars1, 5)
+    last_minute = bars1["dt"].iloc[-1]
+    b5 = b5[b5["dt"] + pd.Timedelta(minutes=5) <= last_minute + pd.Timedelta(minutes=1)].reset_index(drop=True)
+    if len(b5) < 8:
+        return None
+    b5["vwap"] = vwap(b5)
+    rng = b5[b5["dt"].dt.time < time(9, 30)]
+    or_low = float(rng["low"].min()) if len(rng) else None
+    for i in range(7, len(b5)):
+        bar, prev = b5.iloc[i], b5.iloc[i - 1]
+        bar_end = bar["dt"] + pd.Timedelta(minutes=5)
+        if not _in_window(bar_end):
+            continue
+        o, h, l, c = (float(bar[k]) for k in ("open", "high", "low", "close"))
+        body = abs(c - o)
+        rngb = h - l
+        if rngb <= 0 or c <= o:
+            continue
+        engulf = prev["close"] < prev["open"] and o <= prev["close"] and c >= prev["open"]
+        hammer = (min(o, c) - l) >= 2 * body and (h - max(o, c)) <= body and c >= l + rngb * 2 / 3
+        if not (engulf or hammer):
+            continue
+        levels = {"opening-range low": or_low, "VWAP": float(bar["vwap"]), "previous day low": prev_day_low}
+        near = [(n, v) for n, v in levels.items() if v and abs(l - v) / v * 100 <= near_pct]
+        if not near:
+            continue
+        avg_v = b5["volume"].iloc[i - 6:i].mean()
+        if not avg_v or bar["volume"] < min_volume_x * avg_v:
+            continue
+        stop = round_to_tick(l, "down")
+        if stop >= c or (c - stop) / c < 0.0005:
+            continue
+        target = round_to_tick(c + 2 * (c - stop), "down")
+        name = "bullish engulfing" if engulf else "hammer"
+        return Signal(symbol, "intraday", "intra_candle_sr", "LONG", "equity_intraday", "next_bar_open",
+                      stop=stop, target=target, ref_price=c, score=round(bar["volume"] / avg_v, 2),
+                      reasons=[f"{name} 5-min candle closing {c:.2f} at {bar_end:%H:%M}",
+                               "at support: " + ", ".join(f"{n} {v:.2f}" for n, v in near),
+                               f"volume {bar['volume'] / avg_v:.1f}x the previous 6 bars"],
+                      plan={"exit": "intraday", "signal_bar_end": bar_end.isoformat(), "target_rule": "2R",
+                            "stop_rule": "pattern low", "pattern": name})
+    return None

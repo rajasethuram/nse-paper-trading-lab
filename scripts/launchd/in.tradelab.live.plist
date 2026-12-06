@@ -4,7 +4,7 @@
 <dict>
   <key>Label</key><string>in.tradelab.live</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/zsh</string><string>__ROOT__/scripts/run.sh</string><string>live</string></array>
+  <array><string>/bin/zsh</string><string>__ROOT__/scripts/run.sh</string><string>failover</string><string>--role</string><string>laptop</string></array>
   <key>StartCalendarInterval</key>
   <array>
     <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>10</integer></dict>

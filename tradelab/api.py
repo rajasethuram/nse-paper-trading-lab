@@ -233,3 +233,10 @@ def strategies() -> dict:
 def lab() -> dict:
     rd = path("reports_dir") / "model_walkforward.md"
     return {"model_walkforward": rd.read_text() if rd.exists() else "Not run yet: python -m tradelab model-test"}
+
+
+@app.get("/api/postmortem")
+def postmortem_view() -> dict:
+    from . import postmortem
+    with session() as con:
+        return {"summary": postmortem.summary(con), "recent": postmortem.recent(con, 60)}

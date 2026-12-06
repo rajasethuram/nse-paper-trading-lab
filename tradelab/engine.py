@@ -209,12 +209,23 @@ def eod(d: date | None = None) -> None:
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         swing_manage(con, d)
+        _postmortem(con, d)
         changes = learning.update_statuses(con)
         for k, (old, new) in changes.items():
             log(con, "info", "learning", f"{k}: {old} -> {new}")
         swing_scan(con, d)
         model_daily(con, d)
         report_mod.build(con, d)
+
+
+def _postmortem(con: sqlite3.Connection, d: date) -> None:
+    from . import postmortem
+    try:
+        n = postmortem.run(con, d.isoformat())
+        if n:
+            log(con, "info", "postmortem", f"{n} trades/signals analysed")
+    except Exception as e:  # noqa: BLE001
+        log(con, "error", "postmortem", f"post-mortem failed: {e!r}")
 
 
 def model_daily(con: sqlite3.Connection, d: date) -> None:
@@ -265,6 +276,10 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
             sigs.append(intra.orb15(sym, bars))
         if learning.is_enabled(con, "intra_vwap_pb"):
             sigs.append(intra.vwap_pullback(sym, bars, nifty))
+        if learning.is_enabled(con, "intra_candle_sr"):
+            pdl = con.execute("SELECT low FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? "
+                              "ORDER BY date DESC LIMIT 1", (sym, ds)).fetchone()
+            sigs.append(intra.candle_support(sym, bars, pdl["low"] if pdl else None))
         for s in filter(None, sigs):
             paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
         # fill pending predictions at the open of the first 1-minute bar after the signal bar ends
@@ -306,16 +321,17 @@ def fetch_bars(con: sqlite3.Connection, d: date, symbols: list[str]) -> int:
     return ok
 
 
-def live(d: date | None = None, poll_seconds: int = 60) -> None:
+def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
+    """Run the intraday loop. tick(con) -> False stops early (failover lost the lease). True = session done."""
     d = d or now().date()
     with session() as con:
         if not is_trading_day(d):
             log(con, "info", "live", f"{d} is not a trading day")
-            return
+            return False
         syms = watchlist(con)
         if not syms:
             log(con, "error", "live", "no watchlist: run backfill first")
-            return
+            return False
         log(con, "info", "live", f"live loop started for {len(syms)} symbols")
         con.commit()
         while session_state() in ("pre_open", "open"):
@@ -324,11 +340,16 @@ def live(d: date | None = None, poll_seconds: int = 60) -> None:
                 fetch_bars(con, d, INDEXES + syms)
                 intraday_step(con, d, syms, session_complete=False)
                 con.commit()
+            if tick and not tick(con):
+                con.commit()
+                return False
             _time.sleep(max(5, poll_seconds - (_time.monotonic() - t0)))
         fetch_bars(con, d, INDEXES + syms)
         intraday_step(con, d, syms, session_complete=True)
+        _postmortem(con, d)
         log(con, "info", "live", "live loop finished")
         report_mod.build(con, d)
+        return True
 
 
 def archive(d: date | None = None) -> None:

@@ -118,6 +118,8 @@
 <section id="lab" hidden><main>
   <div class="card c12"><h2>Setup scorecard</h2><div id="setups"></div>
     <div class="sub" style="margin-top:10px">A setup is judged after 30 closed trades: disabled if average net R &lt; 0; promoted if t-stat ≥ 3.</div></div>
+  <div class="card c12"><h2>Learning from mistakes (post-mortem per setup)</h2><div id="pm-sum"></div>
+    <div class="sub" style="margin-top:8px">Rules change only after 30 losses of a setup, and only after a replay test. Recent trades:</div><div id="pm-recent"></div></div>
   <div class="card c12"><h2>Next-day model: walk-forward test</h2><pre id="wf"></pre></div>
   <div class="card c12"><h2>Engine log</h2><div id="log"></div></div>
 </main></section>
@@ -359,7 +361,14 @@ function route(){
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
   const lazy = {calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
-  if(id==="lab") get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);
+  if(id==="lab"){ get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);
+    get("/api/postmortem").then(p=>{
+      document.getElementById("pm-sum").innerHTML = table([["Setup",r=>`<b>${esc(r.setup)}</b>`],["Trades",r=>r.trades],["Losses",r=>r.losses],
+        ["Stop too tight",r=>r.loss_causes_pct.stop_too_tight+"%"],["Wrong direction",r=>r.loss_causes_pct.wrong_direction+"%"],["Market",r=>r.loss_causes_pct.market+"%"],["Gap",r=>r.loss_causes_pct.gap+"%"],
+        ["Skipped → would win",r=>`${r.missed_would_have_won}/${r.missed_signals}`],["Suggestion",r=>`<div class="why">${esc(r.suggestion)}</div>`]], p.summary);
+      document.getElementById("pm-recent").innerHTML = table([["Date",r=>esc(r.session_date)],["Kind",r=>esc(r.kind)],["Symbol",r=>esc(r.symbol)],["Setup",r=>esc(r.setup)],
+        ["Outcome",r=>`<span class="${r.outcome==="win"||r.cause==="would_have_won"?"up":r.outcome==="loss"?"down":""}">${esc(r.outcome)}</span>`],["Cause",r=>esc(r.cause)],["Tags",r=>esc(r.tags.join(", "))]], p.recent);
+    }); }
 }
 let qTimer;
 document.getElementById("q").addEventListener("input", e=>{

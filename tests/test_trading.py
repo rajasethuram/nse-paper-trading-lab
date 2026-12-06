@@ -146,3 +146,20 @@ def test_scorecard_disables_losing_setup(con):
     learning.update_statuses(con)
     assert learning.is_enabled(con, "bad_setup") is False
     assert learning.is_enabled(con, "unknown_setup") is True
+
+
+def test_postmortem_flags_stop_too_tight():
+    from tradelab.db import connect
+    from tradelab import postmortem
+    con = connect()
+    for i, (o, h, l, c) in enumerate([(98, 99, 96, 97), (97, 112, 97, 111)]):   # after the stop: runs to target
+        con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
+                    "turnover,trades,isin) VALUES ('PMX',?, 'EQ',?,?,?,?,?,1,1,1,'INE0')",
+                    (f"2031-01-0{i + 2}", o, h, l, c, o))
+    cur = con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, stop,"
+                      " target, risk_per_unit, session_date, exit_time, exit_price, exit_reason, net_pnl, mae, mfe,"
+                      " status) VALUES ('PMX','swing_x','swing','equity_delivery','LONG',10,'2030-12-30T09:15:00',"
+                      "100,95,110,5,'2030-12-30','2031-01-01T15:30:00',95,'stop',-55,-5,1,'closed')")
+    postmortem.run(con)
+    r = con.execute("SELECT cause, tags FROM postmortems WHERE kind='trade' AND ref_id=?", (cur.lastrowid,)).fetchone()
+    assert "stop_too_tight" in r["tags"] and "wrong_direction" in r["tags"]

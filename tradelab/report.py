@@ -73,6 +73,19 @@ def build(con: sqlite3.Connection, d: date) -> str:
     md.append(_table(["Setup", "Trades", "Win %", "Avg net R", "Avg gross R", "Net P&L", "Max DD", "t", "Status"],
                      [[r.setup, r.trades, r.win_rate, r.avg_r_net, r.avg_r_gross, _rs(r.net_pnl),
                        _rs(r.max_drawdown), r.t_stat, r.status] for r in stats.itertuples()] if len(stats) else []))
+    from . import postmortem
+    pm = [r for r in postmortem.recent(con, 200) if r["session_date"] == ds]
+    md.append(f"\n## Post-mortem: why today's trades won or lost ({len(pm)})\n")
+    md.append(_table(["Kind", "Symbol", "Setup", "Outcome", "Cause", "Tags", "Index move %", "Best R reached"],
+                     [[r["kind"], r["symbol"], r["setup"], r["outcome"], r["cause"], ", ".join(r["tags"]),
+                       r["detail"].get("index_move_pct"), r["detail"].get("mfe_r")] for r in pm]))
+    md.append("\n## What the mistakes teach, per setup\n")
+    md.append(_table(["Setup", "Losses", "Stop too tight %", "Wrong direction %", "Market %", "Gap %",
+                      "Skipped signals that would have won", "Suggestion"],
+                     [[r["setup"], r["losses"], r["loss_causes_pct"]["stop_too_tight"],
+                       r["loss_causes_pct"]["wrong_direction"], r["loss_causes_pct"]["market"],
+                       r["loss_causes_pct"]["gap"], f"{r['missed_would_have_won']}/{r['missed_signals']}",
+                       r["suggestion"]] for r in postmortem.summary(con)]))
     md.append(f"\n## Things that looked wrong today ({len(logs)})\n")
     md.append(_table(["Time", "Level", "Kind", "Message"],
                      [[l["ts"][11:19], l["level"], l["kind"], l["message"][:160]] for l in logs]))

@@ -126,3 +126,24 @@ def test_volatility_cap_limits_size():
                  plan={"atr14": 40.0})
     # risk sizing alone: 10,000 / 5 = 2,000 shares; volatility cap: 1,000,000 x 2% / 40 = 500
     assert size(sig, 100.0, acct) == 500
+
+
+def test_candle_support_hammer_at_vwap():
+    import pandas as pd
+    from tradelab.setups.intraday import candle_support
+    rows, t0, px = [], pd.Timestamp("2026-12-07 09:15"), 100.0
+    for m in range(75):                       # 15 five-minute bars of flat trade near 100
+        rows.append({"dt": t0 + pd.Timedelta(minutes=m), "open": px, "high": px + 0.1, "low": px - 0.1,
+                     "close": px, "volume": 1000})
+    # 10:30-10:35: a hammer that dips to the session VWAP (~100) and closes high, on heavy volume
+    base = t0 + pd.Timedelta(minutes=75)
+    seq = [(100.0, 100.0, 99.88, 99.9), (99.9, 99.95, 99.9, 99.95), (99.95, 100.0, 99.95, 100.0),
+           (100.0, 100.08, 100.0, 100.06), (100.06, 100.06, 100.05, 100.06)]
+    for k, (o, h, l, c) in enumerate(seq):
+        rows.append({"dt": base + pd.Timedelta(minutes=k), "open": o, "high": h, "low": l, "close": c,
+                     "volume": 3000})
+    rows.append({"dt": base + pd.Timedelta(minutes=5), "open": 100.2, "high": 100.3, "low": 100.1, "close": 100.2,
+                 "volume": 1000})
+    s = candle_support("TEST", pd.DataFrame(rows))
+    assert s is not None and s.setup == "intra_candle_sr" and s.stop < s.ref_price < s.target
+    assert "hammer" in s.reasons[0]
