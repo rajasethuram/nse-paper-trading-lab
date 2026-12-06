@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date
 
 from .config import DISCLAIMER, path, settings
+from . import tax
 from .learning import setup_stats
 from .market import market_status, next_trading_day
 
@@ -51,9 +52,13 @@ def build(con: sqlite3.Connection, d: date) -> str:
                  [[p["symbol"], p["setup"], p["trigger_price"], p["stop"], p["target"], p["status"],
                    (p["status_note"] or "")[:80]] for p in preds]),
           f"\n## Exits today ({len(exits)})\n",
-          _table(["Symbol", "Setup", "Qty", "Entry", "Exit", "Reason", "Charges", "Net", "Net R"],
+          _table(["Symbol", "Setup", "Qty", "Entry", "Exit", "Reason", "Charges", "Net", "Net R", "Est. tax",
+                  "Tax rule"],
                  [[t["symbol"], t["setup"], t["qty"], t["entry_price"], t["exit_price"], t["exit_reason"],
-                   _rs(t["charges"]), _rs(t["net_pnl"]), t["r_net"]] for t in exits]),
+                   _rs(t["charges"]), _rs(t["net_pnl"]), t["r_net"], _rs(tx["tax_est"]), tx["tax_rule"]]
+                  for t in exits for tx in [tax.estimate(t["product"], t["net_pnl"] or 0, t["entry_time"],
+                                                         t["exit_time"])]]),
+          f"_Tax is an estimate (rules as of {tax.AS_OF}, slab from config); losses not set off._\n",
           f"\n## Open positions ({len(opens)})\n",
           _table(["Symbol", "Setup", "Qty", "Entry", "Stop", "Target", "Since"],
                  [[t["symbol"], t["setup"], t["qty"], t["entry_price"], t["stop"], t["target"],

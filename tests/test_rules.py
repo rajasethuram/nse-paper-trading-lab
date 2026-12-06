@@ -82,3 +82,47 @@ def test_parse_cm_udiff():
 def test_parse_cm_rejects_unknown_format():
     with pytest.raises(ValueError):
         bhavcopy.parse_cm(pd.DataFrame([{"SYMBOL": "X"}]), date(2026, 12, 4))
+
+
+def test_legacy_cm_parses_to_same_columns():
+    import pandas as pd
+    from datetime import date
+    from tradelab.data.bhavcopy import parse_cm_legacy
+    raw = pd.DataFrame([
+        {"SYMBOL": "RELIANCE", "SERIES": "EQ", "OPEN": "2580", "HIGH": "2600", "LOW": "2570", "CLOSE": "2590.5",
+         "LAST": "2591", "PREVCLOSE": "2575", "TOTTRDQTY": "1000", "TOTTRDVAL": "2590500", "TIMESTAMP": "29-DEC-2023",
+         "TOTALTRADES": "50", "ISIN": "INE002A01018", "": ""},
+        {"SYMBOL": "182D040124", "SERIES": "TB", "OPEN": "99.9", "HIGH": "99.9", "LOW": "99.9", "CLOSE": "99.9",
+         "LAST": "99.9", "PREVCLOSE": "99.7", "TOTTRDQTY": "2000", "TOTTRDVAL": "199800", "TIMESTAMP": "29-DEC-2023",
+         "TOTALTRADES": "1", "ISIN": "IN002023Y144", "": ""},
+    ])
+    out = parse_cm_legacy(raw, date(2023, 12, 29))
+    assert list(out["symbol"]) == ["RELIANCE"]
+    r = out.iloc[0]
+    assert r["close"] == 2590.5 and r["prev_close"] == 2575 and r["volume"] == 1000 and r["date"] == "2023-12-29"
+
+
+def test_breakeven_trail_after_1r_close():
+    import json
+    import pandas as pd
+    from tradelab.paper import daily_exit
+    trade = {"plan": json.dumps({"exit": "target_stop", "max_days": 20}), "stop": 90.0, "target": 130.0,
+             "entry_price": 100.0}
+    bars = pd.DataFrame([
+        {"date": "d0", "open": 100, "high": 104, "low": 99, "close": 103},
+        {"date": "d1", "open": 103, "high": 112, "low": 102, "close": 111},    # close >= entry + 1R (110)
+        {"date": "d2", "open": 109, "high": 110, "low": 99.5, "close": 100},  # falls back: stopped at entry
+    ])
+    out = daily_exit(trade, bars)
+    assert out["reason"] == "breakeven" and out["price"] == 100.0 and out["date"] == "d2"
+
+
+def test_volatility_cap_limits_size():
+    from tradelab.risk import Account, size
+    from tradelab.setups.base import Signal
+    acct = Account(capital=1_000_000, cash_free=1_000_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0)
+    sig = Signal("X", "swing", "s", "LONG", "equity_delivery", "next_open", stop=95, target=110, ref_price=100,
+                 plan={"atr14": 40.0})
+    # risk sizing alone: 10,000 / 5 = 2,000 shares; volatility cap: 1,000,000 x 2% / 40 = 500
+    assert size(sig, 100.0, acct) == 500

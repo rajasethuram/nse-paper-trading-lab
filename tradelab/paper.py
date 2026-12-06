@@ -15,6 +15,7 @@ from datetime import datetime
 
 import pandas as pd
 
+from .config import settings
 from . import charges as ch
 from . import risk
 from .db import log
@@ -64,6 +65,13 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
     acct = risk.account_state(con, session_date)
     qty = risk.size(sig, price, acct, lot)
     blocks = risk.gate(sig, price, qty, acct, datetime.fromisoformat(entry_time), upper_circuit, series)
+    if not blocks and qty > 0:
+        try:
+            sb = risk.sector_block(con, sig.symbol, qty * price, acct.capital)
+            if sb:
+                blocks.append(sb)
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "risk", f"{sig.symbol}: sector check skipped ({exc})")
     if blocks:
         con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
                     ("; ".join(blocks), pred["id"]))
@@ -110,16 +118,22 @@ def daily_exit(trade: sqlite3.Row, bars: pd.DataFrame, sma5: pd.Series | None = 
     max_days = int(plan.get("max_days", 20))
     stop, target = trade["stop"], trade["target"]
     entry = trade["entry_price"]
+    be_r = settings()["account"].get("breakeven_after_r", 0) or 0
+    r0 = entry - stop
     mae = mfe = 0.0
     for i, b in enumerate(bars.itertuples(index=False)):
+        if i > 0 and be_r and stop < entry and prev_close >= entry + be_r * r0:
+            stop = entry          # trail to breakeven, decided at yesterday's close, active from today's open
         o = b.open if i > 0 else entry  # on entry day we are in from the open (entry already at open)
         if i > 0 and o <= stop:
-            return {"date": b.date, "price": o, "reason": "stop_gap", "mae": min(mae, o - entry), "mfe": mfe}
+            return {"date": b.date, "price": o, "reason": "stop_gap" if stop < entry else "breakeven_gap",
+                    "mae": min(mae, o - entry), "mfe": mfe}
         if i > 0 and o >= target:
             return {"date": b.date, "price": o, "reason": "target_gap", "mae": mae, "mfe": max(mfe, o - entry)}
         mae, mfe = min(mae, b.low - entry), max(mfe, b.high - entry)
         if b.low <= stop:
-            return {"date": b.date, "price": stop, "reason": "stop", "mae": mae, "mfe": mfe}
+            return {"date": b.date, "price": stop, "reason": "stop" if stop < entry else "breakeven",
+                    "mae": mae, "mfe": mfe}
         if b.high >= target:
             return {"date": b.date, "price": target, "reason": "target", "mae": mae, "mfe": mfe}
         if plan.get("exit") == "mean_reversion" and sma5 is not None and i < len(sma5):
@@ -128,6 +142,7 @@ def daily_exit(trade: sqlite3.Row, bars: pd.DataFrame, sma5: pd.Series | None = 
                 return {"date": b.date, "price": b.close, "reason": "mean_reverted", "mae": mae, "mfe": mfe}
         if i + 1 >= max_days:
             return {"date": b.date, "price": b.close, "reason": "time", "mae": mae, "mfe": mfe}
+        prev_close = b.close
     return None
 
 

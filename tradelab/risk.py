@@ -1,7 +1,7 @@
 """Position sizing and the PASS/BLOCK risk gate every paper order must clear.
 
 Defaults (config [account]): 1% risk per trade, 3% daily loss cap, 5 entries a day,
-25% max per sector, 5% cash buffer, reward:risk >= 1.5.
+10% max per sector, 5% cash buffer, reward:risk >= 1.5.
 """
 from __future__ import annotations
 
@@ -60,9 +60,29 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     if sig.product == "equity_intraday" and entry_price > 0:
         # MIS margin is ~20% of value at Zerodha (verify); cap exposure at 5x free cash
         qty = min(qty, math.floor(max(cash_cap, 0) * 5 / entry_price))
+    atr = (sig.plan or {}).get("atr14")
+    if atr and atr > 0 and a.get("volatility_cap_pct"):
+        qty = min(qty, math.floor(acct.capital * a["volatility_cap_pct"] / 100 / atr))
     if lot > 1:
         qty = (qty // lot) * lot
     return max(qty, 0)
+
+
+def sector_block(con, symbol: str, value: float, capital: float) -> str | None:
+    """Block if this position would push one sector above max_sector_pct of capital. Sector from Moneycontrol
+    (cached 30 days); unknown sector = no block (logged by the caller)."""
+    from .sectors import sector_of
+    cap = settings()["account"].get("max_sector_pct", 10.0)
+    sec = sector_of(con, symbol)
+    if not sec:
+        return None
+    held = 0.0
+    for r in con.execute("SELECT symbol, qty, entry_price FROM trades WHERE status='open'"):
+        if sector_of(con, r["symbol"], online=False) == sec:
+            held += r["qty"] * r["entry_price"]
+    if (held + value) / capital * 100 > cap + 1e-9:
+        return f"sector {sec} would be {(held + value) / capital * 100:.1f}% of capital (max {cap:.0f}%)"
+    return None
 
 
 def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetime,

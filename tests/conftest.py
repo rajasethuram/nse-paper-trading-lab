@@ -9,6 +9,7 @@ _TMP = Path(tempfile.mkdtemp(prefix="tradelab-test-"))
 (_TMP / "config").mkdir()
 shutil.copy(_REPO / "config" / "settings.toml", _TMP / "config" / "settings.toml")
 os.environ["TRADELAB_ROOT"] = str(_TMP)
+os.environ["TRADELAB_OFFLINE"] = "1"      # never call outside services from tests
 
 import pytest  # noqa: E402
 

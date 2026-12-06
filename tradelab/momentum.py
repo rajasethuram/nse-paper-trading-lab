@@ -1,0 +1,125 @@
+"""Varsity momentum portfolio (Module 10, chapter 16).
+
+Universe: top 200 NSE stocks by 6-month average traded value (proxy for the 150-200 large-cap list).
+Rank by 12-month return on split/bonus-adjusted closes; hold the top 10 equal-weight; decide at the month-end
+close, buy at the next session's open (first trading day of the month); rebalance monthly.
+Costs: delivery round trip ~0.25% of turnover (brokerage 0 + STT 0.1% each side + exchange/stamp/GST), on the
+part of the book that changes.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from . import validation as v
+from .data.corp_actions import factors, fix_prev_close
+
+UNIVERSE = 200
+COST_PER_SIDE = 0.00125
+
+
+def _panel(con: sqlite3.Connection, start: str | None = None) -> pd.DataFrame:
+    q = ("SELECT symbol, date, open, close, prev_close, turnover FROM daily_bars WHERE series='EQ' "
+         "AND (isin IS NULL OR isin NOT LIKE 'INF%')"
+         + (" AND date>=?" if start else "") + " ORDER BY symbol, date")
+    df = pd.read_sql_query(q, con, params=[start] if start else [])
+    df = fix_prev_close(df, factors(con))
+    df["ret"] = (df["close"] / df["prev_close"] - 1).where(df["prev_close"] > 0).fillna(0)
+    df.loc[df["ret"].abs() > 0.4, "ret"] = 0.0          # unexplained jumps are data errors, not returns
+    return df
+
+
+def _wide(df: pd.DataFrame):
+    ret = df.pivot(index="date", columns="symbol", values="ret").sort_index()
+    turn = df.pivot(index="date", columns="symbol", values="turnover").sort_index()
+    opn = df.pivot(index="date", columns="symbol", values="open").sort_index()
+    cls = df.pivot(index="date", columns="symbol", values="close").sort_index()
+    return ret, turn, opn, cls
+
+
+def backtest(con: sqlite3.Connection, lookback: int = 250, top: int = 10, start: str | None = None) -> dict:
+    df = _panel(con, start)
+    ret, turn, opn, cls = _wide(df)
+    dates = list(ret.index)
+    month_end = [d for i, d in enumerate(dates[:-1]) if d[:7] != dates[i + 1][:7]]
+    growth = (1 + ret).cumprod()
+    nav, hold, rows = 1.0, pd.Series(dtype=float), []
+    navs = []
+    for i, me in enumerate(month_end):
+        k = dates.index(me)
+        if k < lookback:
+            continue
+        liq = turn.iloc[max(0, k - 125):k + 1].mean().nlargest(UNIVERSE).index
+        g = growth.loc[me, liq] / growth.iloc[k - lookback][liq] - 1
+        picks = g.dropna().nlargest(top).index
+        new = pd.Series(1.0 / len(picks), index=picks)
+        turnover = (new.subtract(hold, fill_value=0).abs().sum()) if len(hold) else 1.0
+        nav *= 1 - turnover * COST_PER_SIDE
+        # hold from next session's open to the next month end close
+        k1 = k + 1
+        k2 = dates.index(month_end[i + 1]) if i + 1 < len(month_end) else len(dates) - 1
+        if k1 > k2:
+            break
+        first = cls.iloc[k1][picks] / opn.iloc[k1][picks]              # open -> close of the first day
+        rest = (1 + ret.iloc[k1 + 1:k2 + 1][picks]).prod() if k2 > k1 else 1.0
+        period = float((new * (first * rest - 1)).fillna(0).sum())
+        nav *= 1 + period
+        navs.append({"month": dates[k2][:7], "nav": nav, "ret": period, "picks": list(picks)})
+        hold = new
+    if not navs:
+        return {"error": "not enough history (needs 12+ months)"}
+    m = pd.DataFrame(navs)
+    years = len(m) / 12
+    dd = (m["nav"] / m["nav"].cummax() - 1).min()
+    return {"lookback": lookback, "top": top, "months": len(m), "cagr_pct": round((nav ** (1 / years) - 1) * 100, 2),
+            "max_dd_pct": round(dd * 100, 2), "monthly": m, "sharpe_monthly": round(v.sharpe(m["ret"]), 3)}
+
+
+def research(con: sqlite3.Connection) -> dict:
+    """The recipe plus its variants (lookback 6/12 months x top 5/10/12), with DSR and PBO across all tried."""
+    variants = {}
+    for lb in (125, 250):
+        for top in (5, 10, 12):
+            r = backtest(con, lb, top)
+            if "error" not in r:
+                variants[f"lb{lb}_top{top}"] = r
+    if not variants:
+        return {"error": "not enough history"}
+    rets = pd.DataFrame({k: r["monthly"].set_index("month")["ret"] for k, r in variants.items()})
+    nifty = pd.read_sql_query("SELECT date, close FROM index_bars WHERE name='Nifty 50' ORDER BY date", con)
+    nifty["month"] = nifty["date"].str[:7]
+    nm = nifty.groupby("month")["close"].last().pct_change()
+    main = variants.get("lb250_top10") or next(iter(variants.values()))
+    srs = [v.sharpe(rets[c]) for c in rets]
+    d = v.dsr(main["monthly"]["ret"].to_numpy(), n_trials=len(variants), var_sr=float(np.var(srs)) or None)
+    p = v.pbo(rets, n_splits=8) if len(rets) >= 16 else {"error": "too few months for PBO"}
+    summary = [{"variant": k, "cagr_pct": r["cagr_pct"], "max_dd_pct": r["max_dd_pct"], "months": r["months"],
+                "sharpe_monthly": r["sharpe_monthly"]} for k, r in variants.items()]
+    nifty_cagr = None
+    common = nm.reindex(main["monthly"]["month"]).dropna()
+    if len(common):
+        nifty_cagr = round(((1 + common).prod() ** (12 / len(common)) - 1) * 100, 2)
+    return {"variants": summary, "main": "lb250_top10 (Varsity recipe)", "nifty_cagr_pct_same_months": nifty_cagr,
+            "dsr": d, "pbo": p, "latest_picks": main["monthly"]["picks"].iloc[-1],
+            "equity_curve": main["monthly"][["month", "nav"]].round(4).to_dict("records")}
+
+
+def current_picks(con: sqlite3.Connection, asof: str | None = None, lookback: int = 250, top: int = 10) -> list[dict]:
+    df = _panel(con)
+    ret, turn, _, cls = _wide(df)
+    asof = asof or ret.index[-1]
+    k = list(ret.index).index(asof)
+    growth = (1 + ret).cumprod()
+    liq = turn.iloc[max(0, k - 125):k + 1].mean().nlargest(UNIVERSE).index
+    g = (growth.loc[asof, liq] / growth.iloc[k - lookback][liq] - 1).dropna().nlargest(top)
+    return [{"rank": i + 1, "symbol": s, "ret_12m_pct": round(x * 100, 1), "close": float(cls.loc[asof, s]),
+             "weight_pct": round(100 / top, 1)} for i, (s, x) in enumerate(g.items())]
+
+
+def save_research(con: sqlite3.Connection, res: dict) -> None:
+    from .db import kv_set
+    kv_set(con, "momentum_research", json.dumps(res, default=str))

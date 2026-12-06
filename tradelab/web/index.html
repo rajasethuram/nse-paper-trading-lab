@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0c0e">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>NSE Paper Trading Lab</title>
 <style>
   :root{--bg:#0b0c0e;--card:#15171b;--line:#24272d;--ink:#e9eaec;--mute:#8b9098;--up:#3fbf7f;--down:#e5534b;--warn:#e3a53b;--acc:#7c8cff}
@@ -43,13 +48,20 @@
   pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:#c9ccd1;margin:0;max-height:520px;overflow:auto}
   footer{color:var(--mute);font-size:12px;text-align:center;padding:16px 24px 32px}
   section[hidden]{display:none}
+  input.q{background:#0f1114;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:14px;width:260px}
+  .pill{display:inline-block;margin:2px 4px 2px 0;padding:3px 9px;border-radius:999px;background:#1d2025;font-size:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
+  .ok{color:var(--up)}.no{color:var(--down)}
+  .sugg a{display:inline-block;margin:4px 6px 0 0;color:var(--acc);cursor:pointer}
+  @media(max-width:900px){nav a{padding:6px 9px}input.q{width:100%}.big{font-size:28px}}
 </style>
 </head>
 <body>
 <header>
   <h1>NSE Paper Trading Lab</h1>
   <nav id="nav">
-    <a href="#home" class="on">Home</a><a href="#predictions">Predictions</a><a href="#trades">Trades</a>
+    <a href="#home" class="on">Home</a><a href="#calls">Calls</a><a href="#predictions">Setups</a>
+    <a href="#trades">Trades</a><a href="#stock">Stock</a><a href="#fno">F&amp;O</a><a href="#strategies">Strategies</a>
     <a href="#lab">Lab</a><a href="#journal">Report</a>
   </nav>
   <div class="status" id="status"><span class="dot"></span>loading…</div>
@@ -106,8 +118,49 @@
 <section id="lab" hidden><main>
   <div class="card c12"><h2>Setup scorecard</h2><div id="setups"></div>
     <div class="sub" style="margin-top:10px">A setup is judged after 30 closed trades: disabled if average net R &lt; 0; promoted if t-stat ≥ 3.</div></div>
+  <div class="card c12"><h2>Next-day model: walk-forward test</h2><pre id="wf"></pre></div>
   <div class="card c12"><h2>Engine log</h2><div id="log"></div></div>
 </main></section>
+<section id="calls" hidden><main>
+  <div class="card c4"><h2>Next-day calls: running score</h2><div id="calls-score"></div></div>
+  <div class="card c8"><h2>Hit rate by day</h2><svg id="calls-chart" viewBox="0 0 800 160" width="100%" preserveAspectRatio="none"></svg><div class="sub" id="calls-chart-sub"></div></div>
+  <div class="card c6"><h2 id="calls-up-h">UP calls</h2><div id="calls-up"></div></div>
+  <div class="card c6"><h2 id="calls-down-h">DOWN calls</h2><div id="calls-down"></div></div>
+  <div class="card c12 sub">Each evening the model ranks liquid NSE stocks by the chance tomorrow closes higher; the top 10 are UP calls, the bottom 10 DOWN calls. Next evening each call is scored against the official close (net of 0.25% costs). Next-day direction is close to a coin flip: trust only a hit rate that stays clearly above 50%.</div>
+</main></section>
+
+<section id="stock" hidden><main>
+  <div class="card c12"><input class="q" id="q" placeholder="Search NSE symbol, e.g. HDFCBANK" autocomplete="off"><span class="sub" style="margin-left:10px" id="q-status"></span><div class="sugg" id="sugg"></div></div>
+  <div class="card c8"><h2 id="p-name">Stock profile</h2><div id="p-head" class="empty">Search a symbol.</div><svg id="p-chart" viewBox="0 0 800 220" width="100%" preserveAspectRatio="none"></svg></div>
+  <div class="card c4"><h2>Research score (personal use)</h2><div id="p-score"></div></div>
+  <div class="card c4"><h2>Analysts (Moneycontrol)</h2><div id="p-analyst"></div></div>
+  <div class="card c4"><h2>5-year scenarios</h2><div id="p-scen"></div></div>
+  <div class="card c4"><h2>Checklist: long today?</h2><div id="p-check"></div></div>
+  <div class="card c6"><h2>Technicals</h2><div id="p-tech"></div></div>
+  <div class="card c6"><h2>Fundamentals</h2><div id="p-fund"></div></div>
+  <div class="card c12"><h2>Past year events (NSE) and price reaction vs Nifty</h2><div id="p-events"></div></div>
+  <div class="card c6"><h2>Our calls on this stock</h2><div id="p-calls"></div></div>
+  <div class="card c6"><h2>Our trades on this stock</h2><div id="p-trades"></div></div>
+</main></section>
+
+<section id="fno" hidden><main>
+  <div class="card c12"><h2>Index options (near expiry)</h2><div id="f-idx"></div></div>
+  <div class="card c6"><h2>Long build-up (price ↑ OI ↑)</h2><div id="f-lb"></div></div>
+  <div class="card c6"><h2>Short build-up (price ↓ OI ↑)</h2><div id="f-sb"></div></div>
+  <div class="card c6"><h2>Short covering (price ↑ OI ↓)</h2><div id="f-sc"></div></div>
+  <div class="card c6"><h2>Long unwinding (price ↓ OI ↓)</h2><div id="f-lu"></div></div>
+  <div class="card c12"><h2>Calendar spreads (near − next futures, ±1 SD of 200 days)</h2><div id="f-cal"></div></div>
+  <div class="card c12"><h2>Option chain</h2><input class="q" id="fq" placeholder="NIFTY, BANKNIFTY, RELIANCE…" value="NIFTY"><div class="sub" id="f-chain-sub" style="margin:8px 0"></div><div id="f-chain"></div></div>
+</main></section>
+
+<section id="strategies" hidden><main>
+  <div class="card c8"><h2>Momentum portfolio (Varsity): equity curve</h2><svg id="m-chart" viewBox="0 0 800 220" width="100%" preserveAspectRatio="none"></svg><div class="sub" id="m-sub"></div></div>
+  <div class="card c4"><h2>Is it real?</h2><div id="m-valid"></div></div>
+  <div class="card c6"><h2>Top 10 by 12-month return now</h2><div id="m-picks"></div></div>
+  <div class="card c6"><h2>Variants tried</h2><div id="m-var"></div></div>
+  <div class="card c12"><h2>Pair trading (regression + ADF, entry |z| ≥ 2.5)</h2><div class="sub" id="pr-sub"></div><div id="pr-sig"></div><h2 style="margin-top:16px">Watchlist: tradable pairs by |z|</h2><div id="pr-watch"></div></div>
+</main></section>
+
 <section id="journal" hidden><main><div class="card c12"><h2>Daily report</h2><pre id="report"></pre></div></main></section>
 
 <footer id="disc">For personal education and research only. Not investment advice. Paper trading only.</footer>
@@ -175,22 +228,148 @@ async function load(){
       ["Entry",t=>t.entry_price],["Stop",t=>t.stop],["Target",t=>t.target],["Since",t=>esc(t.entry_time.slice(0,16))],["Source",t=>esc(t.data_source)]], open);
     document.getElementById("closed").innerHTML = table([["Exit",t=>esc((t.exit_time||"").slice(0,16))],["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)],
       ["Qty",t=>t.qty],["Entry",t=>t.entry_price],["Exit price",t=>t.exit_price],["Reason",t=>esc(t.exit_reason)],["Charges",t=>inr(t.charges,2)],
-      ["Net",t=>`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(t.net_pnl)}</span>`],["Net R",t=>`<span class="${sign(t.r_net)}">${t.r_net}</span>`]], closed);
+      ["Net",t=>`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(t.net_pnl)}</span>`],["Net R",t=>`<span class="${sign(t.r_net)}">${t.r_net}</span>`],
+      ["Est. tax",t=>t.tax_est!=null?`${inr(t.tax_est)} <span class="sub">${esc(t.tax_rule)}</span>`:"—"]], closed);
     const st = await get("/api/setups");
     document.getElementById("setups").innerHTML = table([["Setup",r=>`<b>${esc(r.setup)}</b>`],["Style",r=>esc(r.style)],["Trades",r=>r.trades],
       ["Win %",r=>r.win_rate],["Avg net R",r=>`<span class="${sign(r.avg_r_net)}">${r.avg_r_net}</span><div class="bar" style="width:120px"><i style="width:${Math.min(100,Math.abs(r.avg_r_net)*50)}%;background:${r.avg_r_net>=0?"var(--up)":"var(--down)"}"></i></div>`],
-      ["Avg gross R",r=>r.avg_r_gross],["Net P&L",r=>inr(r.net_pnl)],["Max DD",r=>inr(r.max_drawdown)],["t",r=>r.t_stat],["Status",r=>`<span class="chip ${esc(r.status)}">${esc(r.status)}</span>`]], st);
+      ["Avg gross R",r=>r.avg_r_gross],["Net P&L",r=>inr(r.net_pnl)],["Max DD",r=>inr(r.max_drawdown)],["t",r=>r.t_stat],["PSR",r=>r.psr??"—"],["DSR",r=>r.dsr??"—"],["½ Kelly",r=>r.half_kelly??"—"],["Status",r=>`<span class="chip ${esc(r.status)}">${esc(r.status)}</span>`]], st);
     const lg = await get("/api/log?limit=60");
     document.getElementById("log").innerHTML = table([["Time",l=>esc(l.ts.slice(5,19).replace("T"," "))],["Level",l=>`<span class="${l.level==="error"?"down":l.level==="warning"?"warn":""}">${esc(l.level)}</span>`],["Kind",l=>esc(l.kind)],["Message",l=>esc(l.message)]], lg);
     document.getElementById("report").textContent = await get("/api/report");
     document.getElementById("disc").textContent = s.disclaimer;
   }catch(e){ document.getElementById("status").textContent = "API not reachable: " + e; }
 }
+function line(svgId, pts, color){
+  const svg = document.getElementById(svgId); if(!pts.length){svg.innerHTML="";return;}
+  const lo=Math.min(...pts), hi=Math.max(...pts), sp=(hi-lo)||1;
+  const p = pts.map((y,i)=>`${(i/(pts.length-1||1))*780+10},${210-(y-lo)/sp*190}`).join(" ");
+  svg.innerHTML = `<polyline points="${p}" fill="none" stroke="${color||"var(--acc)"}" stroke-width="2"/>
+    <text x="12" y="16" fill="var(--mute)" font-size="12">${hi.toLocaleString("en-IN",{maximumFractionDigits:2})}</text>
+    <text x="12" y="214" fill="var(--mute)" font-size="12">${lo.toLocaleString("en-IN",{maximumFractionDigits:2})}</text>`;
+}
+const pct = x => x==null ? "—" : `<span class="${sign(x)}">${x>0?"+":""}${Number(x).toFixed(2)}%</span>`;
+const loaded = {};
+
+async function loadCalls(){
+  const c = await get("/api/calls"), sc = c.scorecard;
+  const cell = k => sc[k].calls ? `${(sc[k].hit_rate*100).toFixed(1)}% <span class="sub">(${sc[k].hits}/${sc[k].calls}, avg net ${sc[k].avg_net_pct}%)</span>` : "—";
+  document.getElementById("calls-score").innerHTML = `<div class="big">${sc.ALL.calls?(sc.ALL.hit_rate*100).toFixed(1)+"%":"—"}</div>
+    <div class="sub">${sc.ALL.sessions||0} sessions scored</div><div style="margin-top:10px">UP ${cell("UP")}<br>DOWN ${cell("DOWN")}</div>
+    <div class="sub" style="margin-top:8px">${c.model?`Model ${esc(c.model.model)}, trained through ${esc(c.model.trained_through)}`:"Model not trained yet"}</div>`;
+  const byDay = {}; c.history.forEach(h=>{const d=byDay[h.session_date]||(byDay[h.session_date]={n:0,h:0}); d.n+=h.n; d.h+=h.hits;});
+  const days = Object.keys(byDay).sort(); let cn=0, ch=0; const run = days.map(d=>{cn+=byDay[d].n; ch+=byDay[d].h; return ch/cn*100;});
+  line("calls-chart", run, "var(--acc)");
+  document.getElementById("calls-chart-sub").textContent = days.length ? `Running hit rate, ${days[0]} to ${days[days.length-1]}` : "No scored sessions yet (first calls are scored the evening after they are made).";
+  const cols = [["#",r=>r.rank],["Symbol",r=>`<a href="#stock" onclick="openStock('${esc(r.symbol)}')"><b>${esc(r.symbol)}</b></a>`],["Prob",r=>(r.prob*100).toFixed(1)+"%"],["Ref close",r=>r.ref_close],
+    ["Result",r=>r.hit==null?'<span class="chip pending">open</span>':`${pct(r.ret_pct)} ${r.hit?'<span class="ok">✓</span>':'<span class="no">✗</span>'}`],["Why",r=>`<div class="why">${esc(r.reasons.join(" · "))}</div>`]];
+  document.getElementById("calls-up-h").textContent = `UP calls for ${c.session||"—"}`;
+  document.getElementById("calls-down-h").textContent = `DOWN calls for ${c.session||"—"}`;
+  document.getElementById("calls-up").innerHTML = table(cols, c.calls.filter(r=>r.side==="UP"));
+  document.getElementById("calls-down").innerHTML = table(cols, c.calls.filter(r=>r.side==="DOWN"));
+}
+
+async function openStock(sym){
+  location.hash = "#stock"; document.getElementById("q").value = sym;
+  document.getElementById("q-status").textContent = "loading " + sym + "… (first load fetches Moneycontrol and NSE events)";
+  const p = await get("/api/profile/" + encodeURIComponent(sym)).catch(e=>({error:String(e)}));
+  document.getElementById("q-status").textContent = p.error ? p.error : `data as of ${p.as_of}`;
+  if(p.error) return;
+  const f = (p.fundamentals||{}).quote||{}, r = p.returns_pct;
+  document.getElementById("p-name").textContent = `${p.symbol} · ${f.SC_FULLNM||""}`;
+  document.getElementById("p-head").innerHTML = `<div class="row"><div><div class="big">₹${p.close.toLocaleString("en-IN")}</div><div class="sub">${esc(f.main_sector||"")} · ${esc(f.newSubsector||"")} · 52w ${p.low_52w}–${p.high_52w}</div></div>
+    <div>${["1w","1m","3m","6m","1y","3y","5y"].map(k=>`<span class="pill">${k} ${pct(r[k])}</span>`).join("")}<div class="sub">history from ${esc(r.history_from)} (split/bonus-adjusted)</div></div></div>`;
+  line("p-chart", p.chart.map(x=>x.close));
+  const rs = p.research_score;
+  document.getElementById("p-score").innerHTML = rs.score==null?'<div class="empty">Not enough data.</div>':`<div class="big">${rs.score} <span style="font-size:16px">${esc(rs.grade)}</span></div>
+    ${Object.entries(rs.parts).map(([k,v])=>`<div class="sub">${esc(k)}: <b style="color:var(--ink)">${v}</b>/10</div>`).join("")}
+    <div class="sub warn" style="margin-top:6px">missing: ${esc(rs.missing.join(", ")||"none")}</div><div class="why" style="margin-top:6px">${esc(rs.notes.join(" · "))}</div>`;
+  const fu = p.fundamentals||{}, ar = fu.analyst_rating, tg = fu.target_1y;
+  document.getElementById("p-analyst").innerHTML = (ar||tg) ? `${ar?`<div class="big" style="font-size:24px">${esc(ar.finalRating)}</div><div class="sub">${esc(ar.analystCount)} analysts</div>${(ar.ratings||[]).map(x=>`<span class="pill">${esc(x.name)} ${esc(x.value)}%</span>`).join("")}`:""}
+    ${tg?`<div style="margin-top:10px">1-year target: low ₹${esc(tg.low)} · mean ₹${esc(tg.mean)} · high ₹${esc(tg.high)}<div class="sub">mean vs close: ${pct((tg.mean/p.close-1)*100)}</div></div>`:""}
+    <div class="sub" style="margin-top:8px">Source: Moneycontrol (unofficial, cached daily). Outside opinion, not our signal.</div>` : '<div class="empty">No analyst data.</div>';
+  const sc = p.scenarios_5y;
+  document.getElementById("p-scen").innerHTML = sc.error ? `<div class="empty">${esc(sc.error)}</div>` : table([["Case",x=>esc(x[0])],["EPS growth",x=>x[1].eps_growth_pct+"%"],["Exit PE",x=>x[1].exit_pe],["Value",x=>"₹"+x[1].value.toLocaleString("en-IN")],["CAGR",x=>pct(x[1].cagr_pct)]], Object.entries(sc.cases))
+    + `<div class="sub" style="margin-top:6px">EPS ₹${sc.eps_ttm}, PE ${sc.current_pe}, sector PE ${sc.sector_pe}, past profit CAGR ${sc.historic_profit_cagr_pct??"—"}%. ${esc(sc.note)}</div>`;
+  document.getElementById("p-check").innerHTML = p.checklist_long_now.map(c=>`<div>${c.pass?'<span class="ok">✓</span>':'<span class="no">✗</span>'} ${esc(c.check)} <span class="sub">${esc(c.detail)}</span></div>`).join("");
+  const t = p.technicals;
+  document.getElementById("p-tech").innerHTML = `<div class="grid2">
+    <div>Regime <b>${esc(t.regime)}</b></div><div>RSI14 <b>${t.rsi14}</b> <span class="sub">bands ${t.rsi_bands_for_regime.join("/")}</span></div>
+    <div>SMA20/50/200 <b>${Object.values(t.sma).join(" / ")}</b></div><div>MACD hist <b class="${sign(t.macd.hist)}">${t.macd.hist}</b></div>
+    <div>Bollinger %B <b>${t.bollinger.pct_b}</b> <span class="sub">width ${t.bollinger.bandwidth}</span></div><div>Stoch %K/%D <b>${t.stochastic.k}/${t.stochastic.d}</b></div>
+    <div>Williams %R <b>${t.williams_r}</b></div><div>MFI14 <b>${t.mfi14}</b></div>
+    <div>ATR14 <b>${t.atr14}</b></div><div>Delivery <b>${t.delivery_pct_today??"—"}%</b> <span class="sub">20d ${t.delivery_pct_20d_avg??"—"}%</span></div>
+    <div>Support <b>${t.support_resistance.support.join(", ")||"—"}</b></div><div>Resistance <b>${t.support_resistance.resistance.join(", ")||"—"}</b></div>
+    <div>Fib (${esc(t.fibonacci.swing)}) <b>${Object.entries(t.fibonacci.levels).map(([k,v])=>k+" "+v).join(" · ")}</b></div><div>Volume-price <b>${esc(t.volume_price)}</b></div>
+    <div>Range 1d (68%) <b>${t.expected_range_1d_68.join("–")}</b></div><div>Range 5d (95%) <b>${t.expected_range_5d_95.join("–")}</b></div>
+    <div>5-day volatility stop <b>${t.volatility_stop_5d}</b></div><div>Candles (5d) <b>${esc(Object.keys(t.candles_last_5d).join(", ")||"none")}</b></div></div>`;
+  document.getElementById("p-fund").innerHTML = Object.keys(f).length ? `<div class="grid2">${[["Mkt cap (cr)","MKTCAP"],["PE (cons)","PECONS"],["Sector PE","IND_PE"],["P/B","PBCONS"],["Book value","BVCONS"],["Div yield %","DY"],["Cash EPS","CEPS"],["Face value","FV"],["CAGR 1y %","cagr1Y"],["CAGR 3y %","cagr3Y"],["CAGR 5y %","cagr5Y"],["CAGR 10y %","cagr10Y"],["Delivery 20d %","AvgDelVolPer_20day"],["F&O lot","MKT_LOT"]].map(([l,k])=>`<div class="sub">${l}</div><div>${esc(f[k]??"—")}</div>`).join("")}</div>
+    ${(fu.net_profit||[]).length?`<div class="sub" style="margin-top:10px">Net profit (₹ cr, actual / estimate): ${fu.net_profit.map(x=>`${esc(x.date)} ${esc(x.actual||("est "+x.avg))}`).join(" · ")}</div>`:""}` : '<div class="empty">No Moneycontrol data.</div>';
+  const ev = p.events||[];
+  document.getElementById("p-events").innerHTML = (p.event_reaction_summary?`<div class="sub" style="margin-bottom:8px">${p.event_reaction_summary.events} events · average |1-day reaction| ${p.event_reaction_summary.avg_abs_1d_pct}% vs Nifty</div>`:"") +
+    table([["Filed",e=>esc(e.time)],["Subject",e=>esc(e.subject)],["Detail",e=>`<div class="why">${esc(e.text)}</div>`],["1d vs Nifty",e=>pct(e.react_1d_pct)],["5d vs Nifty",e=>pct(e.react_5d_pct)],["PDF",e=>e.pdf?`<a href="${esc(e.pdf)}" target="_blank" rel="noopener">open</a>`:""]], ev.slice(0,60));
+  document.getElementById("p-calls").innerHTML = table([["Session",x=>esc(x.session_date)],["Call",x=>esc(x.side)],["Prob",x=>(x.prob*100).toFixed(1)+"%"],["Result",x=>x.hit==null?"open":pct(x.ret_pct)]], p.our_calls);
+  document.getElementById("p-trades").innerHTML = table([["Setup",x=>esc(x.setup)],["Entry",x=>esc((x.entry_time||"").slice(0,10))+" @ "+x.entry_price],["Exit",x=>x.exit_time?esc(x.exit_time.slice(0,10))+" @ "+x.exit_price:"open"],["Net",x=>inr(x.net_pnl)]], p.our_trades);
+}
+
+async function loadFno(){
+  const d = await get("/api/fno/desk");
+  if(d.error){ document.getElementById("f-idx").innerHTML = `<div class="empty">${esc(d.error)}</div>`; return; }
+  document.getElementById("f-idx").innerHTML = table([["Index",x=>`<b>${esc(x.underlying)}</b>`],["Spot",x=>x.spot],["Fut",x=>x.fut_close],["Fair value",x=>x.fair_value],["Basis",x=>x.basis_pct+"%"],["PCR",x=>x.pcr],["Reading",x=>`<div class="why">${esc(x.pcr_reading)}</div>`],["Max pain",x=>x.max_pain],["ATM IV",x=>x.atm_iv?x.atm_iv+"%":"—"],["Expiry",x=>esc(x.near_expiry)+` (${x.days_to_expiry}d)`]], d.indices)
+    + `<div class="sub" style="margin-top:6px">Data ${esc(d.date)} vs ${esc(d.prev||"—")}. Futures fair value = spot × (1 + 6.5% × days/365).</div>`;
+  const bu = (k,id) => document.getElementById(id).innerHTML = table([["Stock",x=>`<a href="#stock" onclick="openStock('${esc(x.underlying)}')"><b>${esc(x.underlying)}</b></a>`],["Fut",x=>x.fut_close],["Price",x=>pct(x.price_chg_pct)],["OI",x=>pct(x.oi_chg_pct)],["PCR",x=>x.pcr]], (d.buildups[k]||[]));
+  bu("long build-up (bullish)","f-lb"); bu("short build-up (bearish)","f-sb"); bu("short covering (bullish trend may end)","f-sc"); bu("long unwinding (bearish trend may end)","f-lu");
+  document.getElementById("f-cal").innerHTML = table([["Stock",x=>esc(x.underlying)],["Spread",x=>x.spread],["Mean",x=>x.mean],["SD",x=>x.sd],["z",x=>x.z],["Signal",x=>esc(x.signal)],["Exit",x=>esc(x.exit)],["Days",x=>x.days]], d.calendar||[]);
+  loadChain();
+}
+async function loadChain(){
+  const u = document.getElementById("fq").value.trim().toUpperCase(); if(!u) return;
+  const c = await get("/api/fno/chain/" + encodeURIComponent(u));
+  if(c.error){ document.getElementById("f-chain-sub").textContent = c.error; document.getElementById("f-chain").innerHTML=""; return; }
+  document.getElementById("f-chain-sub").textContent = `${c.underlying} spot ${c.spot} · expiry ${c.expiry} · PCR ${c.summary.pcr} (${c.pcr_reading}) · max pain ${c.summary.max_pain} · data ${c.date}`;
+  const o = (r,k,f) => r[k]?f(r[k]):"";
+  document.getElementById("f-chain").innerHTML = table([["CE OI",r=>o(r,"CE",x=>x.oi.toLocaleString("en-IN"))],["CE ΔOI",r=>o(r,"CE",x=>x.chg_oi.toLocaleString("en-IN"))],["CE IV",r=>o(r,"CE",x=>x.iv??"—")],["CE Δ",r=>o(r,"CE",x=>x.delta??"—")],["CE θ",r=>o(r,"CE",x=>x.theta??"—")],["CE",r=>o(r,"CE",x=>x.close)],
+    ["Strike",r=>`<b ${Math.abs(r.strike-c.spot)<c.spot*0.003?'style="color:var(--acc)"':""}>${r.strike}</b>`],
+    ["PE",r=>o(r,"PE",x=>x.close)],["PE θ",r=>o(r,"PE",x=>x.theta??"—")],["PE Δ",r=>o(r,"PE",x=>x.delta??"—")],["PE IV",r=>o(r,"PE",x=>x.iv??"—")],["PE ΔOI",r=>o(r,"PE",x=>x.chg_oi.toLocaleString("en-IN"))],["PE OI",r=>o(r,"PE",x=>x.oi.toLocaleString("en-IN"))]], c.rows);
+}
+
+async function loadStrategies(){
+  document.getElementById("m-sub").textContent = "Computing (first load of the day takes about a minute)…";
+  const s = await get("/api/strategies"), m = s.momentum, pr = s.pairs;
+  if(m.error){ document.getElementById("m-sub").textContent = m.error; }
+  else{
+    line("m-chart", m.equity_curve.map(x=>x.nav), "var(--up)");
+    const main = m.variants.find(v=>v.variant==="lb250_top10")||m.variants[0];
+    document.getElementById("m-sub").textContent = `${main.variant}: CAGR ${main.cagr_pct}% vs Nifty ${m.nifty_cagr_pct_same_months}% (same ${main.months} months), max drawdown ${main.max_dd_pct}%, after costs.`;
+    document.getElementById("m-valid").innerHTML = `<div>Deflated Sharpe <b>${m.dsr.dsr}</b> <span class="sub">(PSR ${m.dsr.psr0}, ${m.dsr.trials} variants)</span></div><div class="sub">${esc(m.dsr.verdict)}</div>
+      <div style="margin-top:10px">PBO <b>${m.pbo.pbo??"—"}</b></div><div class="sub">${esc(m.pbo.verdict||m.pbo.error||"")}</div>
+      <div class="why" style="margin-top:10px">DSR asks if the Sharpe beats the best you'd get from noise after trying ${m.dsr.trials} variants. PBO asks how often the in-sample best variant ends in the bottom half out of sample.</div>`;
+    document.getElementById("m-picks").innerHTML = table([["#",x=>x.rank],["Stock",x=>`<a href="#stock" onclick="openStock('${esc(x.symbol)}')"><b>${esc(x.symbol)}</b></a>`],["12m",x=>pct(x.ret_12m_pct)],["Close",x=>x.close],["Weight",x=>x.weight_pct+"%"]], m.picks_now||[]);
+    document.getElementById("m-var").innerHTML = table([["Variant",x=>esc(x.variant)],["CAGR",x=>pct(x.cagr_pct)],["Max DD",x=>pct(x.max_dd_pct)],["Sharpe (monthly)",x=>x.sharpe_monthly],["Months",x=>x.months]], m.variants);
+  }
+  document.getElementById("pr-sub").textContent = pr.error ? pr.error : `${pr.pairs_tested} pairs tested in ${pr.sector_groups} sub-sectors · ${pr.tradable} pass ADF (p ≤ 0.05) · ${pr.signals.length} signals today. ${pr.note}`;
+  const pc = [["Y / X",x=>`<b>${esc(x.y)}</b> / ${esc(x.x)}`],["Beta",x=>x.beta],["Intercept",x=>x.intercept],["ADF p",x=>x.adf_p],["z",x=>`<b class="${Math.abs(x.z)>=2.5?"warn":""}">${x.z}</b>`],["Signal",x=>x.signal?`${esc(x.signal.side)}: ${esc(x.signal.legs)} · target z ${x.signal.target_z}, stop z ${x.signal.stop_z}`:"—"],["Lots",x=>x.lots?`${x.lots.y_lots} ${esc(x.y)} : ${x.lots.x_lots} ${esc(x.x)}`:"—"]];
+  document.getElementById("pr-sig").innerHTML = table(pc, pr.signals||[]);
+  document.getElementById("pr-watch").innerHTML = table(pc, pr.watch||[]);
+}
+
 function route(){
   const id = (location.hash||"#home").slice(1);
   document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
+  const lazy = {calls: loadCalls, fno: loadFno, strategies: loadStrategies};
+  if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
+  if(id==="lab") get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);
 }
+let qTimer;
+document.getElementById("q").addEventListener("input", e=>{
+  clearTimeout(qTimer); const v = e.target.value.trim();
+  qTimer = setTimeout(async()=>{ if(!v) return; const r = await get("/api/search?q="+encodeURIComponent(v));
+    document.getElementById("sugg").innerHTML = r.map(x=>`<a onclick="openStock('${esc(x.symbol)}')">${esc(x.symbol)}</a>`).join(""); }, 250);
+});
+document.getElementById("q").addEventListener("keydown", e=>{ if(e.key==="Enter") openStock(e.target.value.trim().toUpperCase()); });
+document.getElementById("fq").addEventListener("keydown", e=>{ if(e.key==="Enter") loadChain(); });
+if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
 window.addEventListener("hashchange", route); route(); load(); setInterval(load, 30000);
 </script>
 </body>

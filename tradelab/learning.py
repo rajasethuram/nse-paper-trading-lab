@@ -36,7 +36,14 @@ def setup_stats(con: sqlite3.Connection) -> pd.DataFrame:
         status = "learning"
         if n >= MIN_TRADES:
             status = "disabled" if mean < 0 else ("promoted" if t >= T_HURDLE else "active")
+        from . import validation as v
+        n_trials = max(df["setup"].nunique(), 1)
+        d = v.dsr(r.to_numpy(), n_trials) if n >= 3 else {"psr0": None, "dsr": None}
+        avg_win = r[r > 0].mean() if wins else 0.0
+        avg_loss = -r[r <= 0].mean() if n - wins else 0.0
+        k = v.kelly(wins / n, avg_win, avg_loss) if n and avg_loss else {"half_kelly": None}
         rows.append({"setup": setup, "style": g["style"].iloc[0], "trades": n,
+                     "psr": d["psr0"], "dsr": d["dsr"], "half_kelly": k["half_kelly"],
                      "win_rate": round(wins / n * 100, 1) if n else 0.0,
                      "avg_r_net": round(mean, 3), "avg_r_gross": round(g["r_gross"].mean(), 3) if n else 0.0,
                      "net_pnl": round(g["net_pnl"].sum(), 2), "max_drawdown": round(dd, 2),

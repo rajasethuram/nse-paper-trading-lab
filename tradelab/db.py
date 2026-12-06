@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS daily_bars (
 );
 CREATE INDEX IF NOT EXISTS daily_bars_date ON daily_bars(date);
 
+CREATE TABLE IF NOT EXISTS daily_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_date TEXT NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, rank INTEGER, prob REAL,
+  ref_close REAL, ref_date TEXT, reasons TEXT, model TEXT, trained_through TEXT,
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  close REAL, ret_pct REAL, hit INTEGER, net_pct REAL,
+  UNIQUE (session_date, symbol, side)
+);
+
 CREATE TABLE IF NOT EXISTS index_bars (
   name TEXT NOT NULL, date TEXT NOT NULL,
   open REAL, high REAL, low REAL, close REAL, prev_close REAL,
@@ -35,6 +44,24 @@ CREATE TABLE IF NOT EXISTS fo_bars (
   PRIMARY KEY (date, ticker)
 );
 CREATE INDEX IF NOT EXISTS fo_bars_und ON fo_bars(underlying, date);
+
+CREATE TABLE IF NOT EXISTS corp_actions (
+  symbol TEXT NOT NULL, ex_date TEXT NOT NULL, factor REAL NOT NULL, subject TEXT,
+  PRIMARY KEY (symbol, ex_date)
+);
+
+CREATE TABLE IF NOT EXISTS delivery (
+  symbol TEXT NOT NULL, date TEXT NOT NULL, deliv_qty REAL, deliv_pct REAL,
+  PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS fo_summary (
+  date TEXT NOT NULL, underlying TEXT NOT NULL, kind TEXT,          -- kind: stock | index
+  spot REAL, near_expiry TEXT, days_to_expiry INTEGER,
+  fut_close REAL, fut_next_close REAL, fut_oi INTEGER, fut_chg_oi INTEGER, basis_pct REAL,
+  call_oi INTEGER, put_oi INTEGER, pcr REAL, max_pain REAL, atm_strike REAL, atm_iv REAL, lot INTEGER,
+  PRIMARY KEY (date, underlying)
+);
 
 CREATE TABLE IF NOT EXISTS intraday_bars (
   symbol TEXT NOT NULL, ts INTEGER NOT NULL,          -- epoch seconds of IST clock time (NSE chart style)

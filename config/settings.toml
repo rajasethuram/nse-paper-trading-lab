@@ -7,7 +7,9 @@ virtual_capital = 1000000          # Rs 10 lakh
 risk_per_trade_pct = 1.0           # 1% of capital at risk per trade
 daily_loss_cap_pct = 3.0           # stop new entries after a 3% loss in a day
 max_entries_per_day = 5
-max_sector_pct = 25.0              # max share of capital in one sector
+max_sector_pct = 10.0              # max share of capital in one sector (reference notes: no more than 10%)
+volatility_cap_pct = 2.0           # Varsity % volatility sizing: shares <= capital x 2% / ATR14
+breakeven_after_r = 1.0            # move the stop to entry once a close is >= 1R in profit (0 = off)
 cash_buffer_pct = 5.0              # never use the last 5% of cash
 min_reward_risk = 1.5
 
@@ -96,3 +98,7 @@ holidays_url = "https://www.nseindia.com/api/holiday-master?type=trading"
 chart_base = "https://charting.nseindia.in"
 user_agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 request_gap_seconds = 0.35         # be polite to NSE
+
+[tax]
+# Used only for the "estimated tax" column in reports (rules as of 2026-12-06; verify each year).
+slab_rate_pct = 30.0

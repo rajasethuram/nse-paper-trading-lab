@@ -2,6 +2,11 @@
 
   init                     create the database
   backfill [--days 300]    load past Bhavcopy sessions (needed once; 210+ days for SMA200)
+  backfill-extras [--days] delivery % and F&O summaries for loaded days
+  brief                    pre-open brief for today (reports/brief_<date>.md)
+  sectors                  fetch sector per F&O stock (Moneycontrol, cached 30 days)
+  momentum                 Varsity momentum portfolio research (variants, DSR, PBO)
+  pairs                    Varsity pair-trading scan (regression + ADF)
   holidays                 refresh NSE trading holidays
   eod [--date YYYY-MM-DD]  after-close job: load data, manage swing trades, scan for next session, report
   live                     market-hours intraday loop (run from 09:10; exits after the close)
@@ -9,7 +14,11 @@
   replay --date            rerun intraday logic on archived bars
   report [--date]          write and print the daily report
   status                   market status, account and open positions
-  serve [--port 8765]      dashboard at http://127.0.0.1:8765
+  model-test               walk-forward test of the next-day model -> reports/model_walkforward.md
+  model-train              retrain the next-day model on all history
+  calls [--date]           score calls for that session and make calls for the next one
+  serve [--port 8765] [--lan]  dashboard; --lan also serves your phone on the same Wi-Fi (token protected)
+      dashboard at http://127.0.0.1:8765
 """
 from __future__ import annotations
 
@@ -32,6 +41,7 @@ def main() -> None:
     ap.add_argument("--date")
     ap.add_argument("--days", type=int, default=300)
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--lan", action="store_true", help="serve on your Wi-Fi for the phone (token protected)")
     a = ap.parse_args()
 
     if a.cmd == "init":
@@ -40,6 +50,33 @@ def main() -> None:
         print("database ready")
     elif a.cmd == "backfill":
         engine.backfill(a.days)
+    elif a.cmd == "backfill-extras":
+        engine.backfill_extras(a.days)
+    elif a.cmd == "brief":
+        from . import brief
+        from .market import now
+        with session() as con:
+            f = brief.write(con, now().date())
+        print(open(f).read())
+    elif a.cmd == "sectors":
+        from .sectors import sector_of
+        from .data import store
+        with session() as con:
+            syms = sorted(store.fo_underlyings(con))
+            for i, sym in enumerate(syms):
+                print(sym, sector_of(con, sym), flush=True)
+                if i % 20 == 0:
+                    con.commit()
+    elif a.cmd == "momentum":
+        from . import momentum
+        with session() as con:
+            res = momentum.research(con)
+            momentum.save_research(con, res)
+            print(json.dumps({k: v for k, v in res.items() if k != "equity_curve"}, indent=1, default=str))
+    elif a.cmd == "pairs":
+        from . import pairs
+        with session() as con:
+            print(json.dumps(pairs.scan(con), indent=1, default=str)[:6000])
     elif a.cmd == "holidays":
         print("refreshed" if engine.refresh_holidays() else "could not reach NSE; fallback list in use")
     elif a.cmd == "eod":
@@ -59,9 +96,47 @@ def main() -> None:
             print(json.dumps({"market": market_status(), "capital": round(acct.capital, 2),
                               "cash_free": round(acct.cash_free, 2), "open_risk": round(acct.open_risk, 2),
                               "open_symbols": sorted(acct.open_symbols)}, indent=1))
+    elif a.cmd == "model-test":
+        from . import model
+        with session() as con:
+            res = model.walk_forward(model.build_features(con))
+        print(model.write_walkforward_report(res) if "error" not in res else res["error"])
+    elif a.cmd == "model-train":
+        from . import model
+        with session() as con:
+            print(model.train_latest(con))
+    elif a.cmd == "calls":
+        with session() as con:
+            engine.model_daily(con, _d(a.date))
+            rows = con.execute("SELECT session_date, side, rank, symbol, prob, ref_close FROM daily_calls "
+                               "WHERE ref_date=? ORDER BY side DESC, rank", (_d(a.date).isoformat(),)).fetchall()
+            for r in rows:
+                print(dict(r))
     elif a.cmd == "serve":
+        import os
+        import secrets
+        import socket
         import uvicorn
-        uvicorn.run("tradelab.api:app", host="127.0.0.1", port=a.port)
+        from .config import path
+        host = "127.0.0.1"
+        if a.lan:
+            tf = path("db").parent / "lan_token.txt"
+            if not tf.exists():
+                tf.write_text(secrets.token_urlsafe(24))
+                tf.chmod(0o600)
+            os.environ["TRADELAB_TOKEN"] = tf.read_text().strip()
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.connect(("10.255.255.255", 1))
+                ip = s.getsockname()[0]
+            except OSError:
+                ip = "<your-mac-ip>"
+            finally:
+                s.close()
+            host = "0.0.0.0"
+            print(f"Phone (same Wi-Fi): http://{ip}:{a.port}/?t={os.environ['TRADELAB_TOKEN']}")
+            print("Open it once; the token is then kept in a cookie. Add to Home Screen to install the app.")
+        uvicorn.run("tradelab.api:app", host=host, port=a.port)
     else:
         ap.error(f"unknown command {a.cmd}")
 

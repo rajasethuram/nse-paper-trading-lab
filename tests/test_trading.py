@@ -96,7 +96,11 @@ def test_full_swing_cycle(con):
                          "volume": 2e6, "turnover": 4e8, "trades": 1, "isin": "X"}])
     store.save_daily(con, nxt)
     engine.swing_manage(con, date(2026, 12, 7))
-    t = con.execute("SELECT * FROM trades WHERE setup='swing_breakout20'").fetchone()
+    # one position per symbol: the first-ranked setup fills, any other setup on TESTCO is blocked
+    blocked = con.execute("SELECT COUNT(*) FROM predictions WHERE status='blocked' "
+                          "AND status_note='already holding this symbol'").fetchone()[0]
+    assert blocked == con.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] - 1
+    t = con.execute("SELECT * FROM trades WHERE symbol='TESTCO'").fetchone()
     assert t["status"] == "closed" and t["exit_reason"] == "target"
     assert t["entry_price"] == pytest.approx((c0 + 1) * 1.0005, abs=0.01)   # open + 0.05% slippage
     assert t["net_pnl"] < t["gross_pnl"]                                     # charges were taken

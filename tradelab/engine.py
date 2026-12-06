@@ -39,16 +39,45 @@ def load_eod(con: sqlite3.Connection, d: date, with_fo: bool = True) -> bool:
         log(con, "error", "data", f"CM bhavcopy {d} failed: {exc}")
         return False
     msg = [f"CM {n} rows"]
-    for name, loader, saver in (("FO", bhavcopy.load_fo, store.save_fo),
-                                ("indices", bhavcopy.load_index_close, store.save_index)):
-        if name == "FO" and not with_fo:
-            continue
-        try:
-            msg.append(f"{name} {saver(con, loader(d))} rows")
-        except Exception as exc:  # noqa: BLE001
-            log(con, "warning", "data", f"{name} file for {d} failed: {exc}")
-    log(con, "info", "data", f"EOD {d}: " + ", ".join(msg))
+    try:
+        msg.append(f"indices {store.save_index(con, bhavcopy.load_index_close(d))} rows")
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "data", f"indices file for {d} failed: {exc}")
+    msg.append(load_extras(con, d, fo_detail=with_fo))
+    log(con, "info", "data", f"EOD {d}: " + ", ".join(m for m in msg if m))
     return True
+
+
+def load_extras(con: sqlite3.Connection, d: date, fo_detail: bool = True) -> str:
+    """Delivery % and the F&O day (summary always; strike-level detail only when fo_detail)."""
+    from . import fno
+    msg = []
+    try:
+        msg.append(f"delivery {store.save_delivery(con, bhavcopy.load_delivery(d))} rows")
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "data", f"delivery file for {d} failed: {exc}")
+    try:
+        fo = bhavcopy.load_fo(d)
+        msg.append(f"FO summary {store.save_fo_summary(con, fno.summarize(fo, d, fno.spot_lookup(con, d)))} rows")
+        if fo_detail:
+            msg.append(f"FO {store.save_fo(con, fo)} rows")
+            store.prune_fo_detail(con)
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "data", f"FO file for {d} failed: {exc}")
+    return ", ".join(msg)
+
+
+def backfill_extras(days: int = 1250, fo_detail_days: int = 30) -> None:
+    """Delivery and F&O summaries for days already in daily_bars (newest first). Skips days already done."""
+    with session() as con:
+        dates = [date.fromisoformat(x) for x in reversed(store.daily_dates(con))][:days]
+        have_dl = {r[0] for r in con.execute("SELECT DISTINCT date FROM delivery")}
+        have_fo = {r[0] for r in con.execute("SELECT DISTINCT date FROM fo_summary")}
+        for i, d in enumerate(dates):
+            if d.isoformat() in have_dl and d.isoformat() in have_fo:
+                continue
+            print(d, load_extras(con, d, fo_detail=i < fo_detail_days), flush=True)
+            con.commit()
 
 
 def backfill(days: int = 300, fo_days: int = 5) -> None:
@@ -126,7 +155,8 @@ def swing_manage(con: sqlite3.Connection, d: date) -> None:
 
 def swing_scan(con: sqlite3.Connection, d: date) -> int:
     start = (d - timedelta(days=420)).isoformat()
-    panel = store.daily_panel(con, start, d.isoformat(), series=("EQ",))
+    from .data.corp_actions import factors, fix_prev_close
+    panel = fix_prev_close(store.daily_panel(con, start, d.isoformat(), series=("EQ",)), factors(con))
     if panel.empty:
         return 0
     last = panel.groupby("symbol")["date"].transform("max")
@@ -142,10 +172,27 @@ def swing_scan(con: sqlite3.Connection, d: date) -> int:
             log(con, "info", "learning", f"{setup} is disabled by the scorecard; {len(sigs)} signals skipped")
             continue
         for s in sorted(sigs, key=lambda x: x.score, reverse=True)[:SWING_TOP_N]:
+            _attach_tradecheck(panel, s)
             if paper.record_prediction(con, s, nxt, nxt, "bhavcopy"):
                 made += 1
     log(con, "info", "scan", f"swing scan {d}: {len(signals)} signals, {made} predictions for {nxt}")
     return made
+
+
+def _attach_tradecheck(panel: pd.DataFrame, s) -> None:
+    """Replay this signal's stop/target (in ATR units) over the stock's own last 250 sessions."""
+    from . import tradecheck
+    atr = (s.plan or {}).get("atr14")
+    if not atr:
+        return
+    try:
+        g = store.adjust(panel[panel["symbol"] == s.symbol])
+        s.plan["tradecheck"] = tradecheck.replay(g, (s.ref_price - s.stop) / atr, (s.target - s.ref_price) / atr,
+                                                 int(s.plan.get("max_days", 20)), window=250)
+        s.reasons.append(f"replay: {s.plan['tradecheck'].get('verdict')} "
+                         f"(target first {s.plan['tradecheck'].get('target_first_pct')}%)")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def eod(d: date | None = None) -> None:
@@ -156,12 +203,30 @@ def eod(d: date | None = None) -> None:
             return
         if not load_eod(con, d):
             return
+        try:
+            from .data import corp_actions
+            corp_actions.fetch(con, d - timedelta(days=35), d + timedelta(days=30))
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         swing_manage(con, d)
         changes = learning.update_statuses(con)
         for k, (old, new) in changes.items():
             log(con, "info", "learning", f"{k}: {old} -> {new}")
         swing_scan(con, d)
+        model_daily(con, d)
         report_mod.build(con, d)
+
+
+def model_daily(con: sqlite3.Connection, d: date) -> None:
+    """Score today's next-day calls, then make calls for the next session. Errors are logged, not fatal."""
+    from . import model
+    try:
+        n = model.score_calls(con, d)
+        if n:
+            log(con, "info", "model", f"scored {n} calls for {d}")
+        model.make_calls(con, d)
+    except Exception as e:  # noqa: BLE001
+        log(con, "error", "model", f"model step failed: {e!r}")
 
 
 # ---------------------------------------------------------------- intraday
