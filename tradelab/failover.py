@@ -296,6 +296,8 @@ def run(role: str | None = None, d: date | None = None) -> str:
             _time.sleep(60)                      # laptop first: give it time to claim the day
             continue
         if decide(lease, me) == "standby":
+            with session() as con:          # keep a fresh copy of the other device's trades while waiting
+                import_state(con, d)
             if not standby_noted:
                 with session() as con:
                     log(con, "info", "failover", f"{me}: standing by, {lease['runner']} is trading today")
