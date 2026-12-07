@@ -214,3 +214,15 @@ def test_sector_room_leaves_space_for_a_smaller_position(monkeypatch):
     held = sum(r[0] * r[1] for r in con.execute("SELECT qty, entry_price FROM trades WHERE status='open'"))
     assert sec == "Jewellery" and room == max(0.0, 100_000 - held)   # 10% of capital minus what is open
     con.close()
+
+
+def test_tight_stop_cannot_make_a_leveraged_position():
+    from tradelab.risk import Account, size
+    from tradelab.setups.base import Signal
+    acct = Account(capital=1_000_000, cash_free=1_000_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0)
+    # M&M 07-Dec: entry 3390.18, stop 3381.60 -> 1% risk alone = 1,165 shares (Rs 39.5L, ~4x capital)
+    sig = Signal("M&M", "intraday", "intra_candle_sr", "LONG", "equity_intraday", "next_bar_open",
+                 stop=3381.6, target=3404.4, ref_price=3390.18, plan={})
+    q = size(sig, 3390.18, acct)
+    assert q == 73 and q * 3390.18 <= 250_000          # capped at 25% of capital

@@ -60,6 +60,8 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     if sig.product == "equity_intraday" and entry_price > 0:
         # MIS margin is ~20% of value at Zerodha (verify); cap exposure at 5x free cash
         qty = min(qty, math.floor(max(cash_cap, 0) * 5 / entry_price))
+    if a.get("max_position_pct") and entry_price > 0:
+        qty = min(qty, math.floor(acct.capital * a["max_position_pct"] / 100 / entry_price))
     atr = (sig.plan or {}).get("atr14")
     if atr and atr > 0 and a.get("volatility_cap_pct"):
         qty = min(qty, math.floor(acct.capital * a["volatility_cap_pct"] / 100 / atr))
