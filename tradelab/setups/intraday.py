@@ -73,8 +73,9 @@ def vwap_pullback(symbol: str, bars1: pd.DataFrame, nifty1: pd.DataFrame) -> Sig
     if len(b5) < 12:
         return None
     b5["vwap"] = vwap(b5)
-    b5["ema21"] = ema(b5["close"], 21)
-    b5["ema50"] = ema(b5["close"], 50)
+    # today's 5-minute bars only: a strict 50-bar warm-up would mean no signal before 13:25, so start after 12 bars
+    b5["ema21"] = b5["close"].ewm(span=21, min_periods=12).mean()
+    b5["ema50"] = b5["close"].ewm(span=50, min_periods=12).mean()
     for i in range(len(b5)):
         bar = b5.iloc[i]
         bar_end = bar["dt"] + pd.Timedelta(minutes=5)
