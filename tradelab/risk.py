@@ -21,8 +21,9 @@ class Account:
     open_risk: float         # sum of risk in open positions
     today_realised: float    # net P&L of trades closed today
     today_open_risk: float   # risk still open from trades entered today
-    entries_today: int
+    entries_today: int                       # swing entries today
     open_symbols: set[str] = field(default_factory=set)
+    intraday_entries_today: int = 0
 
 
 def account_state(con: sqlite3.Connection, session_date: str) -> Account:
@@ -38,13 +39,16 @@ def account_state(con: sqlite3.Connection, session_date: str) -> Account:
     today_closed = con.execute(
         "SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed' AND substr(exit_time,1,10)=?",
         (session_date,)).fetchone()[0]
-    entries = con.execute("SELECT COUNT(*) FROM trades WHERE session_date=?", (session_date,)).fetchone()[0]
+    entries = con.execute("SELECT COUNT(*) FROM trades WHERE session_date=? AND style!='intraday'",
+                          (session_date,)).fetchone()[0]
+    intra = con.execute("SELECT COUNT(*) FROM trades WHERE session_date=? AND style='intraday'",
+                        (session_date,)).fetchone()[0]
     return Account(
         capital=capital, cash_free=capital - used,
         open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows),
         today_realised=today_closed,
         today_open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows if r["session_date"] == session_date),
-        entries_today=entries, open_symbols={r["symbol"] for r in rows})
+        entries_today=entries, open_symbols={r["symbol"] for r in rows}, intraday_entries_today=intra)
 
 
 def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
@@ -123,8 +127,12 @@ def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetim
     if dd and acct.capital < a["virtual_capital"] * (1 - dd / 100):
         blocks.append(f"drawdown brake: equity {acct.capital:,.0f} is more than {dd:.0f}% below start - "
                       "review the post-mortems before trading again")
-    if acct.entries_today >= a["max_entries_per_day"]:
-        blocks.append(f"max {a['max_entries_per_day']} entries a day reached")
+    if sig.style == "intraday":
+        cap = a.get("max_intraday_entries_per_day", a["max_entries_per_day"])
+        if acct.intraday_entries_today >= cap:
+            blocks.append(f"max {cap} intraday entries a day reached")
+    elif acct.entries_today >= a["max_entries_per_day"]:
+        blocks.append(f"max {a['max_entries_per_day']} swing entries a day reached")
     if sig.symbol in acct.open_symbols:
         blocks.append("already holding this symbol")
     if sig.product == "equity_intraday" and series in ("BE", "BZ"):

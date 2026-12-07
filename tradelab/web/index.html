@@ -236,7 +236,7 @@ async function load(){
     g.setAttribute("stroke-dasharray", `${(len*pct).toFixed(1)} 999`);
     g.setAttribute("stroke", pct<.5?"var(--up)":pct<.85?"var(--warn)":"var(--down)");
     document.getElementById("gauge-txt").textContent = Math.round(pct*100)+"%";
-    document.getElementById("gauge-sub").textContent = `${inr(a.risk_used_today)} of ${inr(a.risk_cap_today)} daily cap · ${a.entries_today}/${a.max_entries} entries`;
+    document.getElementById("gauge-sub").textContent = `${inr(a.risk_used_today)} of ${inr(a.risk_cap_today)} daily cap · intraday ${a.intraday_entries_today}/${a.max_intraday_entries} · swing ${a.entries_today}/${a.max_entries}`;
     document.getElementById("indices").innerHTML = s.indices.length ? s.indices.map(i=>{
       const ch = i.close - i.prev_close, pc = i.prev_close ? ch/i.prev_close*100 : 0;
       return `<div class="kv"><div class="sub">${esc(i.name)}</div><div style="font-size:18px">${Number(i.close).toLocaleString("en-IN")}</div><div class="sub ${sign(ch)}">${arrow(ch)} ${pc.toFixed(2)}%</div></div>`;}).join("")
