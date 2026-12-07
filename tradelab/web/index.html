@@ -212,6 +212,9 @@ async function loadLive(){
     document.getElementById("live-sig").innerHTML = table([["Symbol",p=>`<b>${esc(p.symbol)}</b>`],["Setup",p=>esc(p.setup)],
       ["Status",chip],["Plan entry",p=>inr(p.trigger_price,2)],["Open today",p=>inr(p.open_today,2)],["Now",p=>inr(p.ltp,2)],
       ["Move",p=>pct(p.move_pct)],["Stop",p=>inr(p.stop,2)],["Target",p=>inr(p.target,2)],
+      ["Time machine (last 250 days)",p=>{const r=p.replay; if(!r) return '<span class="sub">intraday: n/a</span>';
+        const c = /unfavourable/.test(r.verdict) ? "var(--down)" : /favourable/.test(r.verdict) ? "var(--up)" : "var(--mute)";
+        return `<b style="color:${c}">${esc(r.verdict)}</b><div class="sub">target first ${r.target_first_pct}% · stop first ${r.stop_first_pct}% · need ${r.breakeven_win_pct}% · avg ${r.avg_r_net}R</div>`}],
       ["Note",p=>`<span class="sub">${esc(p.status_note||"")}</span>`]], L.signals);
   }catch(e){ document.getElementById("live-runner").textContent = "Live data unavailable"; }
 }

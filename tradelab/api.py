@@ -70,6 +70,37 @@ def icon() -> FileResponse:
 
 
 _LIVE: dict = {"t": 0.0, "data": None}
+_REPLAY: dict = {}
+
+
+def _replay_for(con, p: dict) -> dict | None:
+    """Time machine for one swing signal: same stop/target (in ATR units) replayed on the stock's last 250 days.
+    Computed on read from daily bars, so the phone's state sync can never overwrite it. Cached per signal."""
+    if p["style"] != "swing" or not p.get("trigger_price") or not p.get("stop"):
+        return None
+    key = (p["id"], p["trigger_price"], p["stop"], p["target"])
+    if key in _REPLAY:
+        return _REPLAY[key]
+    from . import indicators as ind
+    from . import tradecheck
+    from .data import store
+    out = None
+    try:
+        d = pd.read_sql_query("SELECT * FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? ORDER BY date",
+                              con, params=[p["symbol"], p["session_date"]])
+        if len(d) > 60:
+            g = store.adjust(d)
+            plan = json.loads(p.get("plan") or "{}")
+            atr = plan.get("atr14") or float(ind.atr(g).iloc[-1])
+            if atr and atr > 0:
+                r = tradecheck.replay(g, (p["trigger_price"] - p["stop"]) / atr, (p["target"] - p["trigger_price"]) / atr,
+                                      int(plan.get("max_days", 20)), window=250)
+                out = {k: r.get(k) for k in ("target_first_pct", "stop_first_pct", "avg_r_net", "breakeven_win_pct",
+                                             "verdict")}
+    except Exception:  # noqa: BLE001
+        out = None
+    _REPLAY[key] = out
+    return out
 
 
 @app.get("/api/live")
@@ -93,8 +124,12 @@ def live_view() -> dict:
     except Exception:  # noqa: BLE001
         runner = None
     with session() as con:
-        preds = _rows(con.execute("SELECT id, symbol, style, setup, trigger_price, stop, target, status, status_note "
-                                  "FROM predictions WHERE session_date=? ORDER BY status, setup", (d.isoformat(),)))
+        preds = _rows(con.execute("SELECT id, session_date, symbol, style, setup, trigger_price, stop, target, status, "
+                                  "status_note, plan FROM predictions WHERE session_date=? ORDER BY status, setup",
+                                  (d.isoformat(),)))
+        for p in preds:
+            p["replay"] = _replay_for(con, p)
+            p.pop("plan", None)
         prev = {r["name"].upper(): r["close"] for r in con.execute(
             "SELECT b.name, b.close FROM index_bars b JOIN (SELECT name, MAX(date) d FROM index_bars WHERE date<? "
             "GROUP BY name) m ON b.name=m.name AND b.date=m.d", (d.isoformat(),))}
