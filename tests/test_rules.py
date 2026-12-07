@@ -226,3 +226,25 @@ def test_tight_stop_cannot_make_a_leveraged_position():
                  stop=3381.6, target=3404.4, ref_price=3390.18, plan={})
     q = size(sig, 3390.18, acct)
     assert q == 73 and q * 3390.18 <= 250_000          # capped at 25% of capital
+
+
+def test_no_leverage_total_exposure_within_cash():
+    from tradelab.risk import Account, size
+    from tradelab.setups.base import Signal
+    # Rs 3L already used by open positions: only the free cash (minus 5% buffer) can be used
+    acct = Account(capital=1_000_000, cash_free=300_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0)
+    sig = Signal("X", "intraday", "s", "LONG", "equity_intraday", "next_bar_open", stop=99.5, target=101, ref_price=100,
+                 plan={})
+    q = size(sig, 100.0, acct)
+    assert q * 100 <= 300_000 - 50_000
+
+
+def test_drawdown_brake_blocks_new_trades():
+    from datetime import datetime
+    from tradelab.risk import Account, gate
+    from tradelab.setups.base import Signal
+    acct = Account(capital=890_000, cash_free=890_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0)
+    sig = Signal("X", "swing", "s", "LONG", "equity_delivery", "next_open", stop=95, target=110, ref_price=100, plan={})
+    assert any("drawdown brake" in b for b in gate(sig, 100.0, 10, acct, datetime(2032, 1, 5, 10, 0)))

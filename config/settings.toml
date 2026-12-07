@@ -8,6 +8,8 @@ risk_per_trade_pct = 1.0           # 1% of capital at risk per trade
 daily_loss_cap_pct = 3.0           # stop new entries after a 3% loss in a day
 max_entries_per_day = 5
 max_sector_pct = 10.0              # max share of capital in one sector (reference notes: no more than 10%)
+intraday_leverage = 1.0            # 1 = no borrowed money: intraday positions use full cash, like delivery
+max_drawdown_pct = 10.0            # equity 10% below start -> no new trades until reviewed (losing streak brake)
 max_position_pct = 25.0            # one position <= 25% of capital, no leverage (a tight stop must not mean a 4x position)
 volatility_cap_pct = 2.0           # Varsity % volatility sizing: shares <= capital x 2% / ATR14
 breakeven_after_r = 1.0            # move the stop to entry once a close is >= 1R in profit (0 = off)

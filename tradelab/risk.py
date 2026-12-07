@@ -31,8 +31,9 @@ def account_state(con: sqlite3.Connection, session_date: str) -> Account:
     capital = a["virtual_capital"] + realised
     rows = con.execute("SELECT symbol, qty, entry_price, risk_per_unit, session_date, product FROM trades "
                        "WHERE status='open'").fetchall()
-    # cash tied up: full value for delivery and option premium, ~20% margin for MIS and futures (verify)
-    used = sum(r["qty"] * r["entry_price"] * (0.2 if r["product"] in ("equity_intraday", "futures") else 1.0)
+    # cash tied up: full value, except leveraged products use 1/leverage (leverage 1 = full value, no borrowing)
+    lev = max(1.0, float(a.get("intraday_leverage", 1.0)))
+    used = sum(r["qty"] * r["entry_price"] * (1 / lev if r["product"] in ("equity_intraday", "futures") else 1.0)
                for r in rows)
     today_closed = con.execute(
         "SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed' AND substr(exit_time,1,10)=?",
@@ -58,8 +59,9 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     if sig.product in ("equity_delivery",) and entry_price > 0:
         qty = min(qty, math.floor(max(cash_cap, 0) / entry_price))
     if sig.product == "equity_intraday" and entry_price > 0:
-        # MIS margin is ~20% of value at Zerodha (verify); cap exposure at 5x free cash
-        qty = min(qty, math.floor(max(cash_cap, 0) * 5 / entry_price))
+        # no borrowed money by default (intraday_leverage = 1): exposure <= free cash
+        lev = max(1.0, float(a.get("intraday_leverage", 1.0)))
+        qty = min(qty, math.floor(max(cash_cap, 0) * lev / entry_price))
     if a.get("max_position_pct") and entry_price > 0:
         qty = min(qty, math.floor(acct.capital * a["max_position_pct"] / 100 / entry_price))
     atr = (sig.plan or {}).get("atr14")
@@ -117,6 +119,10 @@ def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetim
     loss_cap = acct.capital * a["daily_loss_cap_pct"] / 100
     if -acct.today_realised + acct.today_open_risk + qty * abs(entry_price - sig.stop) > loss_cap + 1e-6:
         blocks.append(f"daily loss cap: realised loss + open risk today would exceed {loss_cap:,.0f}")
+    dd = a.get("max_drawdown_pct")
+    if dd and acct.capital < a["virtual_capital"] * (1 - dd / 100):
+        blocks.append(f"drawdown brake: equity {acct.capital:,.0f} is more than {dd:.0f}% below start - "
+                      "review the post-mortems before trading again")
     if acct.entries_today >= a["max_entries_per_day"]:
         blocks.append(f"max {a['max_entries_per_day']} entries a day reached")
     if sig.symbol in acct.open_symbols:
