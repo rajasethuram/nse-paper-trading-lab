@@ -295,7 +295,23 @@ def today(con: sqlite3.Connection, d: date) -> list[dict]:
         r["target"] = tg["target"] if tg else None
         r["upside_pct"] = tg["upside_pct"] if tg else None
         r["target_src"] = f"{tg['source']} ({tg['kind']})" if tg else None
+        if r["target"] is None and r["price"] and r["score"]:
+            atr = _atr14(con, r["symbol"], d)            # no analyst target: ours = 2 x normal daily range
+            if atr:
+                t = r["price"] + (2 if r["score"] > 0 else -2) * atr
+                r["target"], r["upside_pct"] = round(t, 2), round((t / r["price"] - 1) * 100, 1)
+                r["target_src"] = "ours: 2x ATR14"
     return rows
+
+
+def _atr14(con: sqlite3.Connection, symbol: str, d: date) -> float | None:
+    b = con.execute("SELECT high, low, prev_close FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? "
+                    "ORDER BY date DESC LIMIT 14", (symbol, d.isoformat())).fetchall()
+    if len(b) < 5:
+        return None
+    tr = [max(x["high"] - x["low"], abs(x["high"] - (x["prev_close"] or x["low"])),
+              abs(x["low"] - (x["prev_close"] or x["high"]))) for x in b]
+    return sum(tr) / len(tr)
 
 
 def stats(con: sqlite3.Connection, d: date) -> dict:
