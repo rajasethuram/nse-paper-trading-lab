@@ -202,3 +202,15 @@ def test_news_target_belongs_to_its_own_stock():
     x = ["1] Sagility: Buy at 45.10 | Target 49 | Stop-loss 43; 2] Websol Energy: Buy at 68.66 | Target 76 | Stop-loss 64.90."]
     assert news._target_near(x, [re.compile("Websol Energy")], 68.66)["target"] == 76
     assert news._target_near(x, [re.compile("Sagility")], 45.1)["target"] == 49
+
+
+def test_sector_room_leaves_space_for_a_smaller_position(monkeypatch):
+    import tradelab.sectors as sectors
+    from tradelab import risk
+    from tradelab.db import connect
+    con = connect()
+    monkeypatch.setattr(sectors, "sector_of", lambda con, s, online=True: "Jewellery")
+    sec, room = risk.sector_room(con, "TITAN", 1_000_000)
+    held = sum(r[0] * r[1] for r in con.execute("SELECT qty, entry_price FROM trades WHERE status='open'"))
+    assert sec == "Jewellery" and room == max(0.0, 100_000 - held)   # 10% of capital minus what is open
+    con.close()

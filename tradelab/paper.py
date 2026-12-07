@@ -66,10 +66,16 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
     qty = risk.size(sig, price, acct, lot)
     blocks = risk.gate(sig, price, qty, acct, datetime.fromisoformat(entry_time), upper_circuit, series)
     if not blocks and qty > 0:
-        try:
-            sb = risk.sector_block(con, sig.symbol, qty * price, acct.capital)
-            if sb:
-                blocks.append(sb)
+        try:                                  # sector cap: shrink the position to fit; block only if < 1 unit fits
+            sec, room = risk.sector_room(con, sig.symbol, acct.capital)
+            if qty * price > room:
+                fit = int(room // (price * lot)) * lot
+                if fit < lot:
+                    blocks.append(f"sector {sec} is full (max {settings()['account'].get('max_sector_pct', 10):.0f}% "
+                                  f"of capital)")
+                else:
+                    log(con, "info", "risk", f"{sig.symbol}: qty {qty} -> {fit} to keep sector {sec} within cap")
+                    qty = fit
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "risk", f"{sig.symbol}: sector check skipped ({exc})")
     if blocks:

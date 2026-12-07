@@ -68,6 +68,18 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     return max(qty, 0)
 
 
+def sector_room(con, symbol: str, capital: float) -> tuple[str | None, float]:
+    """(sector, value still allowed in it). Unknown sector -> (None, inf)."""
+    from .sectors import sector_of
+    cap = settings()["account"].get("max_sector_pct", 10.0)
+    sec = sector_of(con, symbol)
+    if not sec:
+        return None, float("inf")
+    held = sum(r["qty"] * r["entry_price"] for r in con.execute("SELECT symbol, qty, entry_price FROM trades WHERE status='open'")
+               if sector_of(con, r["symbol"], online=False) == sec)
+    return sec, max(0.0, capital * cap / 100 - held)
+
+
 def sector_block(con, symbol: str, value: float, capital: float) -> str | None:
     """Block if this position would push one sector above max_sector_pct of capital. Sector from Moneycontrol
     (cached 30 days); unknown sector = no block (logged by the caller)."""
