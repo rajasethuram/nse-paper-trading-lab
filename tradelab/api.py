@@ -69,6 +69,67 @@ def icon() -> FileResponse:
     return FileResponse(WEB / "icon.svg", media_type="image/svg+xml")
 
 
+_LIVE: dict = {"t": 0.0, "data": None}
+
+
+@app.get("/api/live")
+def live_view() -> dict:
+    """Live panel: who is trading (lease), live indices, and today's signals at the live price. Cached 60 s."""
+    import time as _t
+    from concurrent.futures import ThreadPoolExecutor
+    if _LIVE["data"] and _t.time() - _LIVE["t"] < 60:
+        return _LIVE["data"]
+    from . import failover
+    from .data import nse_chart
+    d = now().date()
+    runner = None
+    try:
+        lease = failover.read_lease(d) if failover.enabled() else None
+        if lease:
+            hb = pd.Timestamp(lease["heartbeat"])
+            age = (pd.Timestamp(now()) - hb).total_seconds() / 60
+            runner = {"runner": lease["runner"], "heartbeat": lease["heartbeat"][11:16], "age_min": round(age, 1),
+                      "alive": age <= failover.cfg()["stale_minutes"]}
+    except Exception:  # noqa: BLE001
+        runner = None
+    with session() as con:
+        preds = _rows(con.execute("SELECT id, symbol, style, setup, trigger_price, stop, target, status, status_note "
+                                  "FROM predictions WHERE session_date=? ORDER BY status, setup", (d.isoformat(),)))
+        prev = {r["name"].upper(): r["close"] for r in con.execute(
+            "SELECT b.name, b.close FROM index_bars b JOIN (SELECT name, MAX(date) d FROM index_bars WHERE date<? "
+            "GROUP BY name) m ON b.name=m.name AND b.date=m.d", (d.isoformat(),))}
+    names = ["NIFTY 50", "NIFTY BANK", "INDIA VIX"]
+    syms = sorted({p["symbol"] for p in preds})[:40]
+    is_open = market_status().get("is_open")
+
+    def q(sym):
+        try:
+            if not is_open:
+                return sym, None
+            bars = nse_chart.regular_session(nse_chart.candles(sym, d))
+            return sym, ({"open": bars[0]["open"], "ltp": bars[-1]["close"]} if bars else None)
+        except Exception:  # noqa: BLE001
+            return sym, None
+    with ThreadPoolExecutor(8) as ex:
+        px = dict(ex.map(q, names + syms))
+    idx = []
+    for n in names:
+        p = px.get(n)
+        pc = prev.get(n)
+        idx.append({"name": n, "ltp": p and p["ltp"],
+                    "chg_pct": round((p["ltp"] / pc - 1) * 100, 2) if p and pc else None})
+    for p in preds:
+        x = px.get(p["symbol"])
+        p["open_today"], p["ltp"] = (x["open"], x["ltp"]) if x else (None, None)
+        ref = p["open_today"] if p["style"] == "swing" else p["trigger_price"]
+        p["move_pct"] = round((p["ltp"] / ref - 1) * 100, 2) if x and ref else None
+        p["hit"] = ("target" if x and p["ltp"] >= p["target"] else "stop" if x and p["ltp"] <= p["stop"] else None)
+    out = {"time": now().strftime("%H:%M:%S"), "market_open": bool(is_open), "runner": runner,
+           "indices": idx, "signals": preds}
+    _LIVE.update(t=_t.time(), data=out)
+    return out
+
+
 @app.get("/api/summary")
 def summary() -> dict:
     today = now().date().isoformat()
