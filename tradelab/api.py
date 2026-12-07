@@ -250,4 +250,4 @@ def news_view(day: str | None = None) -> dict:
         news.SCHEMA and con.execute(news.SCHEMA)
         day = day or con.execute("SELECT MAX(session_date) FROM morning_news").fetchone()[0]
         return {"session": day, "rows": news.today(con, _date.fromisoformat(day)) if day else [],
-                "scorecard": news.scorecard(con)}
+                "scorecard": news.scorecard(con), "stats": news.stats(con, _date.fromisoformat(day)) if day else {}}

@@ -169,6 +169,36 @@ def _tone(text: str) -> int:
 FILING_BULL = r"award|bagging|order|acquisition|bonus|buyback|dividend|allotment of (?:contract|order)"
 FILING_BEAR = r"resignation|default|insolvency|penalty|search|raid|fraud|delay"
 
+# Analyst targets written in headlines: "target price of Rs 1,850", "TP ₹420", "sees 23% upside", "could rise 15%".
+# Past moves ("shares crashed 52%", "rallied 27%") are NOT targets and are ignored.
+TARGET_ABS = re.compile(r"\b(?:target(?:\s+price)?|TP)\b[^0-9₹]{0,25}(?:rs\.?|₹|inr)?\s*([\d,]+(?:\.\d+)?)", re.I)
+TARGET_PCT = re.compile(r"(?:\bupside\b[^%\d]{0,15}(?:of\s+|up\s+to\s+)?(\d{1,3}(?:\.\d+)?)\s?%|"
+                        r"(\d{1,3}(?:\.\d+)?)\s?%\s+upside|"
+                        r"\b(?:sees?|see|could|can|may|likely to|expected to)\b[^%\d.]{0,30}?"
+                        r"(?:rise|rising|gain|rally|jump|surge|climb)\w*\s+(?:up\s+to\s+|by\s+)?(\d{1,3}(?:\.\d+)?)\s?%)",
+                        re.I)
+
+
+def _target(text: str, price: float | None) -> dict | None:
+    """Analyst target in a headline, as a price. Sanity-checked against the last close."""
+    if not price:
+        return None
+    m = TARGET_ABS.search(text)
+    if m:
+        try:
+            t = float(m.group(1).replace(",", ""))
+        except ValueError:
+            t = 0
+        if 0.5 * price <= t <= 3 * price:
+            return {"target": round(t, 2), "upside_pct": round((t / price - 1) * 100, 1), "kind": "price"}
+    m = TARGET_PCT.search(text)
+    if m:
+        pct = float(next(g for g in m.groups() if g))
+        if 0 < pct <= 100:
+            return {"target": round(price * (1 + pct / 100), 2), "upside_pct": pct,
+                    "kind": "up to %" if re.search(r"up\s+to", m.group(0), re.I) else "%"}
+    return None
+
 
 # ------------------------------------------------------------------ scan
 
@@ -216,8 +246,11 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
             f = slot(sym)
             f["mentions"] += 1
             f["score"] += tone
-            f["headlines"].append({"source": it["source"], "title": it["title"][:200], "tone": tone,
-                                   "link": it["link"]})
+            h = {"source": it["source"], "title": it["title"][:200], "tone": tone, "link": it["link"]}
+            tg = _target(text, liq.get(sym)) if tone >= 0 and len(syms) <= 2 else None   # group lists: no target
+            if tg:
+                h.update(tg)
+            f["headlines"].append(h)
             if is_tip and tone:
                 f["tips"].append({"source": it["source"], "side": "BUY" if tone > 0 else "SELL",
                                   "title": it["title"][:160]})
@@ -240,6 +273,10 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
                     " headlines=excluded.headlines, filings=excluded.filings, gap_pct=excluded.gap_pct",
                     (d.isoformat(), sym, f["score"], f["mentions"], json.dumps(f["tips"]), json.dumps(f["headlines"]),
                      json.dumps(f["filings"]), f.get("gap_pct"), liq.get(sym), now_s))
+    from .db import kv_set
+    kv_set(con, f"news_stats_{d}", json.dumps({"headlines_read": len(items), "sources": sorted({i["source"] for i in items}),
+                                              "filings_read": len(filings), "stocks": len(found),
+                                              "price_date": last}))
     log(con, "info", "news", f"morning scan {d}: {len(items)} headlines, {len(filings)} filings, "
                              f"{len(found)} stocks in the news")
     return today(con, d)
@@ -252,7 +289,18 @@ def today(con: sqlite3.Connection, d: date) -> list[dict]:
     for r in rows:
         for k in ("tips", "headlines", "filings"):
             r[k] = json.loads(r[k] or "[]")
+        r["price"] = r["ref_close"]                       # last close before the session
+        r["news_read"] = len(r["headlines"]) + len(r["filings"])
+        tg = next((h for h in r["headlines"] if h.get("target")), None)
+        r["target"] = tg["target"] if tg else None
+        r["upside_pct"] = tg["upside_pct"] if tg else None
+        r["target_src"] = f"{tg['source']} ({tg['kind']})" if tg else None
     return rows
+
+
+def stats(con: sqlite3.Connection, d: date) -> dict:
+    from .db import kv_get
+    return json.loads(kv_get(con, f"news_stats_{d}") or "{}")
 
 
 def watch_symbols(con: sqlite3.Connection, d: date, n: int = 20) -> list[str]:
@@ -301,14 +349,25 @@ def scorecard(con: sqlite3.Connection) -> list[dict]:
 
 def write_report(con: sqlite3.Connection, d: date) -> str:
     rows = today(con, d)
+    st = stats(con, d)
     md = [f"# Morning news scan — {d}\n", "_Headlines and tips are other people's opinions. We track how often "
-          "each source is right before trusting it. Paper trading only._\n",
-          "| Stock | Score | Gap % | Mentions | Tips | Filings | Top headline |", "| --- | --- | --- | --- | --- | --- | --- |"]
+          "each source is right before trusting it. Paper trading only._\n"]
+    if st:
+        md.append(f"Read **{st['headlines_read']} headlines** from {', '.join(st['sources'])} and "
+                  f"**{st['filings_read']} NSE filings**; {st['stocks']} stocks named. Price = last close "
+                  f"({st.get('price_date')}). Target = analyst target quoted in the headline, if any.\n")
+    md += ["| Stock | Score | News read | Price | Target | Upside % | Gap % | Tips | Filings | Top headline |",
+           "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for r in rows[:40]:
-        md.append(f"| {r['symbol']} | {r['score']:+.0f} | {r['gap_pct'] if r['gap_pct'] is not None else ''} | "
-                  f"{r['mentions']} | {', '.join(t['side'] + ' (' + t['source'] + ')' for t in r['tips'])} | "
-                  f"{'; '.join(f['subject'][:50] for f in r['filings'][:2])} | "
-                  f"{(r['headlines'][0]['title'][:90] if r['headlines'] else '').replace('|', '/')} |")
+        h0 = r["headlines"][0] if r["headlines"] else None
+        up = "" if r["upside_pct"] is None else f"{r['upside_pct']:+.1f}"
+        top = f"[{h0['title'][:80].replace('|', '/')}]({h0['link']})" if h0 and h0.get("link") else ""
+        md.append(f"| {r['symbol']} | {r['score']:+.0f} | {r['news_read']} | {r['price'] or ''} | "
+                  f"{r['target'] or ''}{' ' + r['target_src'] if r['target_src'] else ''} | "
+                  f"{up} | "
+                  f"{r['gap_pct'] if r['gap_pct'] is not None else ''} | "
+                  f"{', '.join(t['side'] + ' (' + t['source'] + ')' for t in r['tips'])} | "
+                  f"{'; '.join(f['subject'][:50] for f in r['filings'][:2])} | {top} |")
     sc = scorecard(con)
     if sc:
         md += ["\n## How often each source has been right so far\n", "| Source | Calls | Hit rate |", "| --- | --- | --- |"]

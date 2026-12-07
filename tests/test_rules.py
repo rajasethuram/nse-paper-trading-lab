@@ -165,3 +165,12 @@ def test_news_scan_scores_headlines_offline():
     assert rows["NEWSCO"]["score"] == 2 and rows["NEWSCO"]["tips"][0]["side"] == "BUY"
     assert rows["BADCO"]["score"] == -1
     assert news.watch_symbols(con, date(2032, 1, 6))[0] == "NEWSCO"
+
+
+def test_news_target_from_headline():
+    from tradelab import news
+    assert news._target("Buy NEWSCO, target price of Rs 1,250: analyst", 1000)["target"] == 1250
+    t = news._target("Axis sees NEWSCO rising up to 23%", 100)
+    assert t["target"] == 123 and t["kind"] == "up to %"
+    assert news._target("NEWSCO shares crash 52% in a year", 100) is None        # past move, not a target
+    assert news._target("NEWSCO target Rs 50,000", 100) is None                  # fails the sanity check

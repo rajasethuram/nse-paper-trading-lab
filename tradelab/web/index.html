@@ -260,9 +260,14 @@ const loaded = {};
 
 async function loadNews(){
   const n = await get("/api/news");
-  document.getElementById("news-h").textContent = `Stocks in the news: ${n.session||"—"}`;
+  const st = n.stats||{};
+  document.getElementById("news-h").textContent = `Stocks in the news: ${n.session||"—"}` +
+    (st.headlines_read!=null ? ` · read ${st.headlines_read} headlines + ${st.filings_read} NSE filings` : "");
+  const rs = v => v==null ? "—" : "₹"+Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
   document.getElementById("news-rows").innerHTML = table([["Stock",r=>`<a href="#stock" onclick="openStock('${esc(r.symbol)}')"><b>${esc(r.symbol)}</b></a>`],
-    ["Score",r=>`<b class="${sign(r.score)}">${r.score>0?"+":""}${r.score}</b>`],["Gap",r=>r.gap_pct==null?"—":pct(r.gap_pct)],
+    ["Score",r=>`<b class="${sign(r.score)}">${r.score>0?"+":""}${r.score}</b>`],["News read",r=>r.news_read],
+    ["Price",r=>rs(r.price)],["Target",r=>r.target==null?"—":`${rs(r.target)}<div class="sub">${esc(r.target_src)}</div>`],
+    ["Upside",r=>r.upside_pct==null?"—":pct(r.upside_pct)],["Gap",r=>r.gap_pct==null?"—":pct(r.gap_pct)],
     ["Tips",r=>esc(r.tips.map(t=>t.side+" ("+t.source+")").join(", "))],
     ["Why",r=>`<div class="why">${r.headlines.slice(0,2).map(h=>`<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>`).join("<br>")}${r.filings.slice(0,2).map(f=>"<br>NSE: "+esc(f.subject)).join("")}</div>`],
     ["Result",r=>r.ret_pct==null?'<span class="chip pending">today</span>':`${pct(r.ret_pct)} ${r.hit===1?'<span class="ok">✓</span>':r.hit===0?'<span class="no">✗</span>':""}`]], n.rows);
