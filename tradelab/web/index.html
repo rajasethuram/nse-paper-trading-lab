@@ -262,7 +262,7 @@ async function loadNews(){
   const n = await get("/api/news");
   const st = n.stats||{};
   document.getElementById("news-h").textContent = `Stocks in the news: ${n.session||"—"}` +
-    (st.headlines_read!=null ? ` · read ${st.headlines_read} headlines + ${st.filings_read} NSE filings` : "");
+    (st.headlines_read!=null ? ` · read ${st.headlines_read} headlines (${st.articles_read||0} full articles) + ${st.filings_read} NSE filings` : "");
   const rs = v => v==null ? "—" : "₹"+Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
   document.getElementById("news-rows").innerHTML = table([["Stock",r=>`<a href="#stock" onclick="openStock('${esc(r.symbol)}')"><b>${esc(r.symbol)}</b></a>`],
     ["Score",r=>`<b class="${sign(r.score)}">${r.score>0?"+":""}${r.score}</b>`],["News read",r=>r.news_read],

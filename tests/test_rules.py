@@ -165,6 +165,8 @@ def test_news_scan_scores_headlines_offline():
     assert rows["NEWSCO"]["score"] == 2 and rows["NEWSCO"]["tips"][0]["side"] == "BUY"
     assert rows["BADCO"]["score"] == -1
     assert news.watch_symbols(con, date(2032, 1, 6))[0] == "NEWSCO"
+    con.commit()
+    con.close()
 
 
 def test_news_target_from_headline():
@@ -174,3 +176,29 @@ def test_news_target_from_headline():
     assert t["target"] == 123 and t["kind"] == "up to %"
     assert news._target("NEWSCO shares crash 52% in a year", 100) is None        # past move, not a target
     assert news._target("NEWSCO target Rs 50,000", 100) is None                  # fails the sanity check
+
+
+def test_news_reads_full_article_for_target(monkeypatch):
+    from datetime import date
+    from tradelab.db import connect
+    from tradelab import news
+    con = connect()
+    con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
+                "turnover,trades,isin) VALUES ('FULLCO','2032-02-02','EQ',100,101,99,100,100,1,9e8,1,'INE2')")
+    monkeypatch.setattr(news, "fetch_article", lambda url: "Markets were mixed. Brokerage Alpha has a buy on "
+                        "FULLCO with a target price of Rs 130. OTHERCO looks weak.")
+    items = [{"source": "T", "title": "3 stocks to watch this week", "desc": "FULLCO among picks", "link": "u",
+              "published": ""}]
+    r = news.scan(con, date(2032, 2, 3), online=False, items=items, filings=[], gaps={})[0]
+    assert r["symbol"] == "FULLCO" and r["target"] == 130 and r["headlines"][0]["full"]
+    assert r["score"] == 1 and r["tips"][0]["side"] == "BUY"
+    con.commit()
+    con.close()
+
+
+def test_news_target_belongs_to_its_own_stock():
+    import re
+    from tradelab import news
+    x = ["1] Sagility: Buy at 45.10 | Target 49 | Stop-loss 43; 2] Websol Energy: Buy at 68.66 | Target 76 | Stop-loss 64.90."]
+    assert news._target_near(x, [re.compile("Websol Energy")], 68.66)["target"] == 76
+    assert news._target_near(x, [re.compile("Sagility")], 45.1)["target"] == 49

@@ -1,6 +1,7 @@
 """Morning news scan (07:00): overnight headlines, expert tips and company filings -> today's watch list.
 
-Sources (public, read once a morning, headlines + links only - personal use):
+Sources (public, read once a morning - personal use; full article text is read for analysis only, never stored
+or republished: only the score, target and one short matching sentence are kept):
   - Economic Times markets / stocks RSS, Mint markets RSS (fresh; Moneycontrol RSS stopped updating in 2024)
   - NSE corporate announcements filed since the last close (all companies)
   - NSE pre-open (09:00-09:08): indicative opening price and gap per F&O stock (run after 09:08)
@@ -71,6 +72,57 @@ def fetch_feeds() -> list[dict]:
         except Exception:  # noqa: BLE001
             continue
     return out
+
+
+MAX_ARTICLES = 80
+fetch_article = None   # tests replace this; None -> _fetch_article
+
+
+def _fetch_article(url: str) -> str:
+    """Full article text (JSON-LD articleBody, else <p> paragraphs). Empty on paywall / error."""
+    try:
+        r = httpx.get(url, headers=UA, timeout=15, follow_redirects=True)
+        if r.status_code != 200:
+            return ""
+        t = r.text
+        m = re.search(r'"articleBody"\s*:\s*"((?:[^"\\]|\\.)*)"', t)
+        if m:
+            body = json.loads(f'"{m.group(1)}"')
+        else:
+            t = re.sub(r"<(script|style|nav|header|footer|aside)\b.*?</\1>", " ", t, flags=re.S | re.I)
+            paras = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", p))).strip()
+                     for p in re.findall(r"<p[^>]*>(.*?)</p>", t, re.S)]
+            # real paragraphs only: menus and link lists are short or have no full stop
+            body = " ".join(p for p in paras if len(p) >= 60 and len(p.split()) >= 10 and re.search(r"[.!?]", p))
+        return re.sub(r"\s+", " ", html.unescape(body)).strip()[:20000]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _sentences(text: str, pats: list[re.Pattern]) -> list[str]:
+    """Sentences of the article that name the stock."""
+    parts = re.split(r"(?<=[.!?])\s+|(?<=[a-z][.!?])(?=[A-Z])", text)
+    out = []
+    for x in parts:
+        w = x.split()
+        if len(x) > 400 or not w or sum(t[:1].isupper() for t in w) / len(w) > 0.6:   # menus: Title Case lists
+            continue
+        if any(p.search(x) for p in pats):
+            out.append(x.strip())
+    return out
+
+
+def _target_near(sentences: list[str], pats: list[re.Pattern], price: float | None) -> dict | None:
+    """Target quoted right after the stock's own name ("Sagility: Buy at 45 | Target 49; Websol: ...")."""
+    for x in sentences:
+        for p in pats:
+            m = p.search(x)
+            if m:
+                seg = x[m.start():]
+                tg = _target(re.split(r";|\s\d\]\s", seg[len(m.group(0)):], maxsplit=1)[0], price)
+                if tg:
+                    return tg
+    return None
 
 
 def _published(s: str) -> datetime | None:
@@ -224,6 +276,11 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
         gaps = preopen() if online and until.time() >= datetime.strptime("09:08", "%H:%M").time() \
             and until.date() == d else {}
     match = _matchers(set(liq), company_names() if online else {})
+    by_sym: dict[str, list[re.Pattern]] = {}
+    for pat, sym in match:
+        by_sym.setdefault(sym, []).append(pat)
+    getter = fetch_article or (_fetch_article if online else None)
+    bodies: dict[str, str] = {}
     found: dict[str, dict] = {}
 
     def slot(sym):
@@ -240,16 +297,28 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
                 syms.append(sym)
         if not syms or len(syms) > 8:                        # market-wide pieces name too many stocks
             continue
-        tone = _tone(it["title"]) or _tone(text)
-        is_tip = re.search(TIP, text, re.I) is not None
+        if getter and it.get("link") and it["link"] not in bodies and len(bodies) < MAX_ARTICLES:
+            bodies[it["link"]] = getter(it["link"])
+        body = bodies.get(it.get("link"), "")
         for sym in syms:
+            own = " ".join(_sentences(body, by_sym.get(sym, []))) if body else ""   # what the article says about THIS stock
+            tone = _tone(it["title"]) or _tone(own) or _tone(text)
+            is_tip = re.search(TIP, f"{text} {own}", re.I) is not None
             f = slot(sym)
             f["mentions"] += 1
             f["score"] += tone
-            h = {"source": it["source"], "title": it["title"][:200], "tone": tone, "link": it["link"]}
-            tg = _target(text, liq.get(sym)) if tone >= 0 and len(syms) <= 2 else None   # group lists: no target
+            h = {"source": it["source"], "title": it["title"][:200], "tone": tone, "link": it["link"],
+                 "full": bool(body)}
+            tg = None
+            if tone >= 0:
+                tg = _target_near(_sentences(body, by_sym.get(sym, [])), by_sym.get(sym, []), liq.get(sym)) \
+                    if own else None                                            # sentence about this stock
+                if not tg and len(syms) <= 2:
+                    tg = _target(text, liq.get(sym))                           # group lists: no target
             if tg:
                 h.update(tg)
+            if own:
+                h["excerpt"] = own[:200]
             f["headlines"].append(h)
             if is_tip and tone:
                 f["tips"].append({"source": it["source"], "side": "BUY" if tone > 0 else "SELL",
@@ -274,7 +343,8 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
                     (d.isoformat(), sym, f["score"], f["mentions"], json.dumps(f["tips"]), json.dumps(f["headlines"]),
                      json.dumps(f["filings"]), f.get("gap_pct"), liq.get(sym), now_s))
     from .db import kv_set
-    kv_set(con, f"news_stats_{d}", json.dumps({"headlines_read": len(items), "sources": sorted({i["source"] for i in items}),
+    kv_set(con, f"news_stats_{d}", json.dumps({"headlines_read": len(items),
+                                              "articles_read": sum(1 for v in bodies.values() if v), "sources": sorted({i["source"] for i in items}),
                                               "filings_read": len(filings), "stocks": len(found),
                                               "price_date": last}))
     log(con, "info", "news", f"morning scan {d}: {len(items)} headlines, {len(filings)} filings, "
@@ -369,7 +439,8 @@ def write_report(con: sqlite3.Connection, d: date) -> str:
     md = [f"# Morning news scan — {d}\n", "_Headlines and tips are other people's opinions. We track how often "
           "each source is right before trusting it. Paper trading only._\n"]
     if st:
-        md.append(f"Read **{st['headlines_read']} headlines** from {', '.join(st['sources'])} and "
+        md.append(f"Read **{st['headlines_read']} headlines** ({st.get('articles_read', 0)} full articles) from "
+                  f"{', '.join(st['sources'])} and "
                   f"**{st['filings_read']} NSE filings**; {st['stocks']} stocks named. Price = last close "
                   f"({st.get('price_date')}). Target = analyst target quoted in the headline, if any.\n")
     md += ["| Stock | Score | News read | Price | Target | Upside % | Gap % | Tips | Filings | Top headline |",
