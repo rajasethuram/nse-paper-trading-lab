@@ -23,7 +23,8 @@ from .setups import intraday as intra
 from .setups import swing
 
 SWING_TOP_N = 10            # predictions per session, best scores first, per setup
-INTRADAY_WATCH = 40         # most liquid F&O stocks watched live
+INTRADAY_WATCH = 200        # most liquid F&O stocks watched live (about the Nifty 200 by traded value)
+FETCH_WORKERS = 6           # parallel 1-minute bar downloads (200 stocks in ~25 s instead of ~140 s)
 INDEXES = ["NIFTY 50", "NIFTY BANK"]
 
 
@@ -314,14 +315,22 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
 
 
 def fetch_bars(con: sqlite3.Connection, d: date, symbols: list[str]) -> int:
-    ok = 0
-    for sym in symbols:
+    """Download in parallel threads; write to SQLite only from this thread."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def get(sym):
         try:
-            bars = nse_chart.candles(sym, d)
+            return sym, nse_chart.candles(sym, d), None
+        except Exception as exc:  # noqa: BLE001
+            return sym, None, exc
+    ok = 0
+    with ThreadPoolExecutor(FETCH_WORKERS) as ex:
+        for sym, bars, err in ex.map(get, symbols):
+            if err is not None:
+                log(con, "warning", "data", f"1-minute bars for {sym} failed: {err}")
+                continue
             store.save_intraday(con, sym, bars, "nse_chart")
             ok += 1
-        except Exception as exc:  # noqa: BLE001
-            log(con, "warning", "data", f"1-minute bars for {sym} failed: {exc}")
     con.commit()
     return ok
 
