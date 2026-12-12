@@ -232,9 +232,31 @@ def setups() -> list[dict]:
 
 @app.get("/api/calendar")
 def calendar() -> list[dict]:
+    """Per day: closed trades and net P&L (by exit day), wins, and buys made that day (by entry day)."""
     with session() as con:
-        return _rows(con.execute("SELECT substr(exit_time,1,10) d, COUNT(*) n, SUM(net_pnl) net FROM trades "
-                                 "WHERE status='closed' GROUP BY d ORDER BY d"))
+        closed = {r["d"]: r for r in _rows(con.execute(
+            "SELECT substr(exit_time,1,10) d, COUNT(*) n, SUM(net_pnl) net, SUM(net_pnl>0) wins FROM trades "
+            "WHERE status='closed' GROUP BY d"))}
+        bought = {r["d"]: r["b"] for r in _rows(con.execute(
+            "SELECT substr(entry_time,1,10) d, COUNT(*) b FROM trades GROUP BY d"))}
+    days = sorted(set(closed) | set(bought))
+    return [{"d": d, "n": (closed.get(d) or {}).get("n", 0), "net": (closed.get(d) or {}).get("net"),
+             "wins": (closed.get(d) or {}).get("wins", 0), "bought": bought.get(d, 0)} for d in days]
+
+
+@app.get("/api/day/{day}")
+def day_detail(day: str) -> dict:
+    """Every trade bought or sold on one day, with the day's totals."""
+    with session() as con:
+        rows = _rows(con.execute(
+            "SELECT id, symbol, style, setup, qty, entry_time, entry_price, stop, target, exit_time, exit_price, "
+            "exit_reason, charges, net_pnl, status FROM trades WHERE substr(entry_time,1,10)=? "
+            "OR substr(exit_time,1,10)=? ORDER BY entry_time", (day, day)))
+    sold = [r for r in rows if (r["exit_time"] or "")[:10] == day]
+    return {"day": day, "trades": rows, "bought": sum(1 for r in rows if r["entry_time"][:10] == day),
+            "sold": len(sold), "wins": sum(1 for r in sold if (r["net_pnl"] or 0) > 0),
+            "net": round(sum(r["net_pnl"] or 0 for r in sold), 2),
+            "charges": round(sum(r["charges"] or 0 for r in sold), 2)}
 
 
 @app.get("/api/log")

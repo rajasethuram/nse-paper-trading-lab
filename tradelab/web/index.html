@@ -28,6 +28,22 @@
   @media(max-width:900px){main{grid-template-columns:1fr;padding:12px}.card{grid-column:span 1!important}header{flex-wrap:wrap}}
   .big{font-size:34px;font-weight:650;letter-spacing:-.5px}
   .sub{color:var(--mute);font-size:12px}
+  .calbar{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .calbar button,.calbar select{background:#1d2025;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
+  .calbar #cal-total{margin-left:auto}
+  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+  .cal .dow{font-size:11px;color:var(--mute);text-align:center;padding-bottom:2px}
+  .cal .day{position:relative;min-height:58px;border-radius:8px;background:#1b1d22;padding:4px 5px;font-size:11px;cursor:pointer;border:1px solid transparent;overflow:hidden}
+  .cal .day .n{font-weight:600;color:var(--ink);position:relative}
+  .cal .day .v{display:block;margin-top:4px;font-weight:650;font-size:12px;position:relative;white-space:nowrap}
+  .cal .day .t{display:block;color:var(--mute);position:relative;white-space:nowrap}
+  .cal .day .bg{position:absolute;inset:0}
+  .cal .day.out{visibility:hidden}
+  .cal .day.wk{background:#131418;cursor:default}
+  .cal .day.today{border-color:var(--acc)}
+  .cal .day.sel{border-color:var(--ink)}
+  #day-rows a,#news-rows td:first-child a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--mute)}
+  .lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}
   .up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th{color:var(--mute);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -101,15 +117,29 @@
     <div id="live-sig"></div>
     <div class="sub" style="margin-top:8px">Swing signals: paper-bought at today's 09:15 open; officially booked at 19:00 with NSE's open price. Move % = live price vs that open (swing) or vs the trigger (intraday). Prices refresh every minute.</div>
   </div>
-  <div class="card c8">
+  <div class="card c6">
     <h2>Equity curve (closed trades, after charges)</h2>
     <svg id="curve" viewBox="0 0 800 220" width="100%" preserveAspectRatio="none" aria-label="equity curve"></svg>
     <div class="empty" id="curve-empty">No closed trades yet.</div>
   </div>
-  <div class="card c4">
-    <h2>Win / loss calendar</h2>
-    <div class="tiles" id="tiles"></div>
-    <div class="sub" style="margin-top:10px">One tile per day with closed trades: green = net gain, red = net loss.</div>
+  <div class="card c6">
+    <h2>Profit / loss calendar</h2>
+    <div class="calbar">
+      <button id="cal-prev" aria-label="previous month">‹</button>
+      <select id="cal-month" aria-label="month"></select>
+      <select id="cal-year" aria-label="year"></select>
+      <button id="cal-next" aria-label="next month">›</button>
+      <span class="sub" id="cal-total"></span>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="sub" style="margin-top:8px"><span class="lg" style="background:var(--up)"></span>profit day
+      <span class="lg" style="background:var(--down)"></span>loss day <span class="lg" style="background:#23262c"></span>no closed trades ·
+      stronger colour = bigger amount · tap a day to see its stocks</div>
+  </div>
+  <div class="card c12" id="day-card">
+    <h2 id="day-h">Day detail</h2>
+    <div id="day-sum" class="row" style="margin-bottom:10px"></div>
+    <div id="day-rows"><div class="empty">Tap a day in the calendar.</div></div>
   </div>
   <div class="card c12">
     <h2>Latest predictions</h2>
@@ -198,6 +228,67 @@ const predCols = [
   ["Status", p=>`<span class="chip ${esc(p.status)}">${esc(p.status)}</span>`],
   ["Why", p=>`<div class="why">${esc((p.reasons||[]).join(" · "))}${p.status_note?`<br><span class="warn">${esc(p.status_note)}</span>`:""}</div>`]];
 
+const CAL = {data:{}, y:null, m:null, sel:null, init:false};
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const kfmt = v => { const a=Math.abs(v); return (v<0?"−":"+")+"₹"+(a>=100000?(a/100000).toFixed(1)+"L":a>=1000?(a/1000).toFixed(1)+"k":a.toFixed(0)); };
+const ymd = (y,m,d) => `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+function calInit(){
+  const days = Object.keys(CAL.data).sort(), last = days[days.length-1];
+  const t = last ? new Date(last+"T12:00:00") : new Date();
+  CAL.y = t.getFullYear(); CAL.m = t.getMonth(); CAL.init = true;
+  const ms = document.getElementById("cal-month"), ys = document.getElementById("cal-year");
+  ms.innerHTML = MONTHS.map((n,i)=>`<option value="${i}">${n}</option>`).join("");
+  const y0 = Math.min(CAL.y, ...days.map(d=>+d.slice(0,4))), y1 = Math.max(CAL.y, new Date().getFullYear()) + 1;
+  ys.innerHTML = Array.from({length:y1-y0+1},(_,i)=>y0+i).map(y=>`<option value="${y}">${y}</option>`).join("");
+  ms.onchange = () => { CAL.m = +ms.value; calDraw(); };
+  ys.onchange = () => { CAL.y = +ys.value; calDraw(); };
+  document.getElementById("cal-prev").onclick = () => { if(--CAL.m<0){CAL.m=11;CAL.y--;} calDraw(); };
+  document.getElementById("cal-next").onclick = () => { if(++CAL.m>11){CAL.m=0;CAL.y++;} calDraw(); };
+  if(last) showDay(last);
+}
+function calDraw(){
+  document.getElementById("cal-month").value = CAL.m;
+  const ys = document.getElementById("cal-year");
+  if(![...ys.options].some(o=>+o.value===CAL.y)) ys.insertAdjacentHTML("beforeend", `<option value="${CAL.y}">${CAL.y}</option>`);
+  ys.value = CAL.y;
+  const first = new Date(CAL.y, CAL.m, 1), lead = (first.getDay()+6)%7, n = new Date(CAL.y, CAL.m+1, 0).getDate();
+  const today = new Date(), tk = ymd(today.getFullYear(), today.getMonth(), today.getDate());
+  let html = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dow">${d}</div>`).join("");
+  html += Array.from({length:lead},()=>'<div class="day out"></div>').join("");
+  let tot = 0, tdays = 0;
+  for(let d=1; d<=n; d++){
+    const k = ymd(CAL.y, CAL.m, d), c = CAL.data[k], wk = ((lead+d-1)%7)>=5;
+    let inner = `<span class="n">${d}</span>`, bg = "";
+    if(c && c.net!=null){
+      tot += c.net; tdays++;
+      const col = c.net>0 ? "63,191,127" : c.net<0 ? "229,83,75" : "139,144,152";
+      bg = `<span class="bg" style="background:rgba(${col},${Math.min(.85,.22+Math.abs(c.net)/15000)})"></span>`;
+      inner += `<span class="v">${kfmt(c.net)}</span><span class="t">${c.wins}/${c.n} won</span>`;
+    } else if(c && c.bought){ inner += `<span class="t">${c.bought} bought</span>`; }
+    html += `<div class="day${wk?" wk":""}${k===tk?" today":""}${k===CAL.sel?" sel":""}" data-d="${k}" title="${k}">${bg}${inner}</div>`;
+  }
+  document.getElementById("cal").innerHTML = html;
+  document.querySelectorAll("#cal .day[data-d]").forEach(el=>el.onclick=()=>showDay(el.dataset.d));
+  document.getElementById("cal-total").innerHTML = tdays ? `${MONTHS[CAL.m]}: <b class="${sign(tot)}">${kfmt(tot)}</b> over ${tdays} day${tdays>1?"s":""}` : "No trades this month";
+}
+async function showDay(k){
+  CAL.sel = k; calDraw();
+  const D = await get("/api/day/"+k);
+  const dt = new Date(k+"T12:00:00");
+  document.getElementById("day-h").textContent = `Day detail · ${dt.toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}`;
+  document.getElementById("day-sum").innerHTML = D.trades.length ? [
+    ["Net (after charges)", `<b class="${sign(D.net)}">${arrow(D.net)} ${inr(Math.abs(D.net))}</b>`], ["Bought", D.bought], ["Sold", D.sold],
+    ["Won", `${D.wins} of ${D.sold}`], ["Charges", inr(D.charges)]].map(([a,b])=>`<div><div class="sub">${a}</div><div style="font-size:18px">${b}</div></div>`).join("") : "";
+  const hm = t => t ? (t.slice(0,10)===k ? t.slice(11,16) : t.slice(5,10)+" "+t.slice(11,16)) : "—";
+  document.getElementById("day-rows").innerHTML = D.trades.length ? table([
+    ["Stock",t=>`<a href="#stock" onclick="openStock('${esc(t.symbol)}')"><b>${esc(t.symbol)}</b></a>`],
+    ["Type",t=>t.style==="swing"?"swing (multi-day)":"intraday"],["Method",t=>esc(t.setup)],["Qty",t=>t.qty],
+    ["Bought",t=>`${hm(t.entry_time)} @ ${inr(t.entry_price,2)}`],["Value",t=>inr(t.qty*t.entry_price)],
+    ["Sold",t=>t.exit_time?`${hm(t.exit_time)} @ ${inr(t.exit_price,2)}`:'<span class="chip pending">still open</span>'],
+    ["Why sold",t=>esc(t.exit_reason||"")],["Net",t=>t.net_pnl==null?"—":`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(Math.abs(t.net_pnl))}</span>`]], D.trades)
+    : '<div class="empty">No trades on this day.</div>';
+}
+
 async function loadLive(){
   try{
     const L = await get("/api/live");
@@ -252,8 +343,9 @@ async function load(){
       svg.innerHTML = `<line x1="10" x2="790" y1="${210-(a.start-lo)/span*190}" y2="${210-(a.start-lo)/span*190}" stroke="#2a2d33" stroke-dasharray="4 4"/>
         <polyline points="${pts}" fill="none" stroke="${pnl>=0?"var(--up)":"var(--down)"}" stroke-width="2"/>`;
     }
-    const cal = await get("/api/calendar");
-    document.getElementById("tiles").innerHTML = cal.map(c=>`<div class="tile" title="${esc(c.d)}: ${c.n} trades, ${inr(c.net)}" style="background:${c.net>0?"var(--up)":c.net<0?"var(--down)":"#23262c"};opacity:${Math.min(1,.35+Math.abs(c.net)/20000)}"></div>`).join("") || '<div class="empty">No days yet.</div>';
+    CAL.data = Object.fromEntries((await get("/api/calendar")).map(c=>[c.d,c]));
+    if(!CAL.init){ calInit(); }
+    calDraw();
     const preds = await get("/api/predictions");
     document.getElementById("pred-home").innerHTML = table(predCols, preds.slice(0,12));
     document.getElementById("pred-all").innerHTML = table(predCols, preds);
