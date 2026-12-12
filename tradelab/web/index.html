@@ -162,7 +162,20 @@
     <div class="row" id="ib-stats" style="margin-top:12px"></div>
     <div class="sub" style="margin-top:10px">Everything is sold the same day (by 15:00–15:10). Reviewed every day.</div></div>
   <div class="card c8"><h2>Intraday equity</h2><svg id="ib-curve" viewBox="0 0 800 200" width="100%" preserveAspectRatio="none"></svg></div>
-  <div class="card c12"><h2>Daily review <select id="ib-day" class="pick"></select></h2>
+  <div class="card c12"><h2>Intraday profit / loss calendar</h2>
+    <div class="calbar">
+      <button id="icl-prev" aria-label="previous month">‹</button>
+      <select id="icl-month" aria-label="month"></select>
+      <select id="icl-year" aria-label="year"></select>
+      <button id="icl-next" aria-label="next month">›</button>
+      <span class="sub" id="icl-total" style="margin-left:auto"></span>
+    </div>
+    <div class="cal" id="icl"></div>
+    <div class="sub" style="margin-top:8px"><span class="lg" style="background:var(--up)"></span>profit day
+      <span class="lg" style="background:var(--down)"></span>loss day <span class="lg" style="background:#23262c"></span>no intraday trades ·
+      stronger colour = bigger amount · tap a day to open its review below</div>
+  </div>
+  <div class="card c12" id="ib-review"><h2>Daily review <select id="ib-day" class="pick"></select></h2>
     <div id="ib-sum" class="row" style="margin-bottom:10px"></div>
     <div id="ib-problems"></div>
     <div class="row" style="gap:24px;margin-top:10px;align-items:flex-start"><div style="flex:1;min-width:260px"><div class="sub">By method</div><div id="ib-setups"></div></div>
@@ -190,6 +203,8 @@
 <section id="lab" hidden><main>
   <div class="card c12"><h2>Past-data test of the intraday methods (5-minute bars, about 60 days)</h2><div id="bt-head" class="sub" style="margin-bottom:8px"></div><div id="bt"></div>
     <div class="sub" style="margin-top:8px">Pass = on the last 30% of days (never used to write the rules) profit factor ≥ 1.10 and max drawdown ≤ 12%. A failing method still records its signals (watch only) but does not paper-trade. Re-run weekly. Evidence, not a promise.</div></div>
+  <div class="card c12"><h2>Smart predictor: which signals to skip</h2><div id="smart"></div>
+    <div class="sub" style="margin-top:8px">It never picks new stocks; it only skips signals with a low chance of profit. Model and cut-off chosen on the first 70% of dates; judged once on the last 30%. Used live only when the kept trades reach profit factor ≥ 1.10 with at least 60 trades and beat taking every signal. Retrained weekly.</div></div>
   <div class="card c12"><h2>Setup scorecard</h2><div id="setups"></div>
     <div class="sub" style="margin-top:10px">A setup is judged after 30 closed trades: disabled if average net R &lt; 0; promoted if t-stat ≥ 3.</div></div>
   <div class="card c12"><h2>Learning from mistakes (post-mortem per setup)</h2><div id="pm-sum"></div>
@@ -351,12 +366,54 @@ function bookHead(pfx, A){
 const probs = p => p.length ? p.map(x=>`<div class="prob">${esc(x)}</div>`).join("") : '<div class="okline">No problems flagged.</div>';
 const reasons = r => r.length ? table([["Reason",x=>esc(x[0])],["Signals",x=>x[1]]], r) : '<div class="empty">None.</div>';
 const money = v => v==null?"—":`<span class="${sign(v)}">${arrow(v)} ${inr(Math.abs(v))}</span>`;
+const ICL = {data:{}, y:null, m:null, sel:null, init:false};
+function iclDraw(){
+  const ms=document.getElementById("icl-month"), ys=document.getElementById("icl-year");
+  if(!ICL.init){
+    const days=Object.keys(ICL.data).sort(), last=days[days.length-1], t=last?new Date(last+"T12:00:00"):new Date();
+    ICL.y=t.getFullYear(); ICL.m=t.getMonth(); ICL.init=true;
+    ms.innerHTML=MONTHS.map((n,i)=>`<option value="${i}">${n}</option>`).join("");
+    const y0=Math.min(ICL.y,...days.map(d=>+d.slice(0,4))), y1=Math.max(ICL.y,new Date().getFullYear())+1;
+    ys.innerHTML=Array.from({length:y1-y0+1},(_,i)=>y0+i).map(y=>`<option value="${y}">${y}</option>`).join("");
+    ms.onchange=()=>{ICL.m=+ms.value;iclDraw();}; ys.onchange=()=>{ICL.y=+ys.value;iclDraw();};
+    document.getElementById("icl-prev").onclick=()=>{if(--ICL.m<0){ICL.m=11;ICL.y--;}iclDraw();};
+    document.getElementById("icl-next").onclick=()=>{if(++ICL.m>11){ICL.m=0;ICL.y++;}iclDraw();};
+  }
+  if(![...ys.options].some(o=>+o.value===ICL.y)) ys.insertAdjacentHTML("beforeend",`<option value="${ICL.y}">${ICL.y}</option>`);
+  ms.value=ICL.m; ys.value=ICL.y;
+  const lead=(new Date(ICL.y,ICL.m,1).getDay()+6)%7, n=new Date(ICL.y,ICL.m+1,0).getDate();
+  const td=new Date(), tk=ymd(td.getFullYear(),td.getMonth(),td.getDate());
+  let html=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dow">${d}</div>`).join("")+Array.from({length:lead},()=>'<div class="day out"></div>').join("");
+  let tot=0, tdays=0, wins=0;
+  for(let d=1; d<=n; d++){
+    const k=ymd(ICL.y,ICL.m,d), c=ICL.data[k], wk=((lead+d-1)%7)>=5;
+    let inner=`<span class="n">${d}</span>`, bg="";
+    if(c && c.net!=null){
+      tot+=c.net; tdays++; if(c.net>0) wins++;
+      const col=c.net>0?"63,191,127":c.net<0?"229,83,75":"139,144,152";
+      bg=`<span class="bg" style="background:rgba(${col},${Math.min(.85,.22+Math.abs(c.net)/15000)})"></span>`;
+      inner+=`<span class="v">${kfmt(c.net)}</span><span class="t">${c.wins}/${c.n} won</span>`;
+    }
+    html+=`<div class="day${wk?" wk":""}${k===tk?" today":""}${k===ICL.sel?" sel":""}" data-d="${k}" title="${k}">${bg}${inner}</div>`;
+  }
+  const el=document.getElementById("icl"); el.innerHTML=html;
+  el.querySelectorAll(".day[data-d]").forEach(x=>x.onclick=()=>{
+    if(!ICL.data[x.dataset.d]) return;
+    ICL.sel=x.dataset.d; iclDraw(); loadIntraday(x.dataset.d);
+    document.getElementById("ib-review").scrollIntoView({behavior:"smooth",block:"start"}); });
+  document.getElementById("icl-total").innerHTML=tdays?`${MONTHS[ICL.m]}: <b class="${sign(tot)}">${kfmt(tot)}</b> over ${tdays} day${tdays>1?"s":""} · ${wins} green`:"No intraday trades this month";
+}
+async function loadIntradayCal(){
+  ICL.data=Object.fromEntries((await get("/api/calendar?book=intraday")).map(c=>[c.d,c]));
+  iclDraw();
+}
+
 async function loadIntraday(day){
   const D = await get("/api/book/intraday"+(day?"?day="+day:"")), R=D.review;
   bookHead("ib", D.account);
   const sel=document.getElementById("ib-day");
   if(!sel.options.length){ sel.innerHTML=(R.days||[]).map(d=>`<option>${d}</option>`).join(""); sel.onchange=()=>loadIntraday(sel.value); }
-  if(R.day) sel.value=R.day;
+  if(R.day){ sel.value=R.day; if(ICL.sel!==R.day && ICL.init){ ICL.sel=R.day; iclDraw(); } }
   if(!R.day){ document.getElementById("ib-sum").innerHTML='<div class="empty">No intraday days yet.</div>'; return; }
   const S=R.summary;
   document.getElementById("ib-sum").innerHTML=[["Net (after charges)",money(S.net)],["Before charges",money(S.gross)],["Charges",inr(S.charges)],
@@ -650,7 +707,7 @@ function route(){
   const id = (location.hash||"#home").slice(1);
   document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
-  if(id==="intraday"){ loadIntraday().catch(e=>console.log(e)); loadReplay().catch(e=>console.log(e)); }
+  if(id==="intraday"){ loadIntradayCal().then(()=>loadIntraday()).catch(e=>console.log(e)); loadReplay().catch(e=>console.log(e)); }
   if(id==="swing") loadSwing().catch(e=>console.log(e));
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
@@ -664,6 +721,14 @@ function route(){
         ["Trades (unseen)",r=>r.trades||0],["Win %",r=>r.win_pct??"—"],["Profit factor",r=>r.profit_factor??"—"],["Avg R",r=>r.avg_r??"—"],
         ["Net",r=>r.net==null?"—":`<span class="${sign(r.net)}">${inr(r.net)}</span>`],["Charges",r=>inr(r.costs)],["Max DD",r=>r.max_dd_pct==null?"—":r.max_dd_pct+"%"],
         ["Verdict",r=>`<b style="color:${vc(r.verdict)}">${esc(r.verdict)}</b>`]], rows); });
+    get("/api/smart").then(sm=>{ const rows=Object.entries(sm).filter(([b,x])=>x).map(([b,x])=>({b,...x}));
+      if(!rows.length){ document.getElementById("smart").innerHTML='<div class="empty">Not run yet: retrains with the weekly past-data test</div>'; return; }
+      document.getElementById("smart").innerHTML = table([["Book",r=>`<b>${esc(r.b)}</b>`],["Model",r=>esc(r.model||r.error||"—")],["Test AUC",r=>r.test_auc??"—"],
+        ["All signals (unseen)",r=>r.all?`${r.all.trades} trades · ${r.all.win_pct}% win · PF ${r.all.pf??"—"}`:"—"],
+        ["Kept by predictor",r=>r.kept?`${r.kept.trades} trades · ${r.kept.win_pct??"—"}% win · PF ${r.kept.pf??"—"}`:"—"],
+        ["Cut-off",r=>r.threshold==null?"—":Math.round(r.threshold*100)+"%"],
+        ["Top clues",r=>`<div class="why">${esc((r.top_features||[]).slice(0,4).map(f=>f.feature).join(", "))}</div>`],
+        ["Live",r=>`<b style="color:${r.passes?"var(--up)":"var(--mute)"}">${r.passes?"ON":"off"}</b>`]], rows); });
     get("/api/postmortem").then(p=>{
       document.getElementById("pm-sum").innerHTML = table([["Setup",r=>`<b>${esc(r.setup)}</b>`],["Trades",r=>r.trades],["Losses",r=>r.losses],
         ["Stop too tight",r=>r.loss_causes_pct.stop_too_tight+"%"],["Wrong direction",r=>r.loss_causes_pct.wrong_direction+"%"],["Market",r=>r.loss_causes_pct.market+"%"],["Gap",r=>r.loss_causes_pct.gap+"%"],

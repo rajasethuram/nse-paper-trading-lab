@@ -231,14 +231,16 @@ def setups() -> list[dict]:
 
 
 @app.get("/api/calendar")
-def calendar() -> list[dict]:
-    """Per day: closed trades and net P&L (by exit day), wins, and buys made that day (by entry day)."""
+def calendar(book: str | None = None) -> list[dict]:
+    """Per day: closed trades and net P&L (by exit day), wins, and buys made that day (by entry day).
+    book=intraday or swing limits it to that book."""
+    w, args = ("AND style=?", (book,)) if book in ("intraday", "swing") else ("", ())
     with session() as con:
         closed = {r["d"]: r for r in _rows(con.execute(
             "SELECT substr(exit_time,1,10) d, COUNT(*) n, SUM(net_pnl) net, SUM(net_pnl>0) wins FROM trades "
-            "WHERE status='closed' GROUP BY d"))}
+            f"WHERE status='closed' {w} GROUP BY d", args))}
         bought = {r["d"]: r["b"] for r in _rows(con.execute(
-            "SELECT substr(entry_time,1,10) d, COUNT(*) b FROM trades GROUP BY d"))}
+            f"SELECT substr(entry_time,1,10) d, COUNT(*) b FROM trades WHERE 1=1 {w} GROUP BY d", args))}
     days = sorted(set(closed) | set(bought))
     return [{"d": d, "n": (closed.get(d) or {}).get("n", 0), "net": (closed.get(d) or {}).get("net"),
              "wins": (closed.get(d) or {}).get("wins", 0), "bought": bought.get(d, 0)} for d in days]
@@ -421,6 +423,16 @@ def guards_view() -> dict:
 def lab() -> dict:
     rd = path("reports_dir") / "model_walkforward.md"
     return {"model_walkforward": rd.read_text() if rd.exists() else "Not run yet: python -m tradelab model-test"}
+
+
+@app.get("/api/smart")
+def smart_view() -> dict:
+    """Smart predictor test results for both books (weekly)."""
+    from .db import kv_get
+    with session() as con:
+        out = {b: json.loads(kv_get(con, f"smart_{b}") or "null") for b in ("swing", "intraday")}
+        con.commit()
+    return out
 
 
 @app.get("/api/postmortem")
