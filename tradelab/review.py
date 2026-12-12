@@ -179,3 +179,60 @@ def swing_week(con: sqlite3.Connection, any_day: str | None = None) -> dict:
             "missed": dict(missed), "blocked_reasons": blocked.most_common(8), "problems": problems,
             "weeks": sorted({_week(date.fromisoformat(r[0][:10]))[0].isoformat() for r in con.execute(
                 "SELECT entry_time FROM trades WHERE style!='intraday'")}, reverse=True)}
+
+
+# ------------------------------------------------------------------ short text for notifications and reports
+
+def _inr(x: float) -> str:
+    return f"{'-' if x < 0 else '+'}Rs {abs(x):,.0f}"
+
+
+def intraday_text(con: sqlite3.Connection, day: str | None = None) -> tuple[str, str]:
+    """(one-line notification, markdown report) for the intraday day."""
+    r = intraday_day(con, day)
+    if not r.get("day"):
+        return "Intraday: no trades yet", "# Intraday review\n\nNo intraday days yet.\n"
+    s = r["summary"]
+    line = (f"Intraday {r['day']}: {_inr(s['net'])} after charges ({s['wins']}/{s['closed']} won, "
+            f"charges Rs {s['charges']:,.0f})" + (f" - {r['problems'][0]}" if r["problems"] else ""))
+    md = [f"# Intraday review {r['day']}\n", f"- Net after charges: {_inr(s['net'])}",
+          f"- Before charges: {_inr(s['gross'])}; charges Rs {s['charges']:,.0f}",
+          f"- Trades {s['closed']}, won {s['wins']}; signals {s['signals']} ({s['blocked']} not traded)",
+          f"- Market mood: {r.get('mood') or '-'}\n", "## Problems"]
+    md += [f"- {p}" for p in r["problems"]] or ["- none flagged"]
+    md += ["\n## By method"] + [f"- {k}: {v['trades']} trades, {v['wins']} won, {_inr(v['net'])}"
+                                for k, v in r["by_setup"].items()]
+    return line, "\n".join(md) + "\n"
+
+
+def swing_text(con: sqlite3.Connection, day: str | None = None) -> tuple[str, str]:
+    r = swing_week(con, day)
+    s = r["summary"]
+    line = (f"Swing week {r['week'][0]}: realised {_inr(s['realised'])}, open {_inr(s['unrealised'])} "
+            f"({s['open']} open)" + (f" - {r['problems'][0]}" if r["problems"] else ""))
+    md = [f"# Swing review, week {r['week'][0]} to {r['week'][1]}\n",
+          f"- Realised: {_inr(s['realised'])}; open positions now: {_inr(s['unrealised'])}",
+          f"- Bought {s['entries']}, closed {s['exits']} ({s['wins']} won), open {s['open']}\n", "## Problems"]
+    md += [f"- {p}" for p in r["problems"]] or ["- none flagged"]
+    md += ["\n## Open positions"] + [
+        f"- {o['symbol']}: bought {o['entry']:.2f}, last {o['last']:.2f}, stop {o['to_stop_pct']}% away, "
+        f"target {o['to_target_pct']}% to go, day {o['days_held']} of {o['max_days']}, {_inr(o['unrealised'])}"
+        for o in r["open"]]
+    return line, "\n".join(md) + "\n"
+
+
+def send(con: sqlite3.Connection, d: date, weekly: bool | None = None) -> list[str]:
+    """Write the review reports and send a notification (Mac or phone). Weekly swing review on Fridays."""
+    from .config import path
+    from .failover import notify
+    out = []
+    line, md = intraday_text(con, d.isoformat())
+    (path("reports_dir") / f"review_intraday_{d.isoformat()}.md").write_text(md)
+    notify("TradeLab intraday", line)
+    out.append(line)
+    if weekly if weekly is not None else d.weekday() == 4:
+        line, md = swing_text(con, d.isoformat())
+        (path("reports_dir") / f"review_swing_{_week(d)[0].isoformat()}.md").write_text(md)
+        notify("TradeLab swing (weekly)", line)
+        out.append(line)
+    return out

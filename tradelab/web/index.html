@@ -87,8 +87,10 @@
 </header>
 
 <section id="home"><main>
+  <div class="card c6"><h2><a href="#intraday" style="color:inherit">Intraday book ›</a></h2><div class="big" id="hb-i">—</div><div class="sub" id="hb-i-sub"></div></div>
+  <div class="card c6"><h2><a href="#swing" style="color:inherit">Swing book ›</a></h2><div class="big" id="hb-s">—</div><div class="sub" id="hb-s-sub"></div></div>
   <div class="card c4">
-    <h2>Account (virtual)</h2>
+    <h2>Account (virtual, both books)</h2>
     <div class="big" id="equity">—</div>
     <div class="sub" id="equity-sub"></div>
     <div class="row" style="margin-top:14px">
@@ -405,7 +407,18 @@ async function loadLive(){
   }catch(e){ document.getElementById("live-runner").textContent = "Live data unavailable"; }
 }
 
+async function loadBooks(){
+  for(const [k,id] of [["intraday","hb-i"],["swing","hb-s"]]){
+    try{ const A=(await get(`/api/book/${k}?light=true`)).account, pnl=A.equity-A.start;
+      document.getElementById(id).textContent=inr(A.equity);
+      document.getElementById(id+"-sub").innerHTML=`<span class="${sign(pnl)}">${arrow(pnl)} ${inr(Math.abs(pnl))}</span> since start (${inr(A.start)}) · ${A.trades} closed trades`+
+        (A.win_pct==null?"":` · ${A.win_pct}% won`)+` · in positions ${inr(A.open_value)}`;
+    }catch(e){}
+  }
+}
+
 async function load(){
+  loadBooks();
   try{
     const s = await get("/api/summary");
     const m = s.market;

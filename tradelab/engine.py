@@ -224,6 +224,11 @@ def eod(d: date | None = None) -> None:
         model_daily(con, d)
         report_mod.build(con, d)
         _maybe_backtest(con)
+        try:                                   # daily intraday review (+ weekly swing review on Fridays)
+            from . import review
+            review.send(con, d)
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "review", f"review skipped: {exc!r}")
 
 
 def _maybe_backtest(con: sqlite3.Connection) -> None:

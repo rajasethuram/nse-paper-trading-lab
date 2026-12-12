@@ -27,12 +27,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import json
 from datetime import date
 
 from . import engine
 from .db import session
-from .market import market_status, now
+from .market import is_trading_day, market_status, now
 
 
 def _d(s: str | None) -> date:
@@ -68,6 +69,17 @@ def main() -> None:
     elif a.cmd == "sync-in":
         from . import failover
         print(f"imported {failover.sync_in(_d(a.date))} rows" if failover.enabled() else "failover not configured")
+        # the phone runs sync-in at 22:00 from its crontab: send the day's reviews to the phone too
+        if os.environ.get("TRADELAB_RUNNER") == "phone" and now().hour >= 19 and is_trading_day(now().date()):
+            from . import review
+            with session() as con:
+                for line in review.send(con, now().date()):
+                    print(line)
+    elif a.cmd == "review":
+        from . import review
+        with session() as con:
+            for line in review.send(con, _d(a.date) or now().date(), weekly=True):
+                print(line)
     elif a.cmd == "sync-out":
         from . import failover
         print("pushed" if failover.sync_out(_d(a.date)) else "nothing pushed (failover not configured?)")
