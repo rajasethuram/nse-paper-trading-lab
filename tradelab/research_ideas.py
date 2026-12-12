@@ -140,9 +140,17 @@ def intraday(con, n_symbols: int = 60, progress=None) -> dict:
                 vol_pace = (so_far["volume"].sum() / (avgv * len(so_far) / 75)) if avgv else np.nan
                 strong = (entry_dt.time() <= datetime.strptime("10:30", "%H:%M").time() and stock_move > nifty_move
                           and (vol_pace or 0) >= 1.5)
+                day_open = float(bars["open"].iloc[0])
+                pclose = con.execute("SELECT close FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? "
+                                     "ORDER BY date DESC LIMIT 1", (sym, ds)).fetchone()
                 rows.append({"date": ds, "symbol": sym, "setup": s.setup, "fixed": round(res["fixed"], 2),
                              "trail": round(res["trail"], 2), "move_pct": (s.target - entry) / entry * 100,
-                             "strong": bool(strong), "mood": _mood_ok(nd, ds)})
+                             "strong": bool(strong), "mood": _mood_ok(nd, ds),
+                             "time": entry_dt.strftime("%H:%M"), "weekday": d.weekday(),
+                             "stock_move": stock_move * 100, "nifty_move": nifty_move * 100,
+                             "vol_pace": float(vol_pace) if vol_pace == vol_pace else None,
+                             "stop_pct": (entry - s.stop) / entry * 100,
+                             "gap": (day_open / pclose[0] - 1) * 100 if pclose and pclose[0] else None})
     t = pd.DataFrame(rows)
     if t.empty:
         return {"error": "no trades"}
@@ -157,7 +165,7 @@ def intraday(con, n_symbols: int = 60, progress=None) -> dict:
               "1+3+4 combined": (big & mood, "trail"),
               "all four combined": (big & strong & mood, "trail")}
     return {"book": "intraday", "split_date": split, "days": [days[0].isoformat(), days[-1].isoformat(), len(days)],
-            "groups": _table(t, groups, split)}
+            "groups": _table(t, groups, split), "_rows": rows}
 
 
 # ------------------------------------------------------------------ swing
@@ -252,5 +260,6 @@ def swing(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progres
 def run(con, progress=None) -> dict:
     out = {"intraday": intraday(con, progress=progress), "swing": swing(con, progress=progress),
            "run_at": datetime.now().isoformat(timespec="seconds")}
+    out["intraday"].pop("_rows", None)
     kv_set(con, "research_ideas", json.dumps(out))
     return out
