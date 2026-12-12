@@ -146,7 +146,9 @@ def run(con, n_symbols: int = 60, progress=None, stop_atr: float | None = None, 
                 cost = ch.round_trip("equity_intraday", entry, exit_, qty).total
                 pnl = (exit_ - entry) * qty - cost
                 q = guards.quality(con, s, bars, intra.index_above_vwap(nb[nb["dt"] < end]), d)["score"]
-                trades.append({"date": d.isoformat(), "symbol": sym, "setup": s.setup, "entry_dt": str(entry_dt),
+                from .candle_model import features
+                trades.append({"feat": features(s, bars, nb),
+                               "date": d.isoformat(), "symbol": sym, "setup": s.setup, "entry_dt": str(entry_dt),
                                "pnl": round(pnl, 2), "r": round(pnl / ((entry - s.stop) * qty), 3),
                                "cost": round(cost, 2), "reason": reason, "quality": q, "ok": q >= minq})
     res = summarize(trades, days)
@@ -156,6 +158,7 @@ def run(con, n_symbols: int = 60, progress=None, stop_atr: float | None = None, 
     res["stop_atr"] = k if trades else stop_atr
     if save:
         kv_set(con, "intraday_backtest", json.dumps(res))
+    res["_trades"] = trades                      # in memory only (features for the candle predictor)
     return res
 
 
@@ -177,7 +180,7 @@ def summarize(trades: list[dict], days: list[date]) -> dict:
     cfg = settings().get("backtest", {})
     pf_min, dd_max, n_min = float(cfg.get("oos_pf_min", 1.10)), float(cfg.get("max_dd_pct", 12)), int(cfg.get("oos_min_trades", 20))
     cap = risk.book_start("intraday")
-    t = pd.DataFrame(trades)
+    t = pd.DataFrame([{k: v for k, v in x.items() if k != "feat"} for x in trades])
     split = days[int(len(days) * 0.7)].isoformat() if days else ""
     out = {"split_date": split, "rule": f"out-of-sample profit factor >= {pf_min}, max drawdown <= {dd_max}%, "
                                         f">= {n_min} out-of-sample trades", "setups": {}}

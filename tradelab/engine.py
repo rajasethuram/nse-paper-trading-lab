@@ -17,7 +17,7 @@ import pandas as pd
 from . import learning, paper, report as report_mod
 from .data import bhavcopy, nse_chart, store
 from .config import settings
-from .db import kv_get, log, session
+from .db import kv_get, kv_set, log, session
 from .market import (flat_by, is_trading_day, next_trading_day, now, previous_trading_day,
                      save_holidays, session_state)
 from .setups import intraday as intra
@@ -242,6 +242,11 @@ def _maybe_backtest(con: sqlite3.Connection) -> None:
         res = bt.run(con)
         if "error" not in res:
             bt.write_report(res)
+            from . import candle_model
+            cm = candle_model.train_and_test(res.get("_trades", []), res["split_date"])
+            kv_set(con, "candle_model", json.dumps(cm))
+            log(con, "info", "backtest", f"candle predictor: AUC {cm.get('auc')}, "
+                                         f"{'switched on' if cm.get('passes') else 'off (did not pass)'}")
             off = [k for k, v in res["setups"].items() if v["filtered"]["verdict"] == "fail"]
             log(con, "info", "backtest", "intraday past-data test done" + (f"; switched off: {', '.join(off)}" if off else ""))
     except Exception as exc:  # noqa: BLE001
@@ -318,6 +323,16 @@ def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.Data
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "quality", f"{s.symbol}: quality score skipped ({exc!r})")
         return
+    try:                                               # candle predictor: only if it passed its own test
+        from . import candle_model
+        prob = candle_model.probability(s, bars, nifty)
+        if prob is not None:
+            s.plan["candle_prob"] = round(prob, 3)
+            s.reasons.append(f"candle predictor {prob:.0%} chance of profit")
+            if prob < 0.5:
+                q["score"] = min(q["score"], q["min"] - 1)    # below the bar: recorded, not traded
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "quality", f"{s.symbol}: candle predictor skipped ({exc!r})")
     s.plan["quality"] = q["score"]
     s.plan["quality_parts"] = q["parts"]
     if q["flags"]:
