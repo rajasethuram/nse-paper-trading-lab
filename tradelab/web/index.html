@@ -218,6 +218,8 @@
     <div class="sub" style="margin-top:8px">What followed the same 3-candle pattern on ~300 stocks over about 5 years. Odds, not a promise.</div></div>
   <div class="card c6"><h2>Technicals</h2><div id="p-tech"></div></div>
   <div class="card c6"><h2>Fundamentals</h2><div id="p-fund"></div></div>
+  <div class="card c12"><h2>Quarterly results (NSE filings)</h2><div id="p-results"><div class="empty">Loading…</div></div>
+    <div class="sub" style="margin-top:6px">Straight from the company's XBRL filing on NSE. Rs crore. Growth = same quarter a year earlier.</div></div>
   <div class="card c12"><h2>Past year events (NSE) and price reaction vs Nifty</h2><div id="p-events"></div></div>
   <div class="card c6"><h2>Our calls on this stock</h2><div id="p-calls"></div></div>
   <div class="card c6"><h2>Our trades on this stock</h2><div id="p-trades"></div></div>
@@ -522,7 +524,16 @@ async function loadCalls(){
   document.getElementById("calls-down").innerHTML = table(cols, c.calls.filter(r=>r.side==="DOWN"));
 }
 
+async function loadResults(sym){
+  const el=document.getElementById("p-results"); el.innerHTML='<div class="empty">Loading…</div>';
+  const r=await get("/api/results/"+encodeURIComponent(sym)).catch(()=>({quarters:[]}));
+  const g=v=>v==null?"—":`<span class="${sign(v)}">${v>0?"+":""}${v}%</span>`, n=v=>v==null?"—":Number(v).toLocaleString("en-IN");
+  el.innerHTML = r.quarters.length ? table([["Quarter",q=>esc(q.quarter)],["Revenue",q=>n(q.revenue_cr)],["Growth",q=>g(q.revenue_yoy_pct)],
+    ["Profit",q=>n(q.profit_cr)],["Growth",q=>g(q.profit_yoy_pct)],["EPS",q=>q.eps??"—"],["Basis",q=>`<span class="sub">${esc(q.basis)}</span>`]], r.quarters)
+    : '<div class="empty">No results filed on NSE for this symbol.</div>';
+}
 async function openStock(sym){
+  loadResults(sym).catch(e=>console.log(e));
   location.hash = "#stock"; document.getElementById("q").value = sym;
   document.getElementById("q-status").textContent = "loading " + sym + "… (first load fetches Moneycontrol and NSE events)";
   const p = await get("/api/profile/" + encodeURIComponent(sym)).catch(e=>({error:String(e)}));

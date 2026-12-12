@@ -303,6 +303,16 @@ def search(q: str) -> list[dict]:
             "ORDER BY (symbol=?) DESC, turnover DESC LIMIT 12", (last, q + "%", q)))
 
 
+@app.get("/api/results/{symbol}")
+def results_view(symbol: str) -> dict:
+    """Quarterly results from NSE's own XBRL filings (revenue, profit, EPS, year-on-year growth)."""
+    from .data import nse_results
+    try:
+        return {"symbol": symbol.upper(), "quarters": nse_results.quarterly(symbol.upper())}
+    except Exception as exc:  # noqa: BLE001
+        return {"symbol": symbol.upper(), "quarters": [], "error": repr(exc)}
+
+
 @app.get("/api/profile/{symbol}")
 def stock_profile(symbol: str, online: bool = True) -> dict:
     from . import profile
