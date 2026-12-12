@@ -75,7 +75,8 @@ def _quadrant(q: dict, sector: str | None, d: str) -> str:
     return ("leading" if mom > 0 else "weakening") if rs > 0 else ("improving" if mom > 0 else "lagging")
 
 
-def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=None) -> dict:
+def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=None, collect: bool = False) -> dict:
+    """collect=True also returns res['_rows'] with smart-predictor features (in memory only)."""
     last = store.latest_date(con)
     start = pd.Timestamp(last) - pd.Timedelta(days=int(sessions * 1.5) + 400)
     syms = [r[0] for r in con.execute(
@@ -85,6 +86,9 @@ def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=
     cap = risk.book_start("swing")
     acct = risk.Account(capital=cap, cash_free=cap, open_risk=0, today_realised=0, today_open_risk=0, entries_today=0)
     rows = []
+    if collect:
+        from . import smart
+        ctx = smart.Context(con)
     for k, sym in enumerate(syms):
         if progress:
             progress(k, len(syms), sym)
@@ -94,6 +98,8 @@ def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=
             continue
         g = store.adjust(df).reset_index(drop=True)
         g["sma5"] = g["close"].rolling(5).mean()
+        if collect:
+            g = smart.prep(g)
         first = max(swing.WARMUP, len(g) - sessions)
         for i in range(first, len(g) - 2, step):
             hist = g.iloc[: i + 1]
@@ -118,8 +124,9 @@ def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=
                 pnl = (ex["price"] - entry) * qty - cost
                 rows.append({"date": hist["date"].iloc[-1], "symbol": sym, "setup": s.setup, "pnl": round(pnl, 2),
                              "r": round(pnl / ((entry - s.stop) * qty), 3), "verdict": tc.get("verdict") or "n/a",
-                             "reason": ex["reason"], "sector": _quadrant(quad, sec.get(sym), hist["date"].iloc[-1])})
-    t = pd.DataFrame(rows)
+                             "reason": ex["reason"], "sector": _quadrant(quad, sec.get(sym), hist["date"].iloc[-1]),
+                             **({"feat": smart.swing_features(g, i, s, ctx, tc)} if collect else {})})
+    t = pd.DataFrame([{k: v for k, v in r.items() if k != "feat"} for r in rows])
     if t.empty:
         return {"error": "no trades"}
     dates = sorted(t["date"].unique())
@@ -137,4 +144,6 @@ def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=
     res["by_sector_is"] = {k: _stats(x) for k, x in t[t["date"] < split].groupby("sector")}
     res["by_verdict_oos"] = {v: _stats(x) for v, x in t[t["date"] >= split].groupby("verdict")}
     kv_set(con, "swing_backtest", json.dumps(res))
+    if collect:
+        res["_rows"] = rows
     return res

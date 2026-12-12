@@ -178,11 +178,31 @@ def swing_scan(con: sqlite3.Connection, d: date) -> int:
             continue
         for s in sorted(sigs, key=lambda x: x.score, reverse=True)[:SWING_TOP_N]:
             _attach_tradecheck(panel, s)
+            if not _smart_swing_ok(con, panel, s):
+                continue
             _attach_pattern(con, s)
             if paper.record_prediction(con, s, nxt, nxt, "bhavcopy"):
                 made += 1
     log(con, "info", "scan", f"swing scan {d}: {len(signals)} signals, {made} predictions for {nxt}")
     return made
+
+
+def _smart_swing_ok(con: sqlite3.Connection, panel: pd.DataFrame, s) -> bool:
+    """Smart predictor (only when it passed its own test): skip signals with a low chance of profit."""
+    try:
+        from . import smart
+        r = smart.swing_live_prob(con, s, store.adjust(panel[panel["symbol"] == s.symbol]))
+        if r is None:
+            return True
+        prob, th = r
+        s.plan["smart_prob"] = round(prob, 3)
+        s.reasons.append(f"smart predictor {prob:.0%} chance of profit (needs {th:.0%})")
+        if prob < th:
+            log(con, "info", "smart", f"{s.symbol} {s.setup}: skipped, smart predictor {prob:.0%} < {th:.0%}")
+            return False
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "smart", f"{s.symbol}: smart predictor skipped ({exc!r})")
+    return True
 
 
 def _attach_pattern(con: sqlite3.Connection, s) -> None:
@@ -266,10 +286,24 @@ def _maybe_backtest(con: sqlite3.Connection) -> None:
             kv_set(con, "candle_model", json.dumps(cm))
             log(con, "info", "backtest", f"candle predictor: AUC {cm.get('auc')}, "
                                          f"{'switched on' if cm.get('passes') else 'off (did not pass)'}")
+            from . import smart
+            sm = smart.run_intraday(con, res.get("_trades", []), res["split_date"])
+            log(con, "info", "backtest", f"smart intraday predictor: test PF {sm.get('kept', {}).get('pf')} vs all "
+                                         f"{sm.get('all', {}).get('pf')}, {'ON' if sm.get('passes') else 'off'}")
             off = [k for k, v in res["setups"].items() if v["filtered"]["verdict"] == "fail"]
             log(con, "info", "backtest", "intraday past-data test done" + (f"; switched off: {', '.join(off)}" if off else ""))
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "backtest", f"intraday past-data test skipped: {exc!r}")
+    try:                                               # smart swing predictor: retrained weekly
+        from . import smart
+        last = json.loads(kv_get(con, "smart_swing") or "{}").get("run_at")
+        every = int(settings().get("backtest", {}).get("rerun_days", 7))
+        if not last or datetime.fromisoformat(last) <= datetime.now() - timedelta(days=every):
+            sm = smart.run_swing(con)
+            log(con, "info", "backtest", f"smart swing predictor: test PF {sm.get('kept', {}).get('pf')} vs all "
+                                         f"{sm.get('all', {}).get('pf')}, {'ON' if sm.get('passes') else 'off'}")
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "backtest", f"smart swing predictor skipped: {exc!r}")
     try:                                               # pattern book: rebuilt at most weekly
         from . import pattern_book
         pb = pattern_book.maybe_rebuild(con)
@@ -362,6 +396,20 @@ def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.Data
                 q["score"] = min(q["score"], q["min"] - 1)    # below the bar: recorded, not traded
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "quality", f"{s.symbol}: candle predictor skipped ({exc!r})")
+    try:                                               # smart predictor: only if it passed its own test
+        from . import candle_model, smart
+        if smart.load("intraday") is not None:
+            cf = candle_model.features(s, bars, nifty)
+            op = float(bars["open"].iloc[0]) if len(bars) else None
+            r = smart.probability("intraday", None if cf is None else
+                                  cf + smart.intraday_context(smart.Context(con), s.symbol, d.isoformat(), op, q["score"]))
+            if r is not None:
+                s.plan["smart_prob"] = round(r[0], 3)
+                s.reasons.append(f"smart predictor {r[0]:.0%} chance of profit (needs {r[1]:.0%})")
+                if r[0] < r[1]:
+                    q["score"] = min(q["score"], q["min"] - 1)    # below the bar: recorded, not traded
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "quality", f"{s.symbol}: smart predictor skipped ({exc!r})")
     s.plan["quality"] = q["score"]
     s.plan["quality_parts"] = q["parts"]
     if q["flags"]:
