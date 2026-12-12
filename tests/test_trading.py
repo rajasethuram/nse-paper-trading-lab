@@ -177,3 +177,17 @@ def test_low_quality_signal_is_recorded_but_not_traded(con):
     p = con.execute("SELECT status, status_note, plan FROM predictions WHERE symbol='LOWQ'").fetchone()
     assert p["status"] == "blocked" and "quality" in p["status_note"]      # no daily trend history -> low score
     assert con.execute("SELECT COUNT(*) FROM trades WHERE symbol='LOWQ'").fetchone()[0] == 0
+
+
+def test_day_replay_never_touches_real_trades(con):
+    from tradelab import day_replay
+    d = date(2026, 12, 8)
+    bars = orb_day(d)
+    store.save_intraday(con, "RPLY", [{"time": int(pd.Timestamp(r.dt).timestamp()) * 1000, "open": r.open,
+                                       "high": r.high, "low": r.low, "close": r.close, "volume": r.volume}
+                                      for r in bars.itertuples()], "test")
+    con.commit()
+    before = con.execute("SELECT COUNT(*) FROM trades").fetchone()[0]
+    r = day_replay.run(d, db_path=con.execute("PRAGMA database_list").fetchone()[2])
+    assert "error" not in r and any(e["symbol"] == "RPLY" for e in r["events"])
+    assert con.execute("SELECT COUNT(*) FROM trades").fetchone()[0] == before

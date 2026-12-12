@@ -75,6 +75,14 @@ def main() -> None:
             with session() as con:
                 for line in review.send(con, now().date()):
                     print(line)
+    elif a.cmd == "day-replay":
+        from . import day_replay
+        r = day_replay.run(_d(a.date) or now().date())
+        if r.get("error"):
+            print(r["error"])
+        else:
+            print(f"{r['day']}: replay {r['replay']['trades']} trades, net {r['replay']['net']:+,.0f} "
+                  f"| actual {r['actual']['trades']} trades, net {r['actual']['net']:+,.0f}")
     elif a.cmd == "review":
         from . import review
         with session() as con:

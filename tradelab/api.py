@@ -381,6 +381,27 @@ def pattern_view(symbol: str) -> dict:
         return pattern_book.lookup(con, symbol.upper())
 
 
+@app.get("/api/replay-days")
+def replay_days() -> dict:
+    from . import day_replay
+    with session() as con:
+        return {"days": day_replay.days_available(con)}
+
+
+@app.get("/api/replay/{day}")
+def replay_view(day: str, run: bool = False) -> dict:
+    """Saved replay of a past day; run=true re-runs it with today's rules (about 30-60 seconds)."""
+    from datetime import date as _d
+    from . import day_replay
+    from .db import kv_get
+    if not run:
+        with session() as con:
+            raw = kv_get(con, f"day_replay_{day}")
+        if raw:
+            return json.loads(raw)
+    return day_replay.run(_d.fromisoformat(day))
+
+
 @app.get("/api/guards")
 def guards_view() -> dict:
     """Market mood for today, day flags, and the intraday past-data test."""

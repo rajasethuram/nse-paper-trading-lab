@@ -168,6 +168,9 @@
     <div class="row" style="gap:24px;margin-top:10px;align-items:flex-start"><div style="flex:1;min-width:260px"><div class="sub">By method</div><div id="ib-setups"></div></div>
       <div style="flex:1;min-width:260px"><div class="sub">Why signals were not traded</div><div id="ib-blocked"></div></div></div>
     <div class="sub" style="margin-top:12px">Trades</div><div id="ib-trades"></div></div>
+  <div class="card c12"><h2>Day replay <select id="rp-day" class="pick"></select> <button id="rp-run" class="pick">Run with today's rules</button></h2>
+    <div class="sub">Re-runs a past day bar by bar in a safe copy (real trades untouched) and compares with what actually happened.</div>
+    <div id="rp-sum" class="row" style="margin:10px 0"></div><div id="rp-events"></div></div>
 </main></section>
 
 <section id="swing" hidden><main>
@@ -366,6 +369,25 @@ async function loadIntraday(day){
     ["Qty",t=>t.qty],["Bought",t=>`${t.entry_time.slice(11,16)} @ ${inr(t.entry_price,2)}`],["Sold",t=>t.exit_time?`${t.exit_time.slice(11,16)} @ ${inr(t.exit_price,2)}`:'<span class="chip blocked">still open</span>'],
     ["Minutes",t=>t.minutes??"—"],["Why sold",t=>esc(t.exit_reason||"")],["Charges",t=>inr(t.charges,0)],["Net",t=>money(t.net_pnl)]], R.trades);
 }
+function showReplay(r){
+  if(r.error){ document.getElementById("rp-sum").innerHTML=`<div class="empty">${esc(r.error)}</div>`; document.getElementById("rp-events").innerHTML=""; return; }
+  const R=r.replay, A=r.actual;
+  document.getElementById("rp-sum").innerHTML=[["Replay (today's rules)",`${money(R.net)} · ${R.wins}/${R.trades} won`],["What really happened",`${money(A.net)} · ${A.wins}/${A.trades} won`],
+    ["Difference",money(R.net-A.net)],["Signals not traded",R.blocked],["Run",esc((r.run_at||"").replace("T"," ").slice(0,16))]]
+    .map(([a,b])=>`<div><div class="sub">${a}</div><div style="font-size:17px">${b}</div></div>`).join("");
+  const ev=r.events.filter(e=>e.what!=="signal");
+  document.getElementById("rp-events").innerHTML = table([["Time",e=>esc(e.time)],["Stock",e=>`<b>${esc(e.symbol)}</b>`],
+    ["Action",e=>`<span class="${e.what==="buy"?"up":e.what==="sell"?"":""}">${esc(e.what)}</span>`],["Method",e=>esc(e.setup)],["Price",e=>inr(e.price,2)],["Detail",e=>esc(e.note)]], ev);
+}
+async function loadReplay(day, run){
+  const sel=document.getElementById("rp-day");
+  if(!sel.options.length){ const D=await get("/api/replay-days"); sel.innerHTML=D.days.map(d=>`<option>${esc(d)}</option>`).join("");
+    sel.onchange=()=>loadReplay(sel.value,false); document.getElementById("rp-run").onclick=()=>loadReplay(sel.value,true); }
+  day = day || sel.value; if(!day) return;
+  document.getElementById("rp-sum").innerHTML='<div class="empty">'+(run?"Replaying the day… about 30–60 seconds":"Loading…")+'</div>';
+  showReplay(await get(`/api/replay/${encodeURIComponent(day)}${run?"?run=true":""}`));
+}
+
 async function loadSwing(day){
   const D = await get("/api/book/swing"+(day?"?day="+day:"")), R=D.review;
   bookHead("sb", D.account);
@@ -628,7 +650,7 @@ function route(){
   const id = (location.hash||"#home").slice(1);
   document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
-  if(id==="intraday") loadIntraday().catch(e=>console.log(e));
+  if(id==="intraday"){ loadIntraday().catch(e=>console.log(e)); loadReplay().catch(e=>console.log(e)); }
   if(id==="swing") loadSwing().catch(e=>console.log(e));
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
