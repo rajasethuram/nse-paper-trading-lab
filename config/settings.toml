@@ -34,6 +34,10 @@ corr_max_similar = 2               # ...or that moves with 2+ open positions abo
 feed_fail_ratio = 0.5              # kill switch: under half the price feed arriving...
 feed_fail_loops = 3                # ...for 3 checks in a row pauses new entries (exits keep running)
 
+[swing]
+# switched off after the 2-year test (lost in both halves, 12 Dec 2026); remove a name to switch it back on
+disabled_setups = ["swing_bb_squeeze", "swing_ma_cross_5_20", "swing_rsi_regime"]
+
 [backtest]
 gate = false                       # (user: keep intraday trading on for learning) switch off an intraday setup in live paper trading if it fails the past-data test
 oos_pf_min = 1.10                  # out-of-sample profit factor needed

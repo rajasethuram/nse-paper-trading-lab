@@ -173,6 +173,9 @@ def swing_scan(con: sqlite3.Connection, d: date) -> int:
         if not learning.is_enabled(con, setup):
             log(con, "info", "learning", f"{setup} is disabled by the scorecard; {len(sigs)} signals skipped")
             continue
+        if setup in settings().get("swing", {}).get("disabled_setups", []):
+            log(con, "info", "learning", f"{setup} is switched off (failed the 2-year test); {len(sigs)} signals skipped")
+            continue
         for s in sorted(sigs, key=lambda x: x.score, reverse=True)[:SWING_TOP_N]:
             _attach_tradecheck(panel, s)
             _attach_pattern(con, s)
