@@ -226,6 +226,9 @@ def send(con: sqlite3.Connection, d: date, weekly: bool | None = None) -> list[s
     from .config import path
     from .failover import notify
     out = []
+    from .market import is_trading_day, previous_trading_day
+    while not is_trading_day(d):                      # weekend / holiday: review the last trading day
+        d = previous_trading_day(d)
     line, md = intraday_text(con, d.isoformat())
     (path("reports_dir") / f"review_intraday_{d.isoformat()}.md").write_text(md)
     notify("TradeLab intraday", line)
