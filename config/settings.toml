@@ -32,7 +32,7 @@ feed_fail_ratio = 0.5              # kill switch: under half the price feed arri
 feed_fail_loops = 3                # ...for 3 checks in a row pauses new entries (exits keep running)
 
 [backtest]
-gate = true                        # switch off an intraday setup in live paper trading if it fails the past-data test
+gate = false                       # (user: keep intraday trading on for learning) switch off an intraday setup in live paper trading if it fails the past-data test
 oos_pf_min = 1.10                  # out-of-sample profit factor needed
 max_dd_pct = 12.0                  # and max drawdown allowed
 oos_min_trades = 20                # fewer out-of-sample trades = not enough evidence (setup stays on)
