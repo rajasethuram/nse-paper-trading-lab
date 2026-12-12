@@ -26,22 +26,41 @@ class Account:
     intraday_entries_today: int = 0
     swing_value: float = 0.0                 # money in open swing positions
     open_value: float = 0.0                  # money in all open positions
+    start: float = 0.0                       # the book's starting money
+    book: str = "all"
     exposure_ceiling: float = 1.0            # market mood: share of capital allowed in positions (and of entry caps)
     mood: str = ""
 
 
-def account_state(con: sqlite3.Connection, session_date: str) -> Account:
+def book_start(book: str | None) -> float:
+    """Starting money of a book: 'intraday', 'swing', or None = both together."""
     a = settings()["account"]
-    realised = con.execute("SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed'").fetchone()[0]
-    capital = a["virtual_capital"] + realised
+    if book == "intraday":
+        return float(a.get("intraday_capital", a["virtual_capital"]))
+    if book == "swing":
+        return float(a.get("swing_capital", a["virtual_capital"]))
+    return float(a["virtual_capital"])
+
+
+def _book_sql(book: str | None) -> str:
+    return "" if book is None else (" AND style='intraday'" if book == "intraday" else " AND style!='intraday'")
+
+
+def account_state(con: sqlite3.Connection, session_date: str, book: str | None = None) -> Account:
+    """Account for one book ('intraday' or 'swing'): its own starting money, P&L, open positions and limits."""
+    a = settings()["account"]
+    w = _book_sql(book)
+    realised = con.execute("SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed'" + w).fetchone()[0]
+    start = book_start(book)
+    capital = start + realised
     rows = con.execute("SELECT symbol, qty, entry_price, risk_per_unit, session_date, product FROM trades "
-                       "WHERE status='open'").fetchall()
+                       "WHERE status='open'" + w).fetchall()
     # cash tied up: full value, except leveraged products use 1/leverage (leverage 1 = full value, no borrowing)
     lev = max(1.0, float(a.get("intraday_leverage", 1.0)))
     used = sum(r["qty"] * r["entry_price"] * (1 / lev if r["product"] in ("equity_intraday", "futures") else 1.0)
                for r in rows)
     today_closed = con.execute(
-        "SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed' AND substr(exit_time,1,10)=?",
+        "SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed' AND substr(exit_time,1,10)=?" + w,
         (session_date,)).fetchone()[0]
     entries = con.execute("SELECT COUNT(*) FROM trades WHERE session_date=? AND style!='intraday'",
                           (session_date,)).fetchone()[0]
@@ -55,7 +74,7 @@ def account_state(con: sqlite3.Connection, session_date: str) -> Account:
         entries_today=entries, open_symbols={r["symbol"] for r in rows}, intraday_entries_today=intra,
         swing_value=sum(r["qty"] * r["entry_price"] for r in rows if r["product"] == "equity_delivery"),
         open_value=sum(r["qty"] * r["entry_price"] for r in rows),
-        **_mood(con, session_date))
+        start=start, book=book or "all", **_mood(con, session_date))
 
 
 def _mood(con: sqlite3.Connection, session_date: str) -> dict:
@@ -103,14 +122,14 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     return max(qty, 0)
 
 
-def sector_room(con, symbol: str, capital: float) -> tuple[str | None, float]:
+def sector_room(con, symbol: str, capital: float, book: str | None = None) -> tuple[str | None, float]:
     """(sector, value still allowed in it). Unknown sector -> (None, inf)."""
     from .sectors import sector_of
     cap = settings()["account"].get("max_sector_pct", 10.0)
     sec = sector_of(con, symbol)
     if not sec:
         return None, float("inf")
-    held = sum(r["qty"] * r["entry_price"] for r in con.execute("SELECT symbol, qty, entry_price FROM trades WHERE status='open'")
+    held = sum(r["qty"] * r["entry_price"] for r in con.execute("SELECT symbol, qty, entry_price FROM trades WHERE status='open'" + _book_sql(book))
                if sector_of(con, r["symbol"], online=False) == sec)
     return sec, max(0.0, capital * cap / 100 - held)
 
@@ -151,7 +170,7 @@ def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetim
     if -acct.today_realised + acct.today_open_risk + qty * abs(entry_price - sig.stop) > loss_cap + 1e-6:
         blocks.append(f"daily loss cap: realised loss + open risk today would exceed {loss_cap:,.0f}")
     dd = a.get("max_drawdown_pct")
-    if dd and acct.capital < a["virtual_capital"] * (1 - dd / 100):
+    if dd and acct.capital < (acct.start or a["virtual_capital"]) * (1 - dd / 100):
         blocks.append(f"drawdown brake: equity {acct.capital:,.0f} is more than {dd:.0f}% below start - "
                       "review the post-mortems before trading again")
     k = acct.exposure_ceiling

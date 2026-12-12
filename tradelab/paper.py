@@ -69,7 +69,7 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
                     (f"opened at/below stop ({raw_price})", pred["id"]))
         log(con, "info", "blocked", f"{sig.symbol} {sig.setup}: open {raw_price} already through stop {sig.stop}")
         return None
-    acct = risk.account_state(con, session_date)
+    acct = risk.account_state(con, session_date, "intraday" if sig.style == "intraday" else "swing")
     qty = risk.size(sig, price, acct, lot)
     blocks = risk.gate(sig, price, qty, acct, datetime.fromisoformat(entry_time), upper_circuit, series)
     if not blocks and qty > 0:
@@ -84,7 +84,7 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
             log(con, "warning", "risk", f"{sig.symbol}: event/correlation check skipped ({exc})")
     if not blocks and qty > 0:
         try:                                  # sector cap: shrink the position to fit; block only if < 1 unit fits
-            sec, room = risk.sector_room(con, sig.symbol, acct.capital)
+            sec, room = risk.sector_room(con, sig.symbol, acct.capital, acct.book)
             if qty * price > room:
                 fit = int(room // (price * lot)) * lot
                 if fit < lot:

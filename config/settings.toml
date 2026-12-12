@@ -3,7 +3,9 @@
 # Every rule that can go stale carries a source and an as-of date: re-check them.
 
 [account]
-virtual_capital = 1000000          # Rs 10 lakh
+virtual_capital = 3000000          # Rs 30 lakh in total = the two separate books below
+intraday_capital = 1000000         # intraday book: Rs 10 lakh (all positions sold the same day)
+swing_capital = 2000000            # swing book: Rs 20 lakh (positions held for days)
 risk_per_trade_pct = 1.0           # 1% of capital at risk per trade
 daily_loss_cap_pct = 3.0           # stop new entries after a 3% loss in a day
 max_entries_per_day = 5            # swing (multi-day) entries per day
@@ -11,7 +13,7 @@ max_intraday_entries_per_day = 15  # intraday entries per day; every intraday po
 max_sector_pct = 10.0              # max share of capital in one sector (reference notes: no more than 10%)
 intraday_leverage = 1.0            # 1 = no borrowed money: intraday positions use full cash, like delivery
 max_drawdown_pct = 10.0            # equity 10% below start -> no new trades until reviewed (losing streak brake)
-max_swing_pct = 50.0               # swing (multi-day) positions together <= 50% of capital; the rest stays for intraday
+max_swing_pct = 100.0             # swing has its own book now (swing_capital)
 min_position_value = 20000         # skip trades smaller than Rs 20,000: charges eat tiny positions
 max_position_pct = 10.0            # one position <= 10% of capital (Rs 1L): room for ~9 stocks at once, no leverage
 volatility_cap_pct = 2.0           # Varsity % volatility sizing: shares <= capital x 2% / ATR14

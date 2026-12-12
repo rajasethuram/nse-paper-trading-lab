@@ -43,6 +43,9 @@
   .cal .day.today{border-color:var(--acc)}
   .cal .day.sel{border-color:var(--ink)}
   #day-rows a,#news-rows td:first-child a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--mute)}
+  .pick{background:#1d2025;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font:inherit;margin-left:8px;text-transform:none}
+  .prob{background:rgba(229,83,75,.08);border-left:3px solid var(--down);padding:6px 10px;margin:4px 0;border-radius:4px}
+  .okline{background:rgba(63,191,127,.08);border-left:3px solid var(--up);padding:6px 10px;margin:4px 0;border-radius:4px}
   .lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}
   .up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
   table{width:100%;border-collapse:collapse;font-size:13px}
@@ -76,7 +79,7 @@
 <header>
   <h1>NSE Paper Trading Lab</h1>
   <nav id="nav">
-    <a href="#home" class="on">Home</a><a href="#news">News</a><a href="#calls">Calls</a><a href="#predictions">Setups</a>
+    <a href="#home" class="on">Home</a><a href="#intraday">Intraday</a><a href="#swing">Swing</a><a href="#news">News</a><a href="#calls">Calls</a><a href="#predictions">Setups</a>
     <a href="#trades">Trades</a><a href="#stock">Stock</a><a href="#fno">F&amp;O</a><a href="#strategies">Strategies</a>
     <a href="#lab">Lab</a><a href="#journal">Report</a>
   </nav>
@@ -152,6 +155,33 @@
   <div class="card c12"><h2>Open positions</h2><div id="open"></div></div>
   <div class="card c12"><h2>Closed trades</h2><div id="closed"></div></div>
 </main></section>
+<section id="intraday" hidden><main>
+  <div class="card c4"><h2>Intraday book</h2><div class="big" id="ib-eq">—</div><div class="sub" id="ib-sub"></div>
+    <div class="row" id="ib-stats" style="margin-top:12px"></div>
+    <div class="sub" style="margin-top:10px">Everything is sold the same day (by 15:00–15:10). Reviewed every day.</div></div>
+  <div class="card c8"><h2>Intraday equity</h2><svg id="ib-curve" viewBox="0 0 800 200" width="100%" preserveAspectRatio="none"></svg></div>
+  <div class="card c12"><h2>Daily review <select id="ib-day" class="pick"></select></h2>
+    <div id="ib-sum" class="row" style="margin-bottom:10px"></div>
+    <div id="ib-problems"></div>
+    <div class="row" style="gap:24px;margin-top:10px;align-items:flex-start"><div style="flex:1;min-width:260px"><div class="sub">By method</div><div id="ib-setups"></div></div>
+      <div style="flex:1;min-width:260px"><div class="sub">Why signals were not traded</div><div id="ib-blocked"></div></div></div>
+    <div class="sub" style="margin-top:12px">Trades</div><div id="ib-trades"></div></div>
+</main></section>
+
+<section id="swing" hidden><main>
+  <div class="card c4"><h2>Swing book</h2><div class="big" id="sb-eq">—</div><div class="sub" id="sb-sub"></div>
+    <div class="row" id="sb-stats" style="margin-top:12px"></div>
+    <div class="sub" style="margin-top:10px">Positions are held for days until target, stop or the time limit. Reviewed every week.</div></div>
+  <div class="card c8"><h2>Swing equity</h2><svg id="sb-curve" viewBox="0 0 800 200" width="100%" preserveAspectRatio="none"></svg></div>
+  <div class="card c12"><h2>Open positions (prices at the last close)</h2><div id="sb-open"></div></div>
+  <div class="card c12"><h2>Weekly review <select id="sb-week" class="pick"></select></h2>
+    <div id="sb-sum" class="row" style="margin-bottom:10px"></div>
+    <div id="sb-problems"></div>
+    <div class="sub" style="margin-top:12px">Closed this week</div><div id="sb-exits"></div>
+    <div class="sub" style="margin-top:12px">Bought this week</div><div id="sb-entries"></div>
+    <div class="sub" style="margin-top:12px">Why signals were not traded</div><div id="sb-blocked"></div></div>
+</main></section>
+
 <section id="lab" hidden><main>
   <div class="card c12"><h2>Past-data test of the intraday methods (5-minute bars, about 60 days)</h2><div id="bt-head" class="sub" style="margin-bottom:8px"></div><div id="bt"></div>
     <div class="sub" style="margin-top:8px">Pass = on the last 30% of days (never used to write the rules) profit factor ≥ 1.10 and max drawdown ≤ 12%. A failing method still records its signals (watch only) but does not paper-trade. Re-run weekly. Evidence, not a promise.</div></div>
@@ -289,6 +319,66 @@ async function showDay(k){
     ["Sold",t=>t.exit_time?`${hm(t.exit_time)} @ ${inr(t.exit_price,2)}`:'<span class="chip pending">still open</span>'],
     ["Why sold",t=>esc(t.exit_reason||"")],["Net",t=>t.net_pnl==null?"—":`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(Math.abs(t.net_pnl))}</span>`]], D.trades)
     : '<div class="empty">No trades on this day.</div>';
+}
+
+function drawCurve(id, start, pts){
+  const svg=document.getElementById(id); const ys=[start,...pts.map(p=>p.equity)];
+  if(ys.length<2){ svg.innerHTML='<text x="20" y="100" fill="var(--mute)" font-size="14">No closed trades yet.</text>'; return; }
+  const lo=Math.min(...ys), hi=Math.max(...ys), span=(hi-lo)||1, last=ys[ys.length-1];
+  const P=ys.map((y,i)=>`${(i/(ys.length-1))*780+10},${190-(y-lo)/span*170}`).join(" ");
+  svg.innerHTML=`<line x1="10" x2="790" y1="${190-(start-lo)/span*170}" y2="${190-(start-lo)/span*170}" stroke="#2a2d33" stroke-dasharray="4 4"/>
+    <polyline points="${P}" fill="none" stroke="${last>=start?"var(--up)":"var(--down)"}" stroke-width="2"/>
+    <text x="12" y="14" fill="var(--mute)" font-size="12">${inr(hi)}</text><text x="12" y="198" fill="var(--mute)" font-size="12">${inr(lo)}</text>
+    <text x="12" y="${pts.length?110:0}" fill="var(--mute)" font-size="11">${pts.length?esc(pts[0].d)+" → "+esc(pts[pts.length-1].d):""}</text>`;
+}
+function bookHead(pfx, A){
+  const pnl=A.equity-A.start;
+  document.getElementById(pfx+"-eq").textContent = inr(A.equity);
+  document.getElementById(pfx+"-sub").innerHTML = `<span class="${sign(pnl)}">${arrow(pnl)} ${inr(Math.abs(pnl))}</span> since start (${inr(A.start)})`;
+  document.getElementById(pfx+"-stats").innerHTML = [["Closed trades",A.trades],["Win %",A.win_pct==null?"—":A.win_pct+"%"],["Charges paid",inr(A.charges_total)],
+    ["Free cash",inr(A.cash_free)],["In positions",inr(A.open_value)]].map(([a,b])=>`<div><div class="sub">${a}</div><div>${b}</div></div>`).join("");
+  drawCurve(pfx+"-curve", A.start, A.equity_curve);
+}
+const probs = p => p.length ? p.map(x=>`<div class="prob">${esc(x)}</div>`).join("") : '<div class="okline">No problems flagged.</div>';
+const reasons = r => r.length ? table([["Reason",x=>esc(x[0])],["Signals",x=>x[1]]], r) : '<div class="empty">None.</div>';
+const money = v => v==null?"—":`<span class="${sign(v)}">${arrow(v)} ${inr(Math.abs(v))}</span>`;
+async function loadIntraday(day){
+  const D = await get("/api/book/intraday"+(day?"?day="+day:"")), R=D.review;
+  bookHead("ib", D.account);
+  const sel=document.getElementById("ib-day");
+  if(!sel.options.length){ sel.innerHTML=(R.days||[]).map(d=>`<option>${d}</option>`).join(""); sel.onchange=()=>loadIntraday(sel.value); }
+  if(R.day) sel.value=R.day;
+  if(!R.day){ document.getElementById("ib-sum").innerHTML='<div class="empty">No intraday days yet.</div>'; return; }
+  const S=R.summary;
+  document.getElementById("ib-sum").innerHTML=[["Net (after charges)",money(S.net)],["Before charges",money(S.gross)],["Charges",inr(S.charges)],
+    ["Trades",S.closed],["Won",`${S.wins} of ${S.closed}`],["Signals",`${S.signals} (${S.blocked} not traded)`],["Market mood",esc(R.mood||"—")]]
+    .map(([a,b])=>`<div><div class="sub">${a}</div><div style="font-size:18px">${b}</div></div>`).join("");
+  document.getElementById("ib-problems").innerHTML=probs(R.problems);
+  document.getElementById("ib-setups").innerHTML=table([["Method",x=>esc(x[0])],["Trades",x=>x[1].trades],["Won",x=>x[1].wins],["Net",x=>money(x[1].net)]], Object.entries(R.by_setup));
+  document.getElementById("ib-blocked").innerHTML=reasons(R.blocked_reasons);
+  document.getElementById("ib-trades").innerHTML=table([["Stock",t=>`<b>${esc(t.symbol)}</b>`],["Method",t=>esc(t.setup)],["Quality",t=>t.quality??"—"],
+    ["Qty",t=>t.qty],["Bought",t=>`${t.entry_time.slice(11,16)} @ ${inr(t.entry_price,2)}`],["Sold",t=>t.exit_time?`${t.exit_time.slice(11,16)} @ ${inr(t.exit_price,2)}`:'<span class="chip blocked">still open</span>'],
+    ["Minutes",t=>t.minutes??"—"],["Why sold",t=>esc(t.exit_reason||"")],["Charges",t=>inr(t.charges,0)],["Net",t=>money(t.net_pnl)]], R.trades);
+}
+async function loadSwing(day){
+  const D = await get("/api/book/swing"+(day?"?day="+day:"")), R=D.review;
+  bookHead("sb", D.account);
+  const sel=document.getElementById("sb-week");
+  if(!sel.options.length){ sel.innerHTML=(R.weeks||[]).map(w=>`<option value="${w}">week of ${w}</option>`).join(""); sel.onchange=()=>loadSwing(sel.value); }
+  sel.value=R.week[0];
+  const S=R.summary;
+  document.getElementById("sb-sum").innerHTML=[["Week",`${esc(R.week[0])} → ${esc(R.week[1])}`],["Realised",money(S.realised)],["Open P&L now",money(S.unrealised)],
+    ["Bought",S.entries],["Closed",`${S.exits} (${S.wins} won)`],["Open",S.open]].map(([a,b])=>`<div><div class="sub">${a}</div><div style="font-size:18px">${b}</div></div>`).join("");
+  document.getElementById("sb-problems").innerHTML=probs(R.problems);
+  document.getElementById("sb-open").innerHTML=table([["Stock",o=>`<b>${esc(o.symbol)}</b>`],["Method",o=>esc(o.setup)],["Bought",o=>`${esc(o.entry_date)} @ ${inr(o.entry,2)}`],
+    ["Last close",o=>`${inr(o.last,2)} <span class="sub">${esc(o.last_date||"")}</span>`],["Stop",o=>`${inr(o.stop,2)} <span class="sub">${o.to_stop_pct}% away</span>`],
+    ["Target",o=>`${inr(o.target,2)} <span class="sub">${o.to_target_pct}% to go</span>`],["Days",o=>`${o.days_held} of ${o.max_days??"—"}`],
+    ["Open P&L",o=>money(o.unrealised)],["Time machine",o=>esc(o.time_machine||"—")]], R.open);
+  document.getElementById("sb-exits").innerHTML=table([["Stock",x=>`<b>${esc(x.symbol)}</b>`],["Method",x=>esc(x.setup)],["Bought",x=>`${x.entry_time.slice(0,10)} @ ${inr(x.entry_price,2)}`],
+    ["Sold",x=>`${x.exit_time.slice(0,10)} @ ${inr(x.exit_price,2)}`],["Why",x=>esc(x.exit_reason)],["Net",x=>money(x.net_pnl)]], R.exits);
+  document.getElementById("sb-entries").innerHTML=table([["Stock",x=>`<b>${esc(x.symbol)}</b>`],["Method",x=>esc(x.setup)],["Qty",x=>x.qty],
+    ["Bought",x=>`${x.entry_time.slice(0,10)} @ ${inr(x.entry_price,2)}`],["Stop",x=>inr(x.stop,2)],["Target",x=>inr(x.target,2)],["Status",x=>esc(x.status)]], R.entries);
+  document.getElementById("sb-blocked").innerHTML=reasons(R.blocked_reasons);
 }
 
 async function loadLive(){
@@ -505,6 +595,8 @@ function route(){
   const id = (location.hash||"#home").slice(1);
   document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.getAttribute("href")==="#"+id));
+  if(id==="intraday") loadIntraday().catch(e=>console.log(e));
+  if(id==="swing") loadSwing().catch(e=>console.log(e));
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
   if(id==="lab"){ get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);

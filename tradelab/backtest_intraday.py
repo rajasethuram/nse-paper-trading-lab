@@ -105,7 +105,7 @@ def run(con, n_symbols: int = 60, progress=None) -> dict:
         return {"error": "no NIFTY 5-minute history (offline?)"}
     days = sorted(set(nifty["dt"].dt.date))
     minq = float(settings().get("guards", {}).get("min_quality", 60))
-    cap = settings()["account"]["virtual_capital"]
+    cap = risk.book_start("intraday")
     acct = risk.Account(capital=cap, cash_free=cap, open_risk=0, today_realised=0, today_open_risk=0,
                         entries_today=0)
     trades = []
@@ -172,7 +172,7 @@ def _stats(t: pd.DataFrame, cap: float) -> dict:
 def summarize(trades: list[dict], days: list[date]) -> dict:
     cfg = settings().get("backtest", {})
     pf_min, dd_max, n_min = float(cfg.get("oos_pf_min", 1.10)), float(cfg.get("max_dd_pct", 12)), int(cfg.get("oos_min_trades", 20))
-    cap = settings()["account"]["virtual_capital"]
+    cap = risk.book_start("intraday")
     t = pd.DataFrame(trades)
     split = days[int(len(days) * 0.7)].isoformat() if days else ""
     out = {"split_date": split, "rule": f"out-of-sample profit factor >= {pf_min}, max drawdown <= {dd_max}%, "

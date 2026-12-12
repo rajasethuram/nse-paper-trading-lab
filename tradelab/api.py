@@ -349,6 +349,19 @@ def strategies() -> dict:
         return {"momentum": mom, "pairs": pr}
 
 
+@app.get("/api/book/{book}")
+def book_view(book: str, day: str | None = None) -> dict:
+    """One book (intraday or swing): account, curve, and its review (daily for intraday, weekly for swing)."""
+    from . import review
+    if book not in ("intraday", "swing"):
+        return {"error": "book must be intraday or swing"}
+    with session() as con:
+        out = {"account": review.book_summary(con, book, now().date().isoformat())}
+        out["review"] = review.intraday_day(con, day) if book == "intraday" else review.swing_week(con, day)
+        con.commit()
+    return out
+
+
 @app.get("/api/guards")
 def guards_view() -> dict:
     """Market mood for today, day flags, and the intraday past-data test."""

@@ -275,9 +275,9 @@ def test_swing_budget_and_minimum_size():
     from tradelab.risk import Account, size
     from tradelab.setups.base import Signal
     sig = Signal("Y", "swing", "s", "LONG", "equity_delivery", "next_open", stop=95, target=110, ref_price=100, plan={})
-    full = Account(capital=1_000_000, cash_free=500_000, open_risk=0, today_realised=0, today_open_risk=0,
-                   entries_today=0, swing_value=495_000)
-    assert size(sig, 100.0, full) == 0                 # only Rs 5,000 of swing budget left: below Rs 20,000 minimum
+    full = Account(capital=1_000_000, cash_free=55_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0, swing_value=945_000)
+    assert size(sig, 100.0, full) == 0                 # only Rs 5,000 usable after the 5% buffer: below Rs 20,000 minimum
     room = Account(capital=1_000_000, cash_free=800_000, open_risk=0, today_realised=0, today_open_risk=0,
                    entries_today=0, swing_value=200_000)
     assert size(sig, 100.0, room) == 1000              # 10% cap (Rs 1L) still applies
@@ -322,5 +322,20 @@ def test_correlated_stock_is_refused():
                 "'2033-04-01',100,95,110,5,'open')")
     assert "moves with open CORA" in correlation_block(con, "CORB", "2033-04-01")
     con.execute("DELETE FROM trades WHERE symbol='CORA'")
+    con.commit()
+    con.close()
+
+
+def test_books_are_separate():
+    from tradelab.db import connect
+    from tradelab.risk import account_state
+    con = connect()
+    con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, stop,"
+                " target, risk_per_unit, status, exit_time, net_pnl) VALUES ('BK','s','intraday','equity_intraday',"
+                "'LONG',1,'2034-01-02T10:00',100,99,102,1,'closed','2034-01-02T11:00',-5000)")
+    i, s = account_state(con, "2034-01-03", "intraday"), account_state(con, "2034-01-03", "swing")
+    assert i.start == 1_000_000 and s.start == 2_000_000
+    assert s.capital - s.start >= i.capital - i.start + 5000 - 1e-6      # the intraday loss stays in the intraday book
+    con.execute("DELETE FROM trades WHERE symbol='BK'")
     con.commit()
     con.close()
