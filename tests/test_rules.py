@@ -262,3 +262,22 @@ def test_intraday_and_swing_have_separate_daily_caps():
     when = datetime(2032, 1, 5, 10, 0)
     assert not any("entries a day" in b for b in gate(intra, 100.0, 10, acct, when))
     assert any("swing entries a day" in b for b in gate(swing, 100.0, 10, acct, when))
+
+
+def test_plan_with_numpy_values_is_saved():
+    import json
+    import numpy as np
+    from tradelab.paper import _np
+    assert json.loads(json.dumps({"ok": np.bool_(True), "x": np.float64(1.5)}, default=_np)) == {"ok": True, "x": 1.5}
+
+
+def test_swing_budget_and_minimum_size():
+    from tradelab.risk import Account, size
+    from tradelab.setups.base import Signal
+    sig = Signal("Y", "swing", "s", "LONG", "equity_delivery", "next_open", stop=95, target=110, ref_price=100, plan={})
+    full = Account(capital=1_000_000, cash_free=500_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0, swing_value=495_000)
+    assert size(sig, 100.0, full) == 0                 # only Rs 5,000 of swing budget left: below Rs 20,000 minimum
+    room = Account(capital=1_000_000, cash_free=800_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0, swing_value=200_000)
+    assert size(sig, 100.0, room) == 1000              # 10% cap (Rs 1L) still applies

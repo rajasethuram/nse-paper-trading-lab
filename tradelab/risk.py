@@ -24,6 +24,7 @@ class Account:
     entries_today: int                       # swing entries today
     open_symbols: set[str] = field(default_factory=set)
     intraday_entries_today: int = 0
+    swing_value: float = 0.0                 # money in open swing positions
 
 
 def account_state(con: sqlite3.Connection, session_date: str) -> Account:
@@ -48,7 +49,8 @@ def account_state(con: sqlite3.Connection, session_date: str) -> Account:
         open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows),
         today_realised=today_closed,
         today_open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows if r["session_date"] == session_date),
-        entries_today=entries, open_symbols={r["symbol"] for r in rows}, intraday_entries_today=intra)
+        entries_today=entries, open_symbols={r["symbol"] for r in rows}, intraday_entries_today=intra,
+        swing_value=sum(r["qty"] * r["entry_price"] for r in rows if r["product"] == "equity_delivery"))
 
 
 def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
@@ -66,6 +68,9 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
         # no borrowed money by default (intraday_leverage = 1): exposure <= free cash
         lev = max(1.0, float(a.get("intraday_leverage", 1.0)))
         qty = min(qty, math.floor(max(cash_cap, 0) * lev / entry_price))
+    if sig.style == "swing" and a.get("max_swing_pct") and entry_price > 0:
+        room = acct.capital * a["max_swing_pct"] / 100 - acct.swing_value
+        qty = min(qty, math.floor(max(room, 0) / entry_price))
     if a.get("max_position_pct") and entry_price > 0:
         qty = min(qty, math.floor(acct.capital * a["max_position_pct"] / 100 / entry_price))
     atr = (sig.plan or {}).get("atr14")
@@ -73,6 +78,8 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
         qty = min(qty, math.floor(acct.capital * a["volatility_cap_pct"] / 100 / atr))
     if lot > 1:
         qty = (qty // lot) * lot
+    if lot == 1 and qty * entry_price < a.get("min_position_value", 0):
+        return 0                              # too small to be worth the charges
     return max(qty, 0)
 
 
@@ -111,7 +118,7 @@ def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetim
     a = settings()["account"]
     blocks: list[str] = []
     if qty <= 0:
-        blocks.append("size is zero (risk per share too large for 1% or no free cash)")
+        blocks.append("size is zero (no free cash, swing budget full, or under the minimum trade size)")
     if sig.direction == "LONG" and sig.stop >= entry_price:
         blocks.append("stop is not below entry")
     if sig.direction == "LONG" and sig.target <= entry_price:

@@ -23,6 +23,13 @@ from .market import now
 from .setups.base import Signal
 
 
+def _np(o):
+    """numpy scalars (np.bool_, np.float64, np.int64) inside plans -> plain Python for JSON."""
+    if hasattr(o, "item"):
+        return o.item()
+    raise TypeError(f"not JSON serializable: {type(o).__name__}")
+
+
 def record_prediction(con: sqlite3.Connection, sig: Signal, session_date: str, valid_until: str,
                       data_source: str, regime: dict | None = None) -> int | None:
     try:
@@ -32,7 +39,7 @@ def record_prediction(con: sqlite3.Connection, sig: Signal, session_date: str, v
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (now().isoformat(timespec="seconds"), session_date, sig.symbol, sig.style, sig.setup, sig.direction,
              sig.product, sig.trigger_type, sig.trigger_price if sig.trigger_price is not None else sig.ref_price,
-             sig.stop, sig.target, valid_until, sig.score, json.dumps(sig.reasons), json.dumps(sig.plan),
+             sig.stop, sig.target, valid_until, sig.score, json.dumps(sig.reasons, default=_np), json.dumps(sig.plan, default=_np),
              json.dumps(regime or {}), data_source))
         return cur.lastrowid
     except sqlite3.IntegrityError:
@@ -87,7 +94,7 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
         "INSERT INTO trades(prediction_id, symbol, setup, style, product, direction, qty, entry_time, entry_price, "
         "stop, target, risk_per_unit, plan, session_date, status, data_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (pred["id"], sig.symbol, sig.setup, sig.style, sig.product, sig.direction, qty, entry_time, price,
-         sig.stop, sig.target, abs(price - sig.stop), json.dumps(sig.plan), session_date, "open", data_source))
+         sig.stop, sig.target, abs(price - sig.stop), json.dumps(sig.plan, default=_np), session_date, "open", data_source))
     con.execute("UPDATE predictions SET status='triggered', trade_id=? WHERE id=?", (cur.lastrowid, pred["id"]))
     log(con, "info", "entry", f"{sig.symbol} {sig.setup}: BUY {qty} @ {price} (raw {raw_price}), "
                               f"stop {sig.stop}, target {sig.target}")
