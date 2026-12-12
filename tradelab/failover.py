@@ -106,6 +106,9 @@ def _read_json(path: Path):
 
 # ------------------------------------------------------------------ git
 
+STATE_BRANCH = "state"
+
+
 def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(cfg()["state_dir"]), *args], capture_output=True, text=True,
                           check=check, timeout=120)
@@ -114,9 +117,11 @@ def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 def pull() -> bool:
     r = _git("pull", "--rebase", "-q", check=False)
     if r.returncode != 0:
+        # never origin/HEAD: in a full clone that is the CODE branch (main), not the state branch
         _git("rebase", "--abort", check=False)
-        _git("fetch", "-q", check=False)
-        _git("reset", "--hard", "-q", "origin/HEAD", check=False)
+        _git("fetch", "-q", "origin", STATE_BRANCH, check=False)
+        _git("checkout", "-q", "-B", STATE_BRANCH, f"origin/{STATE_BRANCH}", check=False)
+        _git("reset", "--hard", "-q", f"origin/{STATE_BRANCH}", check=False)
     return r.returncode == 0
 
 
