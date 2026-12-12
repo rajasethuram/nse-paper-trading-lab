@@ -89,6 +89,8 @@ def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=
     res = {"split_date": split, "symbols": len(syms), "from": dates[0], "to": dates[-1], "groups": {}}
     for name, x in groups.items():
         res["groups"][name] = {"in_sample": _stats(x[x["date"] < split]), "out_of_sample": _stats(x[x["date"] >= split])}
+    res["by_setup"] = {k: {"in_sample": _stats(x[x["date"] < split]), "out_of_sample": _stats(x[x["date"] >= split])}
+                       for k, x in t.groupby("setup")}
     res["by_verdict_oos"] = {v: _stats(x) for v, x in t[t["date"] >= split].groupby("verdict")}
     kv_set(con, "swing_backtest", json.dumps(res))
     return res
