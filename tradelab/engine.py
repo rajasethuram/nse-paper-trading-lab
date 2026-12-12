@@ -452,11 +452,19 @@ def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.Data
                     q["score"] = min(q["score"], q["min"] - 1)    # below the bar: recorded, not traded
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "quality", f"{s.symbol}: smart predictor skipped ({exc!r})")
-    try:                                               # mistake book: never repeat a proven losing pattern
+    try:                                               # intraday loss reducer + mistake book
+        from . import mistake_book
+        row = mistake_book.live_row(con, s, bars, nifty, d)
+        s.plan["mb_row"] = row
+        ic = settings().get("intraday", {})
+        if ic.get("stronger_than_nifty") and row["stock_move"] is not None and row["nifty_move"] is not None \
+                and row["stock_move"] <= row["nifty_move"]:
+            s.reasons.append(f"weaker than Nifty since the open ({row['stock_move']:+.2f}% vs {row['nifty_move']:+.2f}%)")
+            q["score"] = min(q["score"], q["min"] - 1)
+        if row["move_pct"] < float(ic.get("min_move_pct", 0)):
+            s.reasons.append(f"target only {row['move_pct']:.2f}% away: too small to pay charges")
+            q["score"] = min(q["score"], q["min"] - 1)
         if settings().get("mistakes", {}).get("enabled", False):
-            from . import mistake_book
-            row = mistake_book.live_row(con, s, bars, nifty, d)
-            s.plan["mb_row"] = row
             m = mistake_book.matches(row, mistake_book.current(con))
             if m:
                 s.reasons.append(f"mistake book: '{m['pattern']}' lost before ({m['win_pct']:.0f}% won of {m['trades']})")

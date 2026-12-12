@@ -43,6 +43,12 @@ disabled_setups = ["swing_bb_squeeze", "swing_ma_cross_5_20", "swing_rsi_regime"
 four_rules = true
 min_move_pct = 5.0
 
+[intraday]
+# loss reducer (12 Dec 2026, 45-day test): buy only stocks stronger than Nifty since the open, with a target
+# at least 1% away. Older half PF 0.72 -> 0.82, unseen half 0.74 -> 0.87, losses cut ~75%. Not yet profitable.
+stronger_than_nifty = true
+min_move_pct = 1.0
+
 [mistakes]
 # intraday mistake book: skip trades matching a losing pattern (>=15 past trades, <=25% won, PF <=0.6)
 enabled = true
