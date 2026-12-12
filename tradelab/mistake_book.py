@@ -148,6 +148,10 @@ def relearn(con) -> list[dict]:
         pass
     live = _live_closed(con)
     book = learn(rows + live)
+    if not rows:                     # phone: no past-data file - keep the patterns synced from the laptop
+        old = json.loads(kv_get(con, "mistake_book") or "{}").get("mistakes", [])
+        have = {tuple(m["pair"]) for m in book}
+        book += [{**m, "pair": tuple(m["pair"])} for m in old if tuple(m["pair"]) not in have]
     kv_set(con, "mistake_book", json.dumps({"run_at": datetime.now().isoformat(timespec="seconds"),
                                             "past_trades": len(rows), "live_trades": len(live),
                                             "mistakes": [{k: v for k, v in m.items()} for m in book]}))
