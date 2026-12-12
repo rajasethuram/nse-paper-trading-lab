@@ -161,3 +161,26 @@ def candle_support(symbol: str, bars1: pd.DataFrame, prev_day_low: float | None 
                       plan={"exit": "intraday", "signal_bar_end": bar_end.isoformat(), "target_rule": "2R",
                             "stop_rule": "pattern low", "pattern": name})
     return None
+
+
+def widen_stop(sig: Signal, bars1: pd.DataFrame, atr_mult: float, min_pct: float = 0.0) -> Signal:
+    """Give the trade room: the stop sits at least atr_mult x the 5-minute ATR (and min_pct % of price) below
+    the entry reference; the target is re-set to 2R from the new stop. Fewer exits on normal wobbles,
+    smaller position (risk per trade stays 1%). 0 = unchanged."""
+    if not sig or (atr_mult <= 0 and min_pct <= 0):
+        return sig
+    b5 = resample_minutes(bars1, 5)
+    end = pd.Timestamp((sig.plan or {}).get("signal_bar_end"))
+    b5 = b5[b5["dt"] + pd.Timedelta(minutes=5) <= end]
+    if len(b5) < 3:
+        return sig
+    tr = pd.concat([b5["high"] - b5["low"], (b5["high"] - b5["close"].shift()).abs(),
+                    (b5["low"] - b5["close"].shift()).abs()], axis=1).max(axis=1)
+    atr5 = float(tr.tail(14).mean())
+    room = max(atr_mult * atr5, sig.ref_price * min_pct / 100)
+    new_stop = round_to_tick(sig.ref_price - room, "down")
+    if new_stop < sig.stop:
+        sig.stop = new_stop
+        sig.target = round_to_tick(sig.ref_price + 2 * (sig.ref_price - new_stop), "down")
+        sig.plan["stop_rule"] = f"{sig.plan.get('stop_rule')}, widened to {atr_mult}x 5-min ATR"
+    return sig

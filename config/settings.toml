@@ -22,6 +22,7 @@ cash_buffer_pct = 5.0              # never use the last 5% of cash
 min_reward_risk = 1.5
 
 [guards]
+intraday_stop_atr = 2.0            # stop at least 2x the 5-minute ATR below entry (tested 0-4 on 60 days: 1.5-3 is the stable zone)
 min_quality = 60                   # intraday signals below this score are recorded but not traded
 use_regime = true                  # market mood scales the daily entry caps and the money allowed in positions
 results_sessions_swing = 3         # no new swing entry if the stock's results board meeting is within 3 sessions

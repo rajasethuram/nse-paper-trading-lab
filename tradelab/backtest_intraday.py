@@ -91,7 +91,7 @@ def _exit(sig: Signal, entry: float, entry_dt: pd.Timestamp, bars: pd.DataFrame,
     return None, None
 
 
-def run(con, n_symbols: int = 60, progress=None) -> dict:
+def run(con, n_symbols: int = 60, progress=None, stop_atr: float | None = None, save: bool = True) -> dict:
     from .engine import watchlist
     syms = watchlist(con, n_symbols)
     cas = set()
@@ -125,7 +125,9 @@ def run(con, n_symbols: int = 60, progress=None) -> dict:
             sigs = [intra.orb15(sym, bars), intra.vwap_pullback(sym, bars, nb),
                     intra.candle_support(sym, bars, pdl[0] if pdl else None)]
             fb = pd.Timestamp(datetime.combine(d, flat_by(sym in cas)))
+            k = settings().get("guards", {}).get("intraday_stop_atr", 0) if stop_atr is None else stop_atr
             for s in filter(None, sigs):
+                s = intra.widen_stop(s, bars, k)
                 end = pd.Timestamp(s.plan["signal_bar_end"])
                 nxt = bars[bars["dt"] >= end]
                 if nxt.empty:
@@ -151,7 +153,9 @@ def run(con, n_symbols: int = 60, progress=None) -> dict:
     res["universe"] = len(syms)
     res["days"] = [days[0].isoformat(), days[-1].isoformat(), len(days)]
     res["run_at"] = datetime.now().isoformat(timespec="seconds")
-    kv_set(con, "intraday_backtest", json.dumps(res))
+    res["stop_atr"] = k if trades else stop_atr
+    if save:
+        kv_set(con, "intraday_backtest", json.dumps(res))
     return res
 
 

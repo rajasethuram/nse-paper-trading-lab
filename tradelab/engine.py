@@ -346,7 +346,9 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
             pdl = con.execute("SELECT low FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? "
                               "ORDER BY date DESC LIMIT 1", (sym, ds)).fetchone()
             sigs.append(intra.candle_support(sym, bars, pdl["low"] if pdl else None))
+        k = float(settings().get("guards", {}).get("intraday_stop_atr", 0))
         for s in filter(None, sigs):
+            s = intra.widen_stop(s, bars, k)            # room for normal wobbles (stop-too-tight fix)
             _quality_gate(con, s, bars, nifty, d)
             pid = paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
             q = (s.plan or {}).get("quality")
