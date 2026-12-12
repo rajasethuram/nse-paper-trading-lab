@@ -1,0 +1,94 @@
+"""Past-data test of the swing setups, and of the time-machine filter.
+
+For the most liquid stocks, every few sessions over about two years: run the live swing scanner on the data
+up to that day, buy at the next open, exit with the live rules (stop, target, breakeven, mean reversion,
+time limit), delivery charges included, 1% risk of the Rs 20L swing book. Each signal also gets the time
+machine verdict computed only from the 250 sessions before it (no look-ahead).
+
+Compared: all signals vs signals the time machine did not call unfavourable. Judged on the last 30% of
+dates (unseen); a filter is adopted only if it lifts the out-of-sample profit factor.
+"""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from . import charges as ch
+from . import risk, tradecheck
+from .data import store
+from .db import kv_set
+from .paper import _np, daily_exit
+from .setups import swing
+
+
+def _pf(p: np.ndarray):
+    g, l = p[p > 0].sum(), -p[p < 0].sum()
+    return round(float(g / l), 2) if l > 0 else None
+
+
+def _stats(t: pd.DataFrame) -> dict:
+    if t.empty:
+        return {"trades": 0}
+    p = t["pnl"].to_numpy()
+    return {"trades": int(len(t)), "win_pct": round(float((p > 0).mean() * 100), 1), "pf": _pf(p),
+            "avg_r": round(float(t["r"].mean()), 3), "net": round(float(p.sum()))}
+
+
+def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=None) -> dict:
+    last = store.latest_date(con)
+    start = pd.Timestamp(last) - pd.Timedelta(days=int(sessions * 1.5) + 400)
+    syms = [r[0] for r in con.execute(
+        "SELECT symbol FROM daily_bars WHERE date>=? AND series='EQ' AND (isin IS NULL OR isin NOT LIKE 'INF%') "
+        "GROUP BY symbol ORDER BY AVG(turnover) DESC LIMIT ?", ((pd.Timestamp(last) - pd.Timedelta(days=60)).date().isoformat(), n_symbols))]
+    cap = risk.book_start("swing")
+    acct = risk.Account(capital=cap, cash_free=cap, open_risk=0, today_realised=0, today_open_risk=0, entries_today=0)
+    rows = []
+    for k, sym in enumerate(syms):
+        if progress:
+            progress(k, len(syms), sym)
+        df = pd.read_sql_query("SELECT * FROM daily_bars WHERE symbol=? AND series='EQ' AND date>=? ORDER BY date",
+                               con, params=[sym, start.date().isoformat()])
+        if len(df) < swing.WARMUP + 60:
+            continue
+        g = store.adjust(df).reset_index(drop=True)
+        g["sma5"] = g["close"].rolling(5).mean()
+        first = max(swing.WARMUP, len(g) - sessions)
+        for i in range(first, len(g) - 2, step):
+            hist = g.iloc[: i + 1]
+            for s in swing.scan_symbol(sym, hist):
+                atr = (s.plan or {}).get("atr14")
+                if not atr:
+                    continue
+                tc = tradecheck.replay(hist, (s.ref_price - s.stop) / atr, (s.target - s.ref_price) / atr,
+                                       int(s.plan.get("max_days", 20)), window=250)
+                after = g.iloc[i + 1:]
+                entry = float(after["open"].iloc[0])
+                if entry <= s.stop:
+                    continue
+                qty = risk.size(s, entry, acct)
+                if qty <= 0:
+                    continue
+                t = {"plan": json.dumps(s.plan, default=_np), "stop": s.stop, "target": s.target, "entry_price": entry}
+                ex = daily_exit(t, after[["date", "open", "high", "low", "close"]], after["sma5"])
+                if not ex:
+                    continue
+                cost = ch.round_trip("equity_delivery", entry, ex["price"], qty).total
+                pnl = (ex["price"] - entry) * qty - cost
+                rows.append({"date": hist["date"].iloc[-1], "symbol": sym, "setup": s.setup, "pnl": round(pnl, 2),
+                             "r": round(pnl / ((entry - s.stop) * qty), 3), "verdict": tc.get("verdict") or "n/a",
+                             "reason": ex["reason"]})
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return {"error": "no trades"}
+    dates = sorted(t["date"].unique())
+    split = dates[int(len(dates) * 0.7)]
+    groups = {"all signals": t, "time machine not unfavourable": t[~t["verdict"].str.contains("unfavourable")],
+              "time machine favourable only": t[t["verdict"].str.endswith("favourable") & ~t["verdict"].str.contains("unfavourable")]}
+    res = {"split_date": split, "symbols": len(syms), "from": dates[0], "to": dates[-1], "groups": {}}
+    for name, x in groups.items():
+        res["groups"][name] = {"in_sample": _stats(x[x["date"] < split]), "out_of_sample": _stats(x[x["date"] >= split])}
+    res["by_verdict_oos"] = {v: _stats(x) for v, x in t[t["date"] >= split].groupby("verdict")}
+    kv_set(con, "swing_backtest", json.dumps(res))
+    return res
