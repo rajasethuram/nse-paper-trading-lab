@@ -339,3 +339,19 @@ def test_books_are_separate():
     con.execute("DELETE FROM trades WHERE symbol='BK'")
     con.commit()
     con.close()
+
+
+def test_pattern_codes_use_no_future_data():
+    import numpy as np
+    import pandas as pd
+    from tradelab.pattern_book import encode, words
+    rng = np.random.default_rng(3)
+    c = 100 * np.cumprod(1 + rng.normal(0, 0.01, 60))
+    df = pd.DataFrame({"open": c * (1 + rng.normal(0, 0.003, 60)), "close": c, "volume": rng.integers(1e5, 2e5, 60)})
+    df["high"] = df[["open", "close"]].max(axis=1) * 1.004
+    df["low"] = df[["open", "close"]].min(axis=1) * 0.996
+    full, cut = encode(df), encode(df.iloc[:45])
+    assert full.iloc[:45].equals(cut)                       # adding later days never changes earlier codes
+    assert full.dropna().nunique() <= 36
+    w = words(df).dropna()
+    assert w.str.count("[|]").eq(2).all()

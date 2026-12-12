@@ -175,10 +175,26 @@ def swing_scan(con: sqlite3.Connection, d: date) -> int:
             continue
         for s in sorted(sigs, key=lambda x: x.score, reverse=True)[:SWING_TOP_N]:
             _attach_tradecheck(panel, s)
+            _attach_pattern(con, s)
             if paper.record_prediction(con, s, nxt, nxt, "bhavcopy"):
                 made += 1
     log(con, "info", "scan", f"swing scan {d}: {len(signals)} signals, {made} predictions for {nxt}")
     return made
+
+
+def _attach_pattern(con: sqlite3.Connection, s) -> None:
+    """Only when the pattern book passed its test: add its odds to the signal's reasons (no gating)."""
+    try:
+        from . import pattern_book
+        book = json.loads(kv_get(con, "pattern_book") or "{}")
+        if not book.get("meta", {}).get("passes"):
+            return
+        p = pattern_book.lookup(con, s.symbol, book)
+        if p.get("seen"):
+            s.plan["pattern"] = {k: p.get(k) for k in ("word", "seen", "up_pct", "avg_5day_net_pct", "bullish_word")}
+            s.reasons.append(f"pattern {p['word']}: up next day {p['up_pct']}% of {p['seen']} times")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _attach_tradecheck(panel: pd.DataFrame, s) -> None:
@@ -251,6 +267,16 @@ def _maybe_backtest(con: sqlite3.Connection) -> None:
             log(con, "info", "backtest", "intraday past-data test done" + (f"; switched off: {', '.join(off)}" if off else ""))
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "backtest", f"intraday past-data test skipped: {exc!r}")
+    try:                                               # pattern book: rebuilt at most weekly
+        from . import pattern_book
+        pb = pattern_book.maybe_rebuild(con)
+        if pb:
+            pattern_book.write_report(pb)
+            log(con, "info", "pattern", f"pattern book rebuilt: {'PASS' if pb['passes'] else 'not proven'} "
+                                        f"(5-day PF {pb['test']['five_day']['selected'].get('pf')} vs base "
+                                        f"{pb['test']['five_day']['base'].get('pf')})")
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "pattern", f"pattern book skipped: {exc!r}")
 
 
 def _postmortem(con: sqlite3.Connection, d: date) -> None:

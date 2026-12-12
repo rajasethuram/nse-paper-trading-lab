@@ -214,6 +214,8 @@
   <div class="card c4"><h2>Analysts (Moneycontrol)</h2><div id="p-analyst"></div></div>
   <div class="card c4"><h2>5-year scenarios</h2><div id="p-scen"></div></div>
   <div class="card c4"><h2>Checklist: long today?</h2><div id="p-check"></div></div>
+  <div class="card c4"><h2>Pattern book (last 3 daily candles)</h2><div id="p-pattern"></div>
+    <div class="sub" style="margin-top:8px">What followed the same 3-candle pattern on ~300 stocks over about 5 years. Odds, not a promise.</div></div>
   <div class="card c6"><h2>Technicals</h2><div id="p-tech"></div></div>
   <div class="card c6"><h2>Fundamentals</h2><div id="p-fund"></div></div>
   <div class="card c12"><h2>Past year events (NSE) and price reaction vs Nifty</h2><div id="p-events"></div></div>
@@ -542,6 +544,13 @@ async function openStock(sym){
   const sc = p.scenarios_5y;
   document.getElementById("p-scen").innerHTML = sc.error ? `<div class="empty">${esc(sc.error)}</div>` : table([["Case",x=>esc(x[0])],["EPS growth",x=>x[1].eps_growth_pct+"%"],["Exit PE",x=>x[1].exit_pe],["Value",x=>"₹"+x[1].value.toLocaleString("en-IN")],["CAGR",x=>pct(x[1].cagr_pct)]], Object.entries(sc.cases))
     + `<div class="sub" style="margin-top:6px">EPS ₹${sc.eps_ttm}, PE ${sc.current_pe}, sector PE ${sc.sector_pe}, past profit CAGR ${sc.historic_profit_cagr_pct??"—"}%. ${esc(sc.note)}</div>`;
+  get("/api/pattern/" + encodeURIComponent(sym)).then(pp=>{ const el=document.getElementById("p-pattern");
+    if(pp.error){ el.innerHTML=`<div class="empty">${esc(pp.error)}</div>`; return; }
+    el.innerHTML = `<div style="font-family:ui-monospace,monospace;font-size:15px">${esc(pp.word)}</div>`+
+      (pp.seen ? `<div class="row" style="margin-top:8px"><div><div class="sub">Times seen</div>${pp.seen}</div><div><div class="sub">Up next day</div>${pp.up_pct}% <span class="sub">(base ${pp.base_up_pct}%)</span></div>
+        <div><div class="sub">Avg next day</div>${pct(pp.avg_next_day_pct)}</div><div><div class="sub">Avg 5 days, net</div>${pct(pp.avg_5day_net_pct)}</div></div>` : '<div class="empty">Pattern too rare to judge.</div>')+
+      `<div style="margin-top:8px">${pp.passed_test?'<span class="chip triggered">book passed its test</span>':'<span class="chip blocked">not proven on unseen data</span>'}${pp.bullish_word?' <span class="chip">bullish word</span>':''}</div>`;
+  }).catch(()=>{});
   document.getElementById("p-check").innerHTML = p.checklist_long_now.map(c=>`<div>${c.pass?'<span class="ok">✓</span>':'<span class="no">✗</span>'} ${esc(c.check)} <span class="sub">${esc(c.detail)}</span></div>`).join("");
   const t = p.technicals;
   document.getElementById("p-tech").innerHTML = `<div class="grid2">

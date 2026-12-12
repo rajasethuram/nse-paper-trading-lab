@@ -83,6 +83,13 @@ def main() -> None:
     elif a.cmd == "sync-out":
         from . import failover
         print("pushed" if failover.sync_out(_d(a.date)) else "nothing pushed (failover not configured?)")
+    elif a.cmd == "pattern-book":
+        from . import pattern_book as pb
+        with session() as con:
+            res = pb.build(con)
+            con.commit()
+        print(pb.write_report(res))
+        print(f"verdict: {'PASS' if res['passes'] else 'not proven'}")
     elif a.cmd == "backtest-intraday":
         from . import backtest_intraday as bt
         with session() as con:

@@ -363,6 +363,14 @@ def book_view(book: str, day: str | None = None, light: bool = False) -> dict:
     return out
 
 
+@app.get("/api/pattern/{symbol}")
+def pattern_view(symbol: str) -> dict:
+    """Today's 3-candle word for a stock and what followed it in about 5 years (pattern book)."""
+    from . import pattern_book
+    with session() as con:
+        return pattern_book.lookup(con, symbol.upper())
+
+
 @app.get("/api/guards")
 def guards_view() -> dict:
     """Market mood for today, day flags, and the intraday past-data test."""
