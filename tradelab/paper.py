@@ -73,6 +73,16 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
     qty = risk.size(sig, price, acct, lot)
     blocks = risk.gate(sig, price, qty, acct, datetime.fromisoformat(entry_time), upper_circuit, series)
     if not blocks and qty > 0:
+        try:                                  # results events and correlation with what we already hold
+            from . import guards
+            from datetime import date as _date
+            for reason in (guards.event_block(con, sig.symbol, _date.fromisoformat(session_date[:10]), sig.style),
+                           guards.correlation_block(con, sig.symbol, session_date[:10])):
+                if reason:
+                    blocks.append(reason)
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "risk", f"{sig.symbol}: event/correlation check skipped ({exc})")
+    if not blocks and qty > 0:
         try:                                  # sector cap: shrink the position to fit; block only if < 1 unit fits
             sec, room = risk.sector_room(con, sig.symbol, acct.capital)
             if qty * price > room:

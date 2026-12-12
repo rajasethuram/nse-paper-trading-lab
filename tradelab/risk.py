@@ -25,6 +25,9 @@ class Account:
     open_symbols: set[str] = field(default_factory=set)
     intraday_entries_today: int = 0
     swing_value: float = 0.0                 # money in open swing positions
+    open_value: float = 0.0                  # money in all open positions
+    exposure_ceiling: float = 1.0            # market mood: share of capital allowed in positions (and of entry caps)
+    mood: str = ""
 
 
 def account_state(con: sqlite3.Connection, session_date: str) -> Account:
@@ -50,7 +53,21 @@ def account_state(con: sqlite3.Connection, session_date: str) -> Account:
         today_realised=today_closed,
         today_open_risk=sum(r["qty"] * r["risk_per_unit"] for r in rows if r["session_date"] == session_date),
         entries_today=entries, open_symbols={r["symbol"] for r in rows}, intraday_entries_today=intra,
-        swing_value=sum(r["qty"] * r["entry_price"] for r in rows if r["product"] == "equity_delivery"))
+        swing_value=sum(r["qty"] * r["entry_price"] for r in rows if r["product"] == "equity_delivery"),
+        open_value=sum(r["qty"] * r["entry_price"] for r in rows),
+        **_mood(con, session_date))
+
+
+def _mood(con: sqlite3.Connection, session_date: str) -> dict:
+    if not settings().get("guards", {}).get("use_regime", True):
+        return {}
+    try:
+        from datetime import date as _d
+        from .guards import regime
+        m = regime(con, _d.fromisoformat(session_date[:10]))
+        return {"exposure_ceiling": float(m.get("ceiling", 1.0)), "mood": m.get("label", "")}
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
@@ -70,6 +87,9 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
         qty = min(qty, math.floor(max(cash_cap, 0) * lev / entry_price))
     if sig.style == "swing" and a.get("max_swing_pct") and entry_price > 0:
         room = acct.capital * a["max_swing_pct"] / 100 - acct.swing_value
+        qty = min(qty, math.floor(max(room, 0) / entry_price))
+    if acct.exposure_ceiling < 1.0 and entry_price > 0:      # market mood: less money in positions
+        room = acct.capital * acct.exposure_ceiling - acct.open_value
         qty = min(qty, math.floor(max(room, 0) / entry_price))
     if a.get("max_position_pct") and entry_price > 0:
         qty = min(qty, math.floor(acct.capital * a["max_position_pct"] / 100 / entry_price))
@@ -134,12 +154,16 @@ def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetim
     if dd and acct.capital < a["virtual_capital"] * (1 - dd / 100):
         blocks.append(f"drawdown brake: equity {acct.capital:,.0f} is more than {dd:.0f}% below start - "
                       "review the post-mortems before trading again")
+    k = acct.exposure_ceiling
+    mood = f" (market mood: {acct.mood})" if k < 1.0 else ""
     if sig.style == "intraday":
-        cap = a.get("max_intraday_entries_per_day", a["max_entries_per_day"])
+        cap = max(1, math.floor(a.get("max_intraday_entries_per_day", a["max_entries_per_day"]) * k))
         if acct.intraday_entries_today >= cap:
-            blocks.append(f"max {cap} intraday entries a day reached")
-    elif acct.entries_today >= a["max_entries_per_day"]:
-        blocks.append(f"max {a['max_entries_per_day']} swing entries a day reached")
+            blocks.append(f"max {cap} intraday entries a day reached{mood}")
+    else:
+        cap = max(1, math.floor(a["max_entries_per_day"] * k))
+        if acct.entries_today >= cap:
+            blocks.append(f"max {cap} swing entries a day reached{mood}")
     if sig.symbol in acct.open_symbols:
         blocks.append("already holding this symbol")
     if sig.product == "equity_intraday" and series in ("BE", "BZ"):

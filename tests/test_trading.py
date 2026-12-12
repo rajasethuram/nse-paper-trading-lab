@@ -123,7 +123,9 @@ def test_stop_wins_when_both_hit_in_one_bar():
     assert paper.daily_exit(trade, bars)["reason"] == "stop"
 
 
-def test_full_intraday_cycle(con):
+def test_full_intraday_cycle(con, monkeypatch):
+    from tradelab.config import settings
+    monkeypatch.setitem(settings()["guards"], "min_quality", 0)    # this test checks the fill/exit cycle only
     d = date(2026, 12, 7)
     bars = orb_day(d)
     store.save_intraday(con, "ORBCO", [{"time": int(pd.Timestamp(r.dt).timestamp()) * 1000, "open": r.open,
@@ -163,3 +165,15 @@ def test_postmortem_flags_stop_too_tight():
     postmortem.run(con)
     r = con.execute("SELECT cause, tags FROM postmortems WHERE kind='trade' AND ref_id=?", (cur.lastrowid,)).fetchone()
     assert "stop_too_tight" in r["tags"] and "wrong_direction" in r["tags"]
+
+
+def test_low_quality_signal_is_recorded_but_not_traded(con):
+    d = date(2026, 12, 7)
+    bars = orb_day(d)
+    store.save_intraday(con, "LOWQ", [{"time": int(pd.Timestamp(r.dt).timestamp()) * 1000, "open": r.open,
+                                       "high": r.high, "low": r.low, "close": r.close, "volume": r.volume}
+                                      for r in bars.itertuples()], "test")
+    engine.intraday_step(con, d, ["LOWQ"], session_complete=True)
+    p = con.execute("SELECT status, status_note, plan FROM predictions WHERE symbol='LOWQ'").fetchone()
+    assert p["status"] == "blocked" and "quality" in p["status_note"]      # no daily trend history -> low score
+    assert con.execute("SELECT COUNT(*) FROM trades WHERE symbol='LOWQ'").fetchone()[0] == 0

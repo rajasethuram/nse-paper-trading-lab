@@ -16,7 +16,8 @@ import pandas as pd
 
 from . import learning, paper, report as report_mod
 from .data import bhavcopy, nse_chart, store
-from .db import log, session
+from .config import settings
+from .db import kv_get, log, session
 from .market import (flat_by, is_trading_day, next_trading_day, now, previous_trading_day,
                      save_holidays, session_state)
 from .setups import intraday as intra
@@ -222,6 +223,24 @@ def eod(d: date | None = None) -> None:
         swing_scan(con, d)
         model_daily(con, d)
         report_mod.build(con, d)
+        _maybe_backtest(con)
+
+
+def _maybe_backtest(con: sqlite3.Connection) -> None:
+    """Re-run the intraday past-data test once a week (about 60 requests to Yahoo; cached)."""
+    try:
+        from . import backtest_intraday as bt
+        last = json.loads(kv_get(con, "intraday_backtest") or "{}").get("run_at")
+        every = int(settings().get("backtest", {}).get("rerun_days", 7))
+        if last and datetime.fromisoformat(last) > datetime.now() - timedelta(days=every):
+            return
+        res = bt.run(con)
+        if "error" not in res:
+            bt.write_report(res)
+            off = [k for k, v in res["setups"].items() if v["filtered"]["verdict"] == "fail"]
+            log(con, "info", "backtest", "intraday past-data test done" + (f"; switched off: {', '.join(off)}" if off else ""))
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "backtest", f"intraday past-data test skipped: {exc!r}")
 
 
 def _postmortem(con: sqlite3.Connection, d: date) -> None:
@@ -269,7 +288,40 @@ def _bars_df(con: sqlite3.Connection, symbol: str, d: date) -> pd.DataFrame:
               ].reset_index(drop=True)
 
 
-def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_complete: bool) -> None:
+def _setup_on(con: sqlite3.Connection, setup: str) -> bool:
+    """The live scorecard can switch a setup off completely."""
+    return learning.is_enabled(con, setup)
+
+
+def _failed_backtest(con: sqlite3.Connection, setup: str) -> bool:
+    """A setup that fails the past-data test still records its signals (so the post-mortem can see whether
+    they would have won) but does not trade."""
+    if not settings().get("backtest", {}).get("gate", True):
+        return False
+    from .backtest_intraday import verdict
+    return verdict(con, setup) == "fail"
+
+
+def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.DataFrame, d: date) -> None:
+    """Score the signal 0-100 (guards.quality); below the minimum it is recorded but blocked."""
+    from . import guards
+    from .indicators import resample_minutes
+    try:
+        end = pd.Timestamp((s.plan or {}).get("signal_bar_end"))
+        idx_up = intra.index_above_vwap(nifty[nifty["dt"] < end]) if len(nifty) else None
+        q = guards.quality(con, s, resample_minutes(bars, 5), idx_up, d)
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "quality", f"{s.symbol}: quality score skipped ({exc!r})")
+        return
+    s.plan["quality"] = q["score"]
+    s.plan["quality_parts"] = q["parts"]
+    if q["flags"]:
+        s.plan["day_flags"] = q["flags"]
+    s.reasons.append(f"quality {q['score']:.0f}/100 (min {q['min']:.0f})")
+
+
+def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_complete: bool,
+                  allow_new: bool = True) -> None:
     ds = d.isoformat()
     nifty = _bars_df(con, "NIFTY 50", d)
     cas = store.fo_underlyings(con)
@@ -278,16 +330,28 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
         if bars.empty:
             continue
         sigs = []
-        if learning.is_enabled(con, "intra_orb15"):
+        if not allow_new:                                  # price-feed kill switch: manage exits only
+            _manage_intraday_exits(con, sym, bars, d, cas, session_complete)
+            continue
+        if _setup_on(con, "intra_orb15"):
             sigs.append(intra.orb15(sym, bars))
-        if learning.is_enabled(con, "intra_vwap_pb"):
+        if _setup_on(con, "intra_vwap_pb"):
             sigs.append(intra.vwap_pullback(sym, bars, nifty))
-        if learning.is_enabled(con, "intra_candle_sr"):
+        if _setup_on(con, "intra_candle_sr"):
             pdl = con.execute("SELECT low FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? "
                               "ORDER BY date DESC LIMIT 1", (sym, ds)).fetchone()
             sigs.append(intra.candle_support(sym, bars, pdl["low"] if pdl else None))
         for s in filter(None, sigs):
-            paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
+            _quality_gate(con, s, bars, nifty, d)
+            pid = paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
+            q = (s.plan or {}).get("quality")
+            minq = float(settings().get("guards", {}).get("min_quality", 60))
+            if pid and _failed_backtest(con, s.setup):
+                con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
+                            ("setup failed the past-data test (reports/intraday_backtest.md): watch only", pid))
+            elif pid and q is not None and q < minq:
+                con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
+                            (f"quality {q:.0f}/100 below {minq:.0f}", pid))
         # fill pending predictions at the open of the first 1-minute bar after the signal bar ends
         for p in con.execute("SELECT * FROM predictions WHERE style='intraday' AND status='pending' "
                              "AND session_date=? AND symbol=?", (ds, sym)).fetchall():
@@ -299,19 +363,23 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
             elif session_complete:
                 con.execute("UPDATE predictions SET status='expired', status_note='no bar after signal' WHERE id=?",
                             (p["id"],))
-        # manage open intraday trades
-        fb = pd.Timestamp(datetime.combine(d, flat_by(sym in cas)))
-        for t in con.execute("SELECT * FROM trades WHERE style='intraday' AND status='open' AND symbol=? "
-                             "AND session_date=?", (sym, ds)).fetchall():
-            ex = paper.intraday_exit(t, bars, fb, session_complete)
-            if ex:
-                paper.close_trade(con, t, pd.Timestamp(ex["time"]).isoformat(), float(ex["price"]), ex["reason"],
-                                  round(ex["mae"], 2), round(ex["mfe"], 2))
+        _manage_intraday_exits(con, sym, bars, d, cas, session_complete)
     if session_complete:
         for t in con.execute("SELECT * FROM trades WHERE style='intraday' AND status='open' AND session_date=?",
                              (ds,)).fetchall():
             log(con, "warning", "intraday", f"{t['symbol']} intraday trade left open with no bars; closed at entry")
             paper.close_trade(con, t, f"{ds}T15:30:00", t["entry_price"], "no_data", flags=["no_data"])
+
+
+def _manage_intraday_exits(con: sqlite3.Connection, sym: str, bars: pd.DataFrame, d: date, cas,
+                           session_complete: bool) -> None:
+    fb = pd.Timestamp(datetime.combine(d, flat_by(sym in cas)))
+    for t in con.execute("SELECT * FROM trades WHERE style='intraday' AND status='open' AND symbol=? "
+                         "AND session_date=?", (sym, d.isoformat())).fetchall():
+        ex = paper.intraday_exit(t, bars, fb, session_complete)
+        if ex:
+            paper.close_trade(con, t, pd.Timestamp(ex["time"]).isoformat(), float(ex["price"]), ex["reason"],
+                              round(ex["mae"], 2), round(ex["mfe"], 2))
 
 
 def fetch_bars(con: sqlite3.Connection, d: date, symbols: list[str]) -> int:
@@ -357,12 +425,34 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "news", f"news watchlist skipped: {exc!r}")
         log(con, "info", "live", f"live loop started for {len(syms)} symbols")
+        try:
+            from . import guards
+            m = guards.regime(con, d)
+            log(con, "info", "mood", f"market mood {m.get('label')} ({m.get('score')}/5): "
+                                     f"{int(m.get('ceiling', 1) * 100)}% of the usual entries and money")
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "mood", f"market mood skipped: {exc!r}")
         con.commit()
+        g = settings().get("guards", {})
+        bad, paused = 0, False
         while session_state() in ("pre_open", "open"):
             t0 = _time.monotonic()
             if session_state() == "open":
-                fetch_bars(con, d, INDEXES + syms)
-                intraday_step(con, d, syms, session_complete=False)
+                ok = fetch_bars(con, d, INDEXES + syms)
+                bad = bad + 1 if ok < float(g.get("feed_fail_ratio", 0.5)) * len(INDEXES + syms) else 0
+                if bad >= int(g.get("feed_fail_loops", 3)) and not paused:
+                    paused = True
+                    log(con, "error", "killswitch", f"price feed failing ({ok}/{len(INDEXES + syms)} symbols): "
+                                                    "new entries paused, exits still managed")
+                    try:
+                        from .failover import notify
+                        notify("TradeLab", "Price feed failing: new paper entries paused")
+                    except Exception:  # noqa: BLE001
+                        pass
+                elif paused and bad == 0:
+                    paused = False
+                    log(con, "info", "killswitch", "price feed back: new entries allowed again")
+                intraday_step(con, d, syms, session_complete=False, allow_new=not paused)
                 con.commit()
             if tick and not tick(con):
                 con.commit()

@@ -281,3 +281,46 @@ def test_swing_budget_and_minimum_size():
     room = Account(capital=1_000_000, cash_free=800_000, open_risk=0, today_realised=0, today_open_risk=0,
                    entries_today=0, swing_value=200_000)
     assert size(sig, 100.0, room) == 1000              # 10% cap (Rs 1L) still applies
+
+
+def test_market_mood_cuts_entry_caps_and_money():
+    from datetime import datetime
+    from tradelab.risk import Account, gate, size
+    from tradelab.setups.base import Signal
+    acct = Account(capital=1_000_000, cash_free=1_000_000, open_risk=0, today_realised=0, today_open_risk=0,
+                   entries_today=0, intraday_entries_today=6, open_value=300_000, exposure_ceiling=0.4,
+                   mood="correction")
+    sig = Signal("X", "intraday", "s", "LONG", "equity_intraday", "next_bar_open", stop=99, target=102, ref_price=100,
+                 plan={})
+    assert any("intraday entries" in b and "correction" in b for b in gate(sig, 100.0, 10, acct, datetime(2032, 1, 5, 10)))
+    assert size(sig, 100.0, acct) * 100 <= 1_000_000 * 0.4 - 300_000      # only Rs 1L more may go into positions
+
+
+def test_monthly_expiry_is_last_tuesday():
+    from datetime import date
+    from tradelab.guards import monthly_expiry
+    e = monthly_expiry(date(2027, 3, 10))
+    assert e.month == 3 and e.weekday() in (1, 0) and e.day >= 22
+
+
+def test_correlated_stock_is_refused():
+    import numpy as np
+    from tradelab.db import connect
+    from tradelab.guards import correlation_block
+    con = connect()
+    rng = np.random.default_rng(1)
+    r = rng.normal(0, 0.01, 80)
+    for sym, noise in (("CORA", 0.0), ("CORB", 0.0005)):
+        px = 100.0
+        for i, x in enumerate(r):
+            prev, px = px, px * (1 + x + rng.normal(0, noise))
+            con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
+                        "turnover,trades,isin) VALUES (?,?, 'EQ',?,?,?,?,?,1,1,1,'INE0')",
+                        (sym, f"2033-{1 + i // 28:02d}-{1 + i % 28:02d}", prev, px, prev, px, prev))
+    con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, stop,"
+                " target, risk_per_unit, status) VALUES ('CORA','s','swing','equity_delivery','LONG',1,"
+                "'2033-04-01',100,95,110,5,'open')")
+    assert "moves with open CORA" in correlation_block(con, "CORB", "2033-04-01")
+    con.execute("DELETE FROM trades WHERE symbol='CORA'")
+    con.commit()
+    con.close()

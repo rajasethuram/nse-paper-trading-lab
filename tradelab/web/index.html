@@ -153,6 +153,8 @@
   <div class="card c12"><h2>Closed trades</h2><div id="closed"></div></div>
 </main></section>
 <section id="lab" hidden><main>
+  <div class="card c12"><h2>Past-data test of the intraday methods (5-minute bars, about 60 days)</h2><div id="bt-head" class="sub" style="margin-bottom:8px"></div><div id="bt"></div>
+    <div class="sub" style="margin-top:8px">Pass = on the last 30% of days (never used to write the rules) profit factor ≥ 1.10 and max drawdown ≤ 12%. A failing method still records its signals (watch only) but does not paper-trade. Re-run weekly. Evidence, not a promise.</div></div>
   <div class="card c12"><h2>Setup scorecard</h2><div id="setups"></div>
     <div class="sub" style="margin-top:10px">A setup is judged after 30 closed trades: disabled if average net R &lt; 0; promoted if t-stat ≥ 3.</div></div>
   <div class="card c12"><h2>Learning from mistakes (post-mortem per setup)</h2><div id="pm-sum"></div>
@@ -297,6 +299,9 @@ async function loadLive(){
     document.getElementById("live-runner").innerHTML = r
       ? `Trading on: <b>${esc(r.runner)}</b> ${r.alive?'<span class="ok">✓ alive</span>':'<span class="no">✗ no heartbeat</span>'} · last heartbeat ${esc(r.heartbeat)} (${r.age_min} min ago)`
       : "Trading on: — (no runner has claimed today yet)";
+    try{ const g = await get("/api/guards"); const m=g.mood||{};
+      document.getElementById("live-runner").innerHTML += `<br>Market mood: <b style="color:${m.label==="uptrend"?"var(--up)":m.label==="caution"?"var(--warn)":"var(--down)"}">${esc(m.label||"—")}</b> (${m.score??"?"}/5) · ${Math.round((m.ceiling??1)*100)}% of usual entries and money${g.flags.length?" · "+esc(g.flags.join(", ")):""} · next monthly expiry ${esc(g.expiry)}`;
+    }catch(e){}
     document.getElementById("live-idx").innerHTML = L.indices.map(i=>`<div><div class="sub">${esc(i.name)}</div><b>${i.ltp==null?"—":Number(i.ltp).toLocaleString("en-IN")}</b> ${pct(i.chg_pct)}</div>`).join("");
     const chip = p => p.status==="blocked" ? `<span class="chip" style="color:var(--down)">blocked</span>`
       : p.hit ? `<span class="chip" style="color:${p.hit==="target"?"var(--up)":"var(--down)"}">at ${p.hit}</span>` : `<span class="chip pending">${esc(p.status)}</span>`;
@@ -503,6 +508,15 @@ function route(){
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
   if(id==="lab"){ get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);
+    get("/api/guards").then(g=>{ const b=g.backtest;
+      if(!b){ document.getElementById("bt").innerHTML='<div class="empty">Not run yet: python -m tradelab backtest-intraday</div>'; return; }
+      document.getElementById("bt-head").textContent = `${b.days[0]} to ${b.days[1]} · ${b.days[2]} sessions · ${b.universe} stocks · out-of-sample from ${b.split_date} · run ${b.run_at.slice(0,16)}`;
+      const rows=[]; for(const [setup,row] of Object.entries(b.setups)) for(const [variant,v] of Object.entries(row)){ const o=v.out_of_sample||{}; rows.push({setup,variant,...o,verdict:v.verdict,ins:v.in_sample}); }
+      const vc = x => x==="pass"?"var(--up)":x==="fail"?"var(--down)":"var(--mute)";
+      document.getElementById("bt").innerHTML = table([["Method",r=>`<b>${esc(r.setup)}</b>`],["Signals",r=>r.variant==="raw"?"all":"quality ≥ "+g.min_quality],
+        ["Trades (unseen)",r=>r.trades||0],["Win %",r=>r.win_pct??"—"],["Profit factor",r=>r.profit_factor??"—"],["Avg R",r=>r.avg_r??"—"],
+        ["Net",r=>r.net==null?"—":`<span class="${sign(r.net)}">${inr(r.net)}</span>`],["Charges",r=>inr(r.costs)],["Max DD",r=>r.max_dd_pct==null?"—":r.max_dd_pct+"%"],
+        ["Verdict",r=>`<b style="color:${vc(r.verdict)}">${esc(r.verdict)}</b>`]], rows); });
     get("/api/postmortem").then(p=>{
       document.getElementById("pm-sum").innerHTML = table([["Setup",r=>`<b>${esc(r.setup)}</b>`],["Trades",r=>r.trades],["Losses",r=>r.losses],
         ["Stop too tight",r=>r.loss_causes_pct.stop_too_tight+"%"],["Wrong direction",r=>r.loss_causes_pct.wrong_direction+"%"],["Market",r=>r.loss_causes_pct.market+"%"],["Gap",r=>r.loss_causes_pct.gap+"%"],

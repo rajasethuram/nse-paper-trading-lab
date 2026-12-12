@@ -349,6 +349,21 @@ def strategies() -> dict:
         return {"momentum": mom, "pairs": pr}
 
 
+@app.get("/api/guards")
+def guards_view() -> dict:
+    """Market mood for today, day flags, and the intraday past-data test."""
+    from . import guards
+    d = now().date()
+    with session() as con:
+        mood = guards.regime(con, d)
+        from .db import kv_get
+        raw = kv_get(con, "intraday_backtest")
+        con.commit()
+    return {"mood": mood, "flags": guards.day_flags(d), "expiry": guards.monthly_expiry(d).isoformat(),
+            "backtest": json.loads(raw) if raw else None,
+            "min_quality": settings().get("guards", {}).get("min_quality", 60)}
+
+
 @app.get("/api/lab")
 def lab() -> dict:
     rd = path("reports_dir") / "model_walkforward.md"

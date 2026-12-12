@@ -71,6 +71,12 @@ def main() -> None:
     elif a.cmd == "sync-out":
         from . import failover
         print("pushed" if failover.sync_out(_d(a.date)) else "nothing pushed (failover not configured?)")
+    elif a.cmd == "backtest-intraday":
+        from . import backtest_intraday as bt
+        with session() as con:
+            res = bt.run(con, progress=lambda k, n, s: print(f"  {k + 1}/{n} {s}", flush=True))
+            con.commit()
+        print(bt.write_report(res) if "error" not in res else res["error"])
     elif a.cmd == "news":
         from . import brief, news
         from .market import is_trading_day, next_trading_day
