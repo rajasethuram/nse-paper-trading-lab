@@ -91,3 +91,85 @@ def walk_forward(rows: list[dict], col: str = "fixed") -> dict:
                 "pf": None if _pf(p) is None else round(_pf(p), 2), "net": round(float(p.sum()), 0)}
     return {"days_tested": len(days) - WARMUP_DAYS, "all": st(base), "kept": st(kept), "skipped": st(skipped),
             "book_now": learn(t, col)[:15]}
+
+
+# ------------------------------------------------------------------ live use
+import json  # noqa: E402
+import pickle  # noqa: E402
+from datetime import datetime, timedelta  # noqa: E402
+
+from .db import kv_get, kv_set  # noqa: E402
+
+ROWS_FILE = "research_intraday_rows.pkl"
+
+
+def _rows_path():
+    from .config import ROOT
+    p = ROOT / "data" / ROWS_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def live_row(con, s, bars: pd.DataFrame, nifty: pd.DataFrame, d) -> dict:
+    """The same tags the past-data test used, built from what is known at the signal bar."""
+    end = pd.Timestamp((s.plan or {}).get("signal_bar_end"))
+    so = bars[bars["dt"] < end] if len(bars) else bars
+    ns = nifty[nifty["dt"] < end] if len(nifty) else nifty
+    entry = float(s.ref_price)
+    stock = (so["close"].iloc[-1] / so["open"].iloc[0] - 1) * 100 if len(so) else None
+    nmove = (ns["close"].iloc[-1] / ns["open"].iloc[0] - 1) * 100 if len(ns) else None
+    ds = d.isoformat()
+    avgv = con.execute("SELECT AVG(volume) FROM (SELECT volume FROM daily_bars WHERE symbol=? AND series='EQ' "
+                       "AND date<? ORDER BY date DESC LIMIT 20)", (s.symbol, ds)).fetchone()[0]
+    mins = max(1, len(so))
+    pace = float(so["volume"].sum() / (avgv * mins / 375)) if avgv and len(so) else None
+    pc = con.execute("SELECT close FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? ORDER BY date DESC "
+                     "LIMIT 1", (s.symbol, ds)).fetchone()
+    gap = (float(bars["open"].iloc[0]) / pc[0] - 1) * 100 if pc and pc[0] and len(bars) else None
+    return {"setup": s.setup, "time": end.strftime("%H:%M"), "gap": gap, "nifty_move": nmove, "stock_move": stock,
+            "vol_pace": pace, "stop_pct": (entry - s.stop) / entry * 100, "move_pct": (s.target - entry) / entry * 100}
+
+
+def _live_closed(con) -> list[dict]:
+    out = []
+    for r in con.execute("SELECT session_date, plan, net_pnl FROM trades WHERE style='intraday' AND status='closed'"):
+        row = json.loads(r["plan"] or "{}").get("mb_row")
+        if row:
+            out.append({**row, "date": r["session_date"], "fixed": float(r["net_pnl"] or 0)})
+    return out
+
+
+def relearn(con) -> list[dict]:
+    """Past-data trades + every closed live intraday trade -> today's mistake list (run every evening)."""
+    rows = []
+    try:
+        rows = pickle.load(open(_rows_path(), "rb"))
+    except Exception:  # noqa: BLE001
+        pass
+    live = _live_closed(con)
+    book = learn(rows + live)
+    kv_set(con, "mistake_book", json.dumps({"run_at": datetime.now().isoformat(timespec="seconds"),
+                                            "past_trades": len(rows), "live_trades": len(live),
+                                            "mistakes": [{k: v for k, v in m.items()} for m in book]}))
+    return book
+
+
+def current(con) -> list[dict]:
+    raw = kv_get(con, "mistake_book")
+    if not raw:
+        return relearn(con)
+    return [{**m, "pair": tuple(m["pair"])} for m in json.loads(raw).get("mistakes", [])]
+
+
+def needs_backtest(con, every_days: int = 7) -> bool:
+    raw = kv_get(con, "mistake_rows_at")
+    return not raw or datetime.fromisoformat(raw) < datetime.now() - timedelta(days=every_days)
+
+
+def refresh_backtest_rows(con) -> None:
+    from . import research_ideas
+    r = research_ideas.intraday(con)
+    if r.get("_rows"):
+        pickle.dump(r["_rows"], open(_rows_path(), "wb"))
+        kv_set(con, "mistake_rows_at", datetime.now().isoformat(timespec="seconds"))
+        relearn(con)

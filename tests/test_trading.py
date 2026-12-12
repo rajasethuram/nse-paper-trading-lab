@@ -81,7 +81,9 @@ def test_orb15_no_lookahead_before_bar_completes():
     assert intra.orb15("ORBCO", upto) is None
 
 
-def test_full_swing_cycle(con):
+def test_full_swing_cycle(con, monkeypatch):
+    from tradelab.config import settings
+    monkeypatch.setitem(settings()["swing"], "four_rules", False)    # fixed-target cycle; trail exit tested separately
     df = uptrend_breakout_df()
     store.save_daily(con, df)
     d = date(2026, 12, 4)
@@ -191,3 +193,26 @@ def test_day_replay_never_touches_real_trades(con):
     r = day_replay.run(d, db_path=con.execute("PRAGMA database_list").fetchone()[2])
     assert "error" not in r and any(e["symbol"] == "RPLY" for e in r["events"])
     assert con.execute("SELECT COUNT(*) FROM trades").fetchone()[0] == before
+
+
+def test_swing_trail_exit_lets_winner_run():
+    from tradelab.paper import _trail_exit
+    bars = pd.DataFrame({"date": [f"d{i}" for i in range(8)],
+                         "open":  [100, 101, 104, 108, 112, 115, 113, 109],
+                         "high":  [101, 104, 108, 112, 116, 117, 114, 110],
+                         "low":   [ 99, 100, 103, 107, 111, 113, 109, 104],
+                         "close": [100, 103, 107, 111, 115, 114, 110, 105]})
+    ex = _trail_exit(100, 96, 2.0, bars, 40)
+    assert ex["reason"].startswith("trail_stop") and ex["price"] > 104      # past the old 2R target of 108
+
+
+def test_mistake_book_learns_and_blocks():
+    from tradelab import mistake_book as mb
+    bad = {"setup": "intra_orb15", "time": "09:40", "gap": 0.1, "nifty_move": -0.5, "stock_move": -0.8,
+           "vol_pace": 1.0, "stop_pct": 0.8, "move_pct": 1.5}
+    good = {**bad, "nifty_move": 0.6, "stock_move": 0.9}
+    rows = [{**bad, "date": "2026-11-01", "fixed": -500.0} for _ in range(18)] + \
+           [{**bad, "date": "2026-11-01", "fixed": 300.0} for _ in range(2)] + \
+           [{**good, "date": "2026-11-01", "fixed": 400.0 if i % 2 else -300.0} for i in range(30)]
+    book = mb.learn(rows)
+    assert mb.matches(bad, book) and not mb.matches(good, book)

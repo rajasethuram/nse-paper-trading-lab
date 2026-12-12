@@ -132,6 +132,26 @@ def close_trade(con: sqlite3.Connection, trade: sqlite3.Row, exit_time: str, raw
                              f"({net / risk_rs if risk_rs else 0:+.2f}R)")
 
 
+def _trail_exit(entry: float, stop: float, atr: float, bars: pd.DataFrame, max_days: int) -> dict | None:
+    """Let winners run: no fixed target. Once price reaches +1R the stop moves to break-even, then trails
+    2.5 ATR behind the highest high. Same rule as the 2-year test (research_ideas._trail_exit_swing)."""
+    r0, hi, mae, mfe = entry - stop, entry, 0.0, 0.0
+    for i, b in enumerate(bars.itertuples(index=False)):
+        o = b.open if i > 0 else entry
+        why = "stop" if stop < entry else "trail_stop"
+        if o <= stop:
+            return {"date": b.date, "price": o, "reason": why + "_gap", "mae": min(mae, o - entry), "mfe": mfe}
+        mae, mfe = min(mae, b.low - entry), max(mfe, b.high - entry)
+        if b.low <= stop:
+            return {"date": b.date, "price": stop, "reason": why, "mae": mae, "mfe": mfe}
+        hi = max(hi, b.high)
+        if hi >= entry + r0:
+            stop = max(stop, entry, hi - 2.5 * atr)
+        if i + 1 >= max_days:
+            return {"date": b.date, "price": b.close, "reason": "time", "mae": mae, "mfe": mfe}
+    return None
+
+
 def daily_exit(trade: sqlite3.Row, bars: pd.DataFrame, sma5: pd.Series | None = None) -> dict | None:
     """Walk daily bars AFTER the entry day (entry day included from its open). Returns the exit or None.
 
@@ -141,6 +161,8 @@ def daily_exit(trade: sqlite3.Row, bars: pd.DataFrame, sma5: pd.Series | None = 
     max_days = int(plan.get("max_days", 20))
     stop, target = trade["stop"], trade["target"]
     entry = trade["entry_price"]
+    if plan.get("exit") == "trail" and plan.get("atr14"):
+        return _trail_exit(entry, stop, float(plan["atr14"]), bars, max_days)
     be_r = settings()["account"].get("breakeven_after_r", 0) or 0
     r0 = entry - stop
     mae = mfe = 0.0

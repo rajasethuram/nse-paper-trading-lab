@@ -177,6 +177,8 @@ def swing_scan(con: sqlite3.Connection, d: date) -> int:
             log(con, "info", "learning", f"{setup} is switched off (failed the 2-year test); {len(sigs)} signals skipped")
             continue
         for s in sorted(sigs, key=lambda x: x.score, reverse=True)[:SWING_TOP_N]:
+            if not _four_rules_ok(con, panel, s, d):
+                continue
             _attach_tradecheck(panel, s)
             if not _smart_swing_ok(con, panel, s):
                 continue
@@ -185,6 +187,33 @@ def swing_scan(con: sqlite3.Connection, d: date) -> int:
                 made += 1
     log(con, "info", "scan", f"swing scan {d}: {len(signals)} signals, {made} predictions for {nxt}")
     return made
+
+
+def _four_rules_ok(con: sqlite3.Connection, panel: pd.DataFrame, s, d: date) -> bool:
+    """Swing 4 rules (passed both halves of the 2-year test). Fails -> skipped and logged; passes -> trailing exit."""
+    cfg = settings().get("swing", {})
+    if not cfg.get("four_rules", False):
+        return True
+    why = []
+    move = (s.target - s.ref_price) / s.ref_price * 100
+    if move < float(cfg.get("min_move_pct", 5.0)):
+        why.append(f"target only {move:.1f}% away")
+    n = [r[0] for r in con.execute("SELECT close FROM index_bars WHERE name='Nifty 50' AND date<? ORDER BY date DESC "
+                                   "LIMIT 64", (d.isoformat(),))]
+    if len(n) >= 50 and n[0] <= sum(n[:50]) / 50:
+        why.append("Nifty below its 50-day average")
+    px = panel[panel["symbol"] == s.symbol].sort_values("date")["close"].astype(float)
+    if len(px) > 64 and len(n) >= 64:
+        rs = (px.iloc[-1] / px.iloc[-64] - 1) - (n[0] / n[63] - 1)
+        if rs <= 0:
+            why.append(f"weaker than Nifty over 3 months ({rs * 100:+.1f}%)")
+    if why:
+        log(con, "info", "rules", f"{s.symbol} {s.setup}: skipped by swing 4 rules ({'; '.join(why)})")
+        return False
+    s.plan["exit"] = "trail"
+    s.plan["max_days"] = int(s.plan.get("max_days", 20)) * 2
+    s.reasons.append("passes swing 4 rules: big move, beating Nifty, good mood; winners run with a trailing stop")
+    return True
 
 
 def _smart_swing_ok(con: sqlite3.Connection, panel: pd.DataFrame, s) -> bool:
@@ -251,6 +280,12 @@ def eod(d: date | None = None) -> None:
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         swing_manage(con, d)
         _postmortem(con, d)
+        try:                                   # mistake book learns from today's losses
+            from . import mistake_book
+            mb = mistake_book.relearn(con)
+            log(con, "info", "mistakes", f"mistake book relearned: {len(mb)} losing patterns blocked")
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "mistakes", f"mistake book relearn skipped: {exc!r}")
         try:
             from . import news
             news.score(con, d)
@@ -304,6 +339,13 @@ def _maybe_backtest(con: sqlite3.Connection) -> None:
                                          f"{sm.get('all', {}).get('pf')}, {'ON' if sm.get('passes') else 'off'}")
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "backtest", f"smart swing predictor skipped: {exc!r}")
+    try:                                               # mistake book: fresh past-data trades weekly
+        from . import mistake_book
+        if mistake_book.needs_backtest(con):
+            mistake_book.refresh_backtest_rows(con)
+            log(con, "info", "mistakes", "mistake book past-data trades refreshed")
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "mistakes", f"mistake book refresh skipped: {exc!r}")
     try:                                               # pattern book: rebuilt at most weekly
         from . import pattern_book
         pb = pattern_book.maybe_rebuild(con)
@@ -410,6 +452,17 @@ def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.Data
                     q["score"] = min(q["score"], q["min"] - 1)    # below the bar: recorded, not traded
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "quality", f"{s.symbol}: smart predictor skipped ({exc!r})")
+    try:                                               # mistake book: never repeat a proven losing pattern
+        if settings().get("mistakes", {}).get("enabled", False):
+            from . import mistake_book
+            row = mistake_book.live_row(con, s, bars, nifty, d)
+            s.plan["mb_row"] = row
+            m = mistake_book.matches(row, mistake_book.current(con))
+            if m:
+                s.reasons.append(f"mistake book: '{m['pattern']}' lost before ({m['win_pct']:.0f}% won of {m['trades']})")
+                q["score"] = min(q["score"], q["min"] - 1)    # recorded, not traded
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "quality", f"{s.symbol}: mistake book skipped ({exc!r})")
     s.plan["quality"] = q["score"]
     s.plan["quality_parts"] = q["parts"]
     if q["flags"]:
