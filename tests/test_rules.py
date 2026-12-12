@@ -31,7 +31,7 @@ def test_intraday_brokerage_cap_and_stt_on_sell_only():
 def test_options_flat_brokerage():
     c = charges.fill_charges("options", "SELL", 444.55, 75)
     assert c.brokerage == 20.0
-    assert c.stt == pytest.approx(444.55 * 75 * 0.001)
+    assert c.stt == pytest.approx(444.55 * 75 * 0.0015)   # options STT 0.15% of premium from 1 Apr 2026
 
 
 @pytest.mark.parametrize("price,tick", [(99.9, 0.01), (250, 0.05), (1341.6, 0.10), (9281, 0.50),

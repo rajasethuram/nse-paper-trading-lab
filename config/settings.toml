@@ -47,7 +47,8 @@ delivery_per_side_pct = 0.05
 fo_per_side_pct = 0.03
 
 # Charges: Zerodha-style schedule. Source: india-day-trader-skill + market-lab (as of Oct-Nov 2026).
-# F&O STT rates may have changed in Budget 2026 — verify against a real contract note.
+# F&O STT raised from 1 Apr 2026: futures 0.02% -> 0.05%, options 0.1% -> 0.15% of premium (sell side).
+# Source: claude-trading-skills-india trading-costs (Oct 2026). Verify against a real contract note.
 [charges.equity_delivery]
 brokerage_flat = 0.0
 brokerage_pct = 0.0
@@ -77,7 +78,7 @@ brokerage_flat = 0.0
 brokerage_pct = 0.03
 brokerage_cap = 20.0
 stt_buy_pct = 0.0
-stt_sell_pct = 0.02
+stt_sell_pct = 0.05
 exchange_pct = 0.00173
 sebi_per_crore = 10.0
 stamp_buy_pct = 0.002
@@ -89,7 +90,7 @@ brokerage_pct = 0.0
 brokerage_cap = 0.0
 brokerage_flat = 20.0
 stt_buy_pct = 0.0
-stt_sell_pct = 0.1
+stt_sell_pct = 0.15
 exchange_pct = 0.03503
 sebi_per_crore = 10.0
 stamp_buy_pct = 0.003
