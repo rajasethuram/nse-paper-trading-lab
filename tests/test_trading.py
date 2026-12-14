@@ -216,3 +216,14 @@ def test_mistake_book_learns_and_blocks():
            [{**good, "date": "2026-11-01", "fixed": 400.0 if i % 2 else -300.0} for i in range(30)]
     book = mb.learn(rows)
     assert mb.matches(bad, book) and not mb.matches(good, book)
+
+
+def test_recheck_drops_switched_off_swing_buys(con):
+    from tradelab import engine
+    con.execute("INSERT INTO predictions(created_at, session_date, symbol, style, setup, direction, product, "
+                "trigger_type, trigger_price, stop, target, valid_until, score, reasons, plan, status) VALUES "
+                "('2026-12-11T19:00', '2026-12-14', 'ABC', 'swing', 'swing_bb_squeeze', 'long', 'CNC', 'open', "
+                "100, 95, 115, '2026-12-14', 1, '[]', '{}', 'pending')")
+    r = engine.recheck_pending_swing(con, date(2026, 12, 14))
+    assert r["dropped"] == 1
+    assert con.execute("SELECT status FROM predictions WHERE symbol='ABC'").fetchone()[0] == "blocked"

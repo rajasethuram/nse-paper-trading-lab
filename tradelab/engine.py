@@ -119,8 +119,50 @@ def refresh_holidays() -> bool:
 
 # ---------------------------------------------------------------- swing
 
+def recheck_pending_swing(con: sqlite3.Connection, d: date) -> dict:
+    """Queued swing buys made under older rules: drop switched-off methods and those failing the 4 rules,
+    give the rest the trailing exit. Safe to run any time before the fill."""
+    from types import SimpleNamespace
+    cfg = settings().get("swing", {})
+    off = set(cfg.get("disabled_setups", []))
+    rows = con.execute("SELECT * FROM predictions WHERE style='swing' AND status='pending' AND session_date<=?",
+                       (d.isoformat(),)).fetchall()
+    if not rows:
+        return {"checked": 0, "dropped": 0, "kept": 0}
+    start = (d - timedelta(days=150)).isoformat()
+    panel = store.daily_panel(con, start, (d - timedelta(days=1)).isoformat(), series=("EQ",))
+    dropped = kept = 0
+    for r in rows:
+        plan = json.loads(r["plan"] or "{}")
+        if plan.get("exit") == "trail":
+            kept += 1
+            continue
+        why = None
+        if r["setup"] in off:
+            why = "method switched off (failed the 2-year test)"
+        else:
+            sig = SimpleNamespace(symbol=r["symbol"], setup=r["setup"], target=r["target"], stop=r["stop"],
+                                  ref_price=r["trigger_price"], plan=plan, reasons=json.loads(r["reasons"] or "[]"))
+            if not _four_rules_ok(con, panel, sig, d):
+                why = "fails the swing 4 rules"
+            elif cfg.get("four_rules", False):
+                con.execute("UPDATE predictions SET plan=?, reasons=? WHERE id=?",
+                            (json.dumps(sig.plan, default=paper._np), json.dumps(sig.reasons), r["id"]))
+        if why:
+            con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?", (why, r["id"]))
+            dropped += 1
+        else:
+            kept += 1
+    log(con, "info", "rules", f"rechecked {len(rows)} queued swing buys: {dropped} dropped, {kept} kept")
+    return {"checked": len(rows), "dropped": dropped, "kept": kept}
+
+
 def swing_manage(con: sqlite3.Connection, d: date) -> None:
     ds = d.isoformat()
+    try:
+        recheck_pending_swing(con, d)
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "rules", f"recheck of queued swing buys skipped: {exc!r}")
     has_bars = con.execute("SELECT COUNT(*) FROM daily_bars WHERE date=?", (ds,)).fetchone()[0] > 0
     # 1) fill predictions made for this session at today's open, best-ranked of each setup first (round-robin),
     #    so the 5-entries-a-day cap does not hand every slot to one setup
