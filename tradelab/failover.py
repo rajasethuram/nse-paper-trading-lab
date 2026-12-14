@@ -130,7 +130,13 @@ def _commit_push(msg: str) -> bool:
     if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
         return True
     _git("commit", "-q", "-m", msg)
-    return _git("push", "-q", check=False).returncode == 0
+    r = _git("push", "-q", check=False)
+    global LAST_GIT_ERROR
+    LAST_GIT_ERROR = "" if r.returncode == 0 else (r.stderr or r.stdout or "push failed").strip()[-300:]
+    return r.returncode == 0
+
+
+LAST_GIT_ERROR = ""
 
 
 # ------------------------------------------------------------------ lease
@@ -294,6 +300,7 @@ def run(role: str | None = None, d: date | None = None) -> str:
         engine.live(d)
         return "ran (failover not configured)"
     standby_noted = False
+    fails = 0
     while session_state() != "post_close":
         if session_state() == "closed":          # trading day, before 09:00
             _time.sleep(60)
@@ -315,10 +322,18 @@ def run(role: str | None = None, d: date | None = None) -> str:
         took_over = bool(lease and lease.get("runner") != me)
         with session() as con:
             n = import_state(con, d)
-            log(con, "info", "failover", f"{me}: {'taking over from ' + lease['runner'] if took_over else 'trading'}"
-                f" ({n} state rows imported)")
+            if not fails:
+                log(con, "info", "failover", f"{me}: {'taking over from ' + lease['runner'] if took_over else 'trading'}"
+                    f" ({n} state rows imported)")
         if not claim(d, me):
+            fails += 1
+            if fails in (1, 10) or fails % 60 == 0:     # say why, without flooding the log
+                with session() as con:
+                    log(con, "warning", "failover", f"{me}: could not claim the day on GitHub (try {fails}): "
+                        f"{LAST_GIT_ERROR or 'lease taken'}")
+            _time.sleep(min(60, 10 * fails))            # back off instead of retrying every second
             continue
+        fails = 0
         if took_over:
             notify("TradeLab", f"{me} took over paper trading: {lease['runner']} stopped sending heartbeats")
         last = [_time.monotonic()]
