@@ -108,7 +108,7 @@ def _mood(con: sqlite3.Connection, session_date: str) -> dict:
 
 def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     """Units (shares, or contracts as a multiple of lot) so the loss at the stop is about risk_per_trade_pct."""
-    a = acfg(getattr(acct, "book", None) or ("intraday" if sig.style == "intraday" else None))
+    a = acfg("intraday" if sig.style == "intraday" or getattr(acct, "book", None) == "intraday" else None)
     risk_unit = abs(entry_price - sig.stop)
     if risk_unit <= 0:
         return 0

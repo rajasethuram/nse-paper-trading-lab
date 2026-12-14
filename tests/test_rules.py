@@ -225,7 +225,7 @@ def test_tight_stop_cannot_make_a_leveraged_position():
     sig = Signal("M&M", "intraday", "intra_candle_sr", "LONG", "equity_intraday", "next_bar_open",
                  stop=3381.6, target=3404.4, ref_price=3390.18, plan={})
     q = size(sig, 3390.18, acct)
-    assert q == 29 and q * 3390.18 <= 100_000          # capped at 10% of capital
+    assert q == 73 and q * 3390.18 <= 250_000          # intraday: capped at 25% of capital (intraday_overrides)
 
 
 def test_no_leverage_total_exposure_within_cash():
