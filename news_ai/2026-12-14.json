@@ -1,0 +1,50 @@
+{
+ "date": "2026-12-14",
+ "generated_at": "2026-12-14T19:50:00+05:30",
+ "articles_read_full": 8,
+ "articles_headline_only": 0,
+ "stocks": [
+  {
+   "symbol": "PATANJALI",
+   "score": 1,
+   "new": true,
+   "reason": "Board meets Dec 16 on first buyback since 2019; size unknown, stock already bounced 6% from deep drawdown.",
+   "link": "https://www.livemint.com/market/stock-market-news/share-buyback-news-boosts-patanjali-foods-stock-with-6-rally-check-board-meeting-date-in-december-buyback-details-11797235193605.html"
+  },
+  {
+   "symbol": "KRBL",
+   "score": -1,
+   "new": true,
+   "reason": "Referral lab declared a batch unsafe; recall ordered and prosecution approved. Reputational and legal overhang, partly priced in after 3% fall.",
+   "link": "https://www.livemint.com/market/stock-market-news/radhakishan-damani-s-dmart-india-gate-rice-maker-krbl-stocks-in-focus-tomorrow-as-fssai-flags-irregularities-details-11797250974967.html"
+  },
+  {
+   "symbol": "DMART",
+   "score": -1,
+   "new": true,
+   "reason": "Private-label flour sample failed on pesticide limit; small revenue share but adds to recent oil-seizure regulatory noise.",
+   "link": "https://www.livemint.com/market/stock-market-news/radhakishan-damani-s-dmart-india-gate-rice-maker-krbl-stocks-in-focus-tomorrow-as-fssai-flags-irregularities-details-11797250974967.html"
+  },
+  {
+   "symbol": "SAIL",
+   "score": -1,
+   "new": false,
+   "reason": "Government OFS drew weak retail demand despite green shoe; extra supply overhang, already known by Friday.",
+   "link": "https://economictimes.indiatimes.com/markets/stocks/news/retail-investors-give-sail-ofs-a-miss-issue-subscribed-16-5/articleshow/136672203.cms"
+  },
+  {
+   "symbol": "ENDURANCE",
+   "score": 1,
+   "new": false,
+   "reason": "Proposed ABS mandate for two-wheelers from 2028 helps braking suppliers, but stock already up 20% in five sessions.",
+   "link": "https://www.livemint.com/market/stock-market-news/endurance-technologies-share-price-zooms-12-nears-record-high-whats-driving-the-gains-and-should-you-buy-11797231318173.html"
+  },
+  {
+   "symbol": "ANGELONE",
+   "score": 1,
+   "new": false,
+   "reason": "Unconfirmed report of scrapping equity LTCG would lift trading activity; stock already jumped 5% on the day.",
+   "link": "https://www.livemint.com/market/stock-market-news/angel-one-shares-climb-5-on-reports-of-scrapping-of-ltcg-tax-in-budget-2027-should-you-buy-sell-or-hold-11797236838446.html"
+  }
+ ]
+}
