@@ -134,9 +134,6 @@ def recheck_pending_swing(con: sqlite3.Connection, d: date) -> dict:
     dropped = kept = 0
     for r in rows:
         plan = json.loads(r["plan"] or "{}")
-        if plan.get("exit") == "trail":
-            kept += 1
-            continue
         why = None
         if r["setup"] in off:
             why = "method switched off (failed the 2-year test)"
@@ -249,12 +246,17 @@ def _four_rules_ok(con: sqlite3.Connection, panel: pd.DataFrame, s, d: date) -> 
         rs = (px.iloc[-1] / px.iloc[-64] - 1) - (n[0] / n[63] - 1)
         if rs <= 0:
             why.append(f"weaker than Nifty over 3 months ({rs * 100:+.1f}%)")
+    if cfg.get("up_last_5_days") and len(px) > 6 and px.iloc[-1] <= px.iloc[-6]:
+        why.append(f"down over the last 5 days ({(px.iloc[-1] / px.iloc[-6] - 1) * 100:+.1f}%)")
     if why:
         log(con, "info", "rules", f"{s.symbol} {s.setup}: skipped by swing 4 rules ({'; '.join(why)})")
         return False
-    s.plan["exit"] = "trail"
-    s.plan["max_days"] = int(s.plan.get("max_days", 20)) * 2
-    s.reasons.append("passes swing 4 rules: big move, beating Nifty, good mood; winners run with a trailing stop")
+    if s.plan.get("exit") != "trail":                  # idempotent: rechecks must not double the time limit
+        s.plan["exit"] = "trail"
+        s.plan["max_days"] = int(s.plan.get("max_days", 20)) * 2
+    note = "passes swing rules: big move, beating Nifty, good mood, rising 5 days; winners run with a trailing stop"
+    if note not in s.reasons:
+        s.reasons.append(note)
     return True
 
 
@@ -322,6 +324,11 @@ def eod(d: date | None = None) -> None:
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         swing_manage(con, d)
         _postmortem(con, d)
+        try:                                   # big-player footprints: collected daily for future tests
+            from .data import big_players
+            log(con, "info", "data", "big players: " + big_players.daily(con, d))
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "data", f"big players skipped: {exc!r}")
         try:                                   # mistake book learns from today's losses
             from . import mistake_book
             mb = mistake_book.relearn(con)

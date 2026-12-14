@@ -210,10 +210,21 @@ def swing(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progres
             continue
         g = store.adjust(df).reset_index(drop=True)
         g["sma5"] = g["close"].rolling(5).mean()
+        dv = pd.read_sql_query("SELECT date, deliv_pct FROM delivery WHERE symbol=? ORDER BY date", con,
+                               params=[sym]).set_index("date")["deliv_pct"].astype(float)
+        fo = pd.read_sql_query("SELECT date, fut_oi, pcr FROM fo_summary WHERE underlying=? AND kind='stock' "
+                               "ORDER BY date", con, params=[sym]).set_index("date")
         first = max(sw.WARMUP, len(g) - sessions)
         for i in range(first, len(g) - 2, step):
             hist = g.iloc[: i + 1]
             ds = hist["date"].iloc[-1]
+            dpast = dv[dv.index <= ds]
+            deliv_spike = float(dpast.iloc[-1] / dpast.iloc[-21:-1].mean()) if len(dpast) > 21 and dpast.iloc[-21:-1].mean() else np.nan
+            fpast = fo[fo.index <= ds]
+            oi_chg5 = float(fpast["fut_oi"].iloc[-1] / fpast["fut_oi"].iloc[-6] - 1) * 100 \
+                if len(fpast) > 6 and fpast["fut_oi"].iloc[-6] else np.nan
+            pcr = float(fpast["pcr"].iloc[-1]) if len(fpast) and pd.notna(fpast["pcr"].iloc[-1]) else np.nan
+            px5 = float(hist["close"].iloc[-1] / hist["close"].iloc[-6] - 1) * 100 if len(hist) > 6 else np.nan
             for s in sw.scan_symbol(sym, hist):
                 if s.setup in disabled:
                     continue
@@ -239,7 +250,8 @@ def swing(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progres
                     if len(hist) > 64 and len(n) > 64 else np.nan
                 rows.append({"date": ds, "symbol": sym, "setup": s.setup, "fixed": round(pf, 2), "trail": round(pt, 2),
                              "move_pct": (s.target - entry) / entry * 100, "strong": bool(rs > 0),
-                             "mood": _mood_ok(nd, ds)})
+                             "mood": _mood_ok(nd, ds), "deliv_spike": deliv_spike, "oi_chg5": oi_chg5,
+                             "px5": px5, "pcr": pcr})
     t = pd.DataFrame(rows)
     if t.empty:
         return {"error": "no trades"}
@@ -254,12 +266,14 @@ def swing(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progres
               "4 let winners run": (allm, "trail"),
               "1+3+4 combined": (big & mood, "trail"),
               "all four combined": (big & strong & mood, "trail")}
-    return {"book": "swing", "split_date": split, "from": dates[0], "to": dates[-1], "groups": _table(t, groups, split)}
+    return {"book": "swing", "split_date": split, "from": dates[0], "to": dates[-1], "groups": _table(t, groups, split),
+            "_rows": rows}
 
 
 def run(con, progress=None) -> dict:
     out = {"intraday": intraday(con, progress=progress), "swing": swing(con, progress=progress),
            "run_at": datetime.now().isoformat(timespec="seconds")}
     out["intraday"].pop("_rows", None)
+    out["swing"].pop("_rows", None)
     kv_set(con, "research_ideas", json.dumps(out))
     return out
