@@ -162,6 +162,10 @@ def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetim
         blocks.append("stop is not below entry")
     if sig.direction == "LONG" and sig.target <= entry_price:
         blocks.append("target is not above entry")
+    if sig.direction == "SHORT" and sig.stop <= entry_price:
+        blocks.append("stop is not above entry (short)")
+    if sig.direction == "SHORT" and sig.target >= entry_price:
+        blocks.append("target is not below entry (short)")
     rr = abs(sig.target - entry_price) / abs(entry_price - sig.stop) if entry_price != sig.stop else 0
     min_rr = a["min_reward_risk"] if sig.style != "swing" or sig.plan.get("exit") != "mean_reversion" else 1.0
     if rr < min_rr - 1e-9:

@@ -466,8 +466,46 @@ def _failed_backtest(con: sqlite3.Connection, setup: str) -> bool:
     return verdict(con, setup) == "fail"
 
 
+def _short_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.DataFrame, d: date) -> None:
+    """Shorts use only the rules they were tested with (14 Dec 2026, 61 days): Nifty falling more than 0.1%
+    since the open, stock weaker than Nifty by more than strength_margin_pct points, target at least
+    min_move_pct away, plus the short side of the mistake book. The 0-100 quality score is built for buys
+    (it rewards a rising daily trend), so it is not used here. A failed rule sets plan['gate_block']."""
+    from . import mistake_book
+    ic = settings().get("intraday", {})
+    why = []
+    try:
+        row = mistake_book.live_row(con, s, bars, nifty, d)
+        s.plan["mb_row"] = row
+        margin = float(ic.get("strength_margin_pct", 0))
+        fall = float(ic.get("no_buys_when_nifty_below_pct", -0.1))
+        if row["stock_move"] is None or row["nifty_move"] is None:
+            why.append("no price since the open to compare with Nifty")
+        else:
+            if row["nifty_move"] >= fall:
+                why.append(f"Nifty not falling since the open ({row['nifty_move']:+.2f}%): no shorts")
+            if row["nifty_move"] - row["stock_move"] <= margin:
+                why.append(f"not clearly weaker than Nifty ({row['stock_move']:+.2f}% vs {row['nifty_move']:+.2f}%, "
+                           f"needs {margin:.2f} points less)")
+        if row["move_pct"] < float(ic.get("min_move_pct", 0)):
+            why.append(f"target only {row['move_pct']:.2f}% away: too small to pay charges")
+        if settings().get("mistakes", {}).get("enabled", False):
+            m = mistake_book.matches(row, mistake_book.current(con))
+            if m:
+                why.append(f"mistake book: '{m['pattern']}' lost before ({m['win_pct']:.0f}% won of {m['trades']})")
+    except Exception as exc:  # noqa: BLE001
+        why.append(f"short rules could not be checked ({exc!r})")
+    s.reasons += why
+    if why:
+        s.plan["gate_block"] = "; ".join(why)
+    else:
+        s.reasons.append("passes the tested short rules: Nifty falling, stock weaker, target 1%+")
+
+
 def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.DataFrame, d: date) -> None:
     """Score the signal 0-100 (guards.quality); below the minimum it is recorded but blocked."""
+    if s.direction == "SHORT":
+        return _short_gate(con, s, bars, nifty, d)
     from . import guards
     from .indicators import resample_minutes
     try:
@@ -555,13 +593,24 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
                               "ORDER BY date DESC LIMIT 1", (sym, ds)).fetchone()
             sigs.append(intra.candle_support(sym, bars, pdl["low"] if pdl else None))
         k = float(settings().get("guards", {}).get("intraday_stop_atr", 0))
+        ic = settings().get("intraday", {})
+        if ic.get("shorts_enabled") and _setup_on(con, "short_vwap_pb"):
+            sigs.append(intra.vwap_rejection_short(sym, bars, nifty, k))
+        until = ic.get("entry_until")
         for s in filter(None, sigs):
             s = intra.widen_stop(s, bars, k)            # room for normal wobbles (stop-too-tight fix)
             _quality_gate(con, s, bars, nifty, d)
             pid = paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
             q = (s.plan or {}).get("quality")
             minq = float(settings().get("guards", {}).get("min_quality", 60))
-            if pid and _failed_backtest(con, s.setup):
+            late = until and pd.Timestamp(s.plan["signal_bar_end"]).strftime("%H:%M") > until
+            if pid and late:
+                con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
+                            (f"after {until}: no new intraday entries (tested: later entries lost money)", pid))
+            elif pid and s.plan.get("gate_block"):
+                con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
+                            (s.plan["gate_block"], pid))
+            elif pid and _failed_backtest(con, s.setup):
                 con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
                             ("setup failed the past-data test (reports/intraday_backtest.md): watch only", pid))
             elif pid and q is not None and q < minq:

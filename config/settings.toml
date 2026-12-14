@@ -9,7 +9,7 @@ swing_capital = 2000000            # swing book: Rs 20 lakh (positions held for 
 risk_per_trade_pct = 1.0           # 1% of capital at risk per trade
 daily_loss_cap_pct = 3.0           # stop new entries after a 3% loss in a day
 max_entries_per_day = 5            # swing (multi-day) entries per day
-max_intraday_entries_per_day = 15  # intraday entries per day; every intraday position is sold before the close
+max_intraday_entries_per_day = 5   # intraday entries per day (14 Dec 2026 test: first 5 of the day did best); every intraday position is closed before the close
 max_sector_pct = 10.0              # max share of capital in one sector (reference notes: no more than 10%)
 intraday_leverage = 1.0            # 1 = no borrowed money: intraday positions use full cash, like delivery
 max_drawdown_pct = 10.0            # equity 10% below start -> no new trades until reviewed (losing streak brake)
@@ -55,6 +55,12 @@ min_move_pct = 1.0
 # and no buys while Nifty is down more than 0.1% since the open. Older PF 0.82 -> 0.90, unseen 0.87 -> 1.01.
 strength_margin_pct = 0.75
 no_buys_when_nifty_below_pct = -0.1
+# 14 Dec 2026 mix (user approved, paper only), tested together on 61 days, 70/30 split by day:
+# buys as above + SHORTS (VWAP rejection) only while Nifty is down more than 0.1% since the open and the stock
+# is weaker than Nifty by 0.75+ points with a 1%+ target; no new entries after 11:30; max 5 entries a day.
+# Older part PF 1.05 (+Rs112/day), newer part PF 1.79 (+Rs1,517/day). The newer part was a falling market.
+shorts_enabled = true
+entry_until = "11:30"              # no NEW intraday entries after this time (open trades still run to flat-by)
 
 [mistakes]
 # intraday mistake book: skip trades matching a losing pattern (>=15 past trades, <=25% won, PF <=0.6)

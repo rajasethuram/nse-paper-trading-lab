@@ -69,6 +69,11 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
                     (f"opened at/below stop ({raw_price})", pred["id"]))
         log(con, "info", "blocked", f"{sig.symbol} {sig.setup}: open {raw_price} already through stop {sig.stop}")
         return None
+    if sig.direction == "SHORT" and price >= sig.stop:
+        con.execute("UPDATE predictions SET status='blocked', status_note=? WHERE id=?",
+                    (f"opened at/above stop ({raw_price})", pred["id"]))
+        log(con, "info", "blocked", f"{sig.symbol} {sig.setup}: open {raw_price} already through stop {sig.stop}")
+        return None
     acct = risk.account_state(con, session_date, "intraday" if sig.style == "intraday" else "swing")
     qty = risk.size(sig, price, acct, lot)
     blocks = risk.gate(sig, price, qty, acct, datetime.fromisoformat(entry_time), upper_circuit, series)
@@ -106,7 +111,7 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
         (pred["id"], sig.symbol, sig.setup, sig.style, sig.product, sig.direction, qty, entry_time, price,
          sig.stop, sig.target, abs(price - sig.stop), json.dumps(sig.plan, default=_np), session_date, "open", data_source))
     con.execute("UPDATE predictions SET status='triggered', trade_id=? WHERE id=?", (cur.lastrowid, pred["id"]))
-    log(con, "info", "entry", f"{sig.symbol} {sig.setup}: BUY {qty} @ {price} (raw {raw_price}), "
+    log(con, "info", "entry", f"{sig.symbol} {sig.setup}: {'BUY' if sig.direction == 'LONG' else 'SELL SHORT'} {qty} @ {price} (raw {raw_price}), "
                               f"stop {sig.stop}, target {sig.target}")
     return cur.lastrowid
 
@@ -193,8 +198,11 @@ def daily_exit(trade: sqlite3.Row, bars: pd.DataFrame, sma5: pd.Series | None = 
 
 def intraday_exit(trade: sqlite3.Row, bars1: pd.DataFrame, flat_by: pd.Timestamp,
                   session_complete: bool) -> dict | None:
-    """Walk 1-minute bars after the entry minute. Exit at stop, target, or flat-by time."""
+    """Walk 1-minute bars after the entry minute. Exit at stop, target, or flat-by time.
+    mae/mfe are in favourable-direction rupees per share (negative = against us) for longs and shorts."""
     stop, target, entry = trade["stop"], trade["target"], trade["entry_price"]
+    if trade["direction"] == "SHORT":
+        return _intraday_exit_short(stop, target, entry, trade["entry_time"], bars1, flat_by, session_complete)
     entry_dt = pd.Timestamp(trade["entry_time"]).tz_localize(None)
     after = bars1[bars1["dt"] >= entry_dt]
     mae = mfe = 0.0
@@ -207,6 +215,28 @@ def intraday_exit(trade: sqlite3.Row, bars1: pd.DataFrame, flat_by: pd.Timestamp
         if b.low <= stop:
             return {"time": b.dt, "price": stop, "reason": "stop", "mae": mae, "mfe": mfe}
         if b.high >= target:
+            return {"time": b.dt, "price": target, "reason": "target", "mae": mae, "mfe": mfe}
+    if session_complete and len(after):
+        last = after.iloc[-1]
+        return {"time": last["dt"], "price": last["close"], "reason": "session_end", "mae": mae, "mfe": mfe}
+    return None
+
+
+def _intraday_exit_short(stop: float, target: float, entry: float, entry_time: str, bars1: pd.DataFrame,
+                         flat_by: pd.Timestamp, session_complete: bool) -> dict | None:
+    """Short: stop is ABOVE entry, target BELOW. If both sit inside one bar, the stop wins (honesty rule)."""
+    entry_dt = pd.Timestamp(entry_time).tz_localize(None)
+    after = bars1[bars1["dt"] >= entry_dt]
+    mae = mfe = 0.0
+    for i, b in enumerate(after.itertuples(index=False)):
+        if b.dt >= flat_by:
+            return {"time": b.dt, "price": b.open, "reason": "flat_by", "mae": mae, "mfe": mfe}
+        if i > 0 and b.open >= stop:
+            return {"time": b.dt, "price": b.open, "reason": "stop_gap", "mae": min(mae, entry - b.open), "mfe": mfe}
+        mae, mfe = min(mae, entry - b.high), max(mfe, entry - b.low)
+        if b.high >= stop:
+            return {"time": b.dt, "price": stop, "reason": "stop", "mae": mae, "mfe": mfe}
+        if b.low <= target:
             return {"time": b.dt, "price": target, "reason": "target", "mae": mae, "mfe": mfe}
     if session_complete and len(after):
         last = after.iloc[-1]

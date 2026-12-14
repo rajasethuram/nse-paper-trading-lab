@@ -47,8 +47,20 @@ def _pf(p: np.ndarray):
     return float(g / l) if l > 0 else None
 
 
+def _side(r: dict) -> str:
+    return "short" if r.get("side") == "short" or str(r.get("setup", "")).startswith("short_") else "long"
+
+
 def learn(rows: list[dict], col: str = "fixed") -> list[dict]:
-    """Mistake patterns from past trades."""
+    """Mistake patterns from past trades, learned separately for longs and shorts (a losing pattern for
+    buys says nothing about sells: 'Nifty down' hurts a buy and helps a short)."""
+    out = []
+    for side in ("long", "short"):
+        out += [{**m, "side": side} for m in _learn_one([r for r in rows if _side(r) == side], col)]
+    return sorted(out, key=lambda x: x["net"])
+
+
+def _learn_one(rows: list[dict], col: str) -> list[dict]:
     stats: dict[tuple, list] = {}
     for r in rows:
         tg = sorted(tags(r))
@@ -67,9 +79,9 @@ def learn(rows: list[dict], col: str = "fixed") -> list[dict]:
 
 
 def matches(r: dict, mistakes: list[dict]) -> dict | None:
-    tg = set(tags(r))
+    tg, side = set(tags(r)), _side(r)
     for m in mistakes:
-        if set(m["pair"]) <= tg:
+        if m.get("side", "long") == side and set(m["pair"]) <= tg:
             return m
     return None
 
@@ -126,8 +138,10 @@ def live_row(con, s, bars: pd.DataFrame, nifty: pd.DataFrame, d) -> dict:
     pc = con.execute("SELECT close FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? ORDER BY date DESC "
                      "LIMIT 1", (s.symbol, ds)).fetchone()
     gap = (float(bars["open"].iloc[0]) / pc[0] - 1) * 100 if pc and pc[0] and len(bars) else None
-    return {"setup": s.setup, "time": end.strftime("%H:%M"), "gap": gap, "nifty_move": nmove, "stock_move": stock,
-            "vol_pace": pace, "stop_pct": (entry - s.stop) / entry * 100, "move_pct": (s.target - entry) / entry * 100}
+    sign = -1 if s.direction == "SHORT" else 1           # distances measured in the trade's direction
+    return {"setup": s.setup, "side": "short" if sign < 0 else "long", "time": end.strftime("%H:%M"), "gap": gap,
+            "nifty_move": nmove, "stock_move": stock, "vol_pace": pace,
+            "stop_pct": sign * (entry - s.stop) / entry * 100, "move_pct": sign * (s.target - entry) / entry * 100}
 
 
 def _live_closed(con) -> list[dict]:

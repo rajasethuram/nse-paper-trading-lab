@@ -82,11 +82,13 @@ def run(d: date, step_minutes: int = 5, db_path: str | None = None) -> dict:
             for t in mem.execute("SELECT * FROM trades"):
                 if t["id"] not in seen_open:
                     seen_open.add(t["id"])
-                    events.append({"time": t["entry_time"][11:16], "symbol": t["symbol"], "what": "buy",
+                    events.append({"time": t["entry_time"][11:16], "symbol": t["symbol"],
+                                   "what": "sell short" if t["direction"] == "SHORT" else "buy",
                                    "setup": t["setup"], "price": t["entry_price"], "note": f"qty {t['qty']}, stop {t['stop']}, target {t['target']}"})
                 if t["status"] == "closed" and t["id"] not in seen_closed:
                     seen_closed.add(t["id"])
-                    events.append({"time": (t["exit_time"] or "")[11:16], "symbol": t["symbol"], "what": "sell",
+                    events.append({"time": (t["exit_time"] or "")[11:16], "symbol": t["symbol"],
+                                   "what": "buy back" if t["direction"] == "SHORT" else "sell",
                                    "setup": t["setup"], "price": t["exit_price"],
                                    "note": f"{t['exit_reason']}, net {t['net_pnl']:+,.0f}"})
             mem.commit()

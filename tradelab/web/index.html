@@ -351,7 +351,7 @@ async function showDay(k){
   const hm = t => t ? (t.slice(0,10)===k ? t.slice(11,16) : t.slice(5,10)+" "+t.slice(11,16)) : "—";
   document.getElementById("day-rows").innerHTML = D.trades.length ? table([
     ["Stock",t=>`<a href="#stock" onclick="openStock('${esc(t.symbol)}')"><b>${esc(t.symbol)}</b></a>`],
-    ["Type",t=>t.style==="swing"?"swing (multi-day)":"intraday"],["Method",t=>esc(t.setup)],["Qty",t=>t.qty],
+    ["Type",t=>t.style==="swing"?"swing (multi-day)":"intraday"],["Method",t=>esc(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],["Qty",t=>t.qty],
     ["Bought",t=>`${hm(t.entry_time)} @ ${inr(t.entry_price,2)}`],["Value",t=>inr(t.qty*t.entry_price)],
     ["Sold",t=>t.exit_time?`${hm(t.exit_time)} @ ${inr(t.exit_price,2)}`:'<span class="chip pending">still open</span>'],
     ["Why sold",t=>esc(t.exit_reason||"")],["Net",t=>t.net_pnl==null?"—":`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(Math.abs(t.net_pnl))}</span>`]], D.trades)
@@ -435,7 +435,7 @@ async function loadIntraday(day){
   document.getElementById("ib-problems").innerHTML=probs(R.problems);
   document.getElementById("ib-setups").innerHTML=table([["Method",x=>esc(x[0])],["Trades",x=>x[1].trades],["Won",x=>x[1].wins],["Net",x=>money(x[1].net)]], Object.entries(R.by_setup));
   document.getElementById("ib-blocked").innerHTML=reasons(R.blocked_reasons);
-  document.getElementById("ib-trades").innerHTML=table([["Stock",t=>`<b>${esc(t.symbol)}</b>`],["Method",t=>esc(t.setup)],["Quality",t=>t.quality??"—"],
+  document.getElementById("ib-trades").innerHTML=table([["Stock",t=>`<b>${esc(t.symbol)}</b>`],["Method",t=>esc(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],["Quality",t=>t.quality??"—"],
     ["Qty",t=>t.qty],["Bought",t=>`${t.entry_time.slice(11,16)} @ ${inr(t.entry_price,2)}`],["Sold",t=>t.exit_time?`${t.exit_time.slice(11,16)} @ ${inr(t.exit_price,2)}`:'<span class="chip blocked">still open</span>'],
     ["Minutes",t=>t.minutes??"—"],["Why sold",t=>esc(t.exit_reason||"")],["Charges",t=>inr(t.charges,0)],["Net",t=>money(t.net_pnl)]], R.trades);
 }
@@ -555,9 +555,9 @@ async function load(){
     document.getElementById("pred-all").innerHTML = table(predCols, preds);
     const tr = await get("/api/trades");
     const open = tr.filter(t=>t.status==="open"), closed = tr.filter(t=>t.status==="closed");
-    document.getElementById("open").innerHTML = table([["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)],["Qty",t=>t.qty],
+    document.getElementById("open").innerHTML = table([["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],["Qty",t=>t.qty],
       ["Entry",t=>t.entry_price],["Stop",t=>t.stop],["Target",t=>t.target],["Since",t=>esc(t.entry_time.slice(0,16))],["Source",t=>esc(t.data_source)]], open);
-    document.getElementById("closed").innerHTML = table([["Exit",t=>esc((t.exit_time||"").slice(0,16))],["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)],
+    document.getElementById("closed").innerHTML = table([["Exit",t=>esc((t.exit_time||"").slice(0,16))],["Symbol",t=>`<b>${esc(t.symbol)}</b>`],["Setup",t=>esc(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],
       ["Qty",t=>t.qty],["Entry",t=>t.entry_price],["Exit price",t=>t.exit_price],["Reason",t=>esc(t.exit_reason)],["Charges",t=>inr(t.charges,2)],
       ["Net",t=>`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(t.net_pnl)}</span>`],["Net R",t=>`<span class="${sign(t.r_net)}">${t.r_net}</span>`],
       ["Est. tax",t=>t.tax_est!=null?`${inr(t.tax_est)} <span class="sub">${esc(t.tax_rule)}</span>`:"—"]], closed);

@@ -227,3 +227,80 @@ def test_recheck_drops_switched_off_swing_buys(con):
     r = engine.recheck_pending_swing(con, date(2026, 12, 14))
     assert r["dropped"] == 1
     assert con.execute("SELECT status FROM predictions WHERE symbol='ABC'").fetchone()[0] == "blocked"
+
+
+# ------------------------------------------------------------------ intraday shorts (14 Dec 2026 mix)
+
+def test_short_exit_stop_above_target_below():
+    tr = {"direction": "SHORT", "stop": 102.0, "target": 96.0, "entry_price": 100.0,
+          "entry_time": "2026-12-07T09:40:00"}
+    fb = pd.Timestamp("2026-12-07 15:10")
+    down = _session(date(2026, 12, 7), [(100, 100.2, 99.5, 99.6)] + [(99.5, 99.6, 95.5, 95.8)], start="09:40")
+    ex = paper.intraday_exit(tr, down, fb, True)
+    assert ex["reason"] == "target" and ex["price"] == 96.0 and ex["mfe"] > 0
+    up = _session(date(2026, 12, 7), [(100, 100.2, 99.5, 99.6), (99.8, 102.5, 99.7, 102.2)], start="09:40")
+    ex = paper.intraday_exit(tr, up, fb, True)
+    assert ex["reason"] == "stop" and ex["price"] == 102.0 and ex["mae"] < 0
+    both = _session(date(2026, 12, 7), [(100, 100.2, 99.5, 99.6), (99.8, 103, 95, 99)], start="09:40")
+    assert paper.intraday_exit(tr, both, fb, True)["reason"] == "stop"     # stop wins inside one bar
+
+
+def test_short_signal_is_mirror_of_long(monkeypatch):
+    from tradelab.setups.base import Signal
+    bars = _session(date(2026, 12, 7), [(100, 100.5, 99.5, 100)] * 30)     # open 100 -> mirror constant 200
+    long_m = Signal("X", "intraday", "intra_vwap_pb", "LONG", "equity_intraday", "next_bar_open",
+                    stop=98.0, target=104.0, ref_price=100.0,
+                    plan={"exit": "intraday", "signal_bar_end": "2026-12-07T10:00:00"})
+    monkeypatch.setattr(intra, "vwap_pullback", lambda *a, **k: long_m)
+    s = intra.vwap_rejection_short("X", bars, bars)
+    assert s.direction == "SHORT" and s.setup == "short_vwap_pb"
+    assert s.ref_price == 100.0 and s.stop == 102.0 and s.target == 96.0
+
+
+def _falling_short_day(con, d, monkeypatch, end="10:00:00"):
+    from tradelab.config import settings
+    from tradelab.setups.base import Signal
+    monkeypatch.setitem(settings()["intraday"], "shorts_enabled", True)
+    monkeypatch.setitem(settings()["intraday"], "entry_until", "11:30")
+    monkeypatch.setitem(settings()["mistakes"], "enabled", False)
+    stock = [(100 - i * 0.05, 100.1 - i * 0.05, 99.9 - i * 0.05, 100 - i * 0.05 - 0.04) for i in range(200)]
+    nifty = [(20000 - i * 0.5, 20001 - i * 0.5, 19999 - i * 0.5, 20000 - i * 0.5 - 0.4) for i in range(200)]
+    for sym, px in (("SHORTCO", stock), ("NIFTY 50", nifty)):
+        b = _session(d, px)
+        store.save_intraday(con, sym, [{"time": int(pd.Timestamp(r.dt).timestamp()) * 1000, "open": r.open,
+                                        "high": r.high, "low": r.low, "close": r.close, "volume": r.volume}
+                                       for r in b.itertuples()], "test")
+    sig = Signal("SHORTCO", "intraday", "short_vwap_pb", "SHORT", "equity_intraday", "next_bar_open",
+                 stop=98.5, target=95.5, ref_price=97.75,
+                 plan={"exit": "intraday", "signal_bar_end": f"{d}T{end}"})
+    monkeypatch.setattr(intra, "vwap_rejection_short", lambda *a, **k: Signal(**{**sig.__dict__, "plan": dict(sig.plan)}))
+
+
+def test_full_intraday_short_cycle(con, monkeypatch):
+    d = date(2026, 12, 7)
+    _falling_short_day(con, d, monkeypatch)
+    engine.intraday_step(con, d, ["SHORTCO"], session_complete=True)
+    t = con.execute("SELECT * FROM trades WHERE setup='short_vwap_pb'").fetchone()
+    assert t is not None, [dict(r) for r in con.execute("SELECT status, status_note FROM predictions")]
+    assert t["direction"] == "SHORT" and t["status"] == "closed"
+    assert t["exit_reason"] == "target" and t["net_pnl"] > 0                # price fell to the target
+
+
+def test_no_new_intraday_entries_after_cutoff(con, monkeypatch):
+    d = date(2026, 12, 7)
+    _falling_short_day(con, d, monkeypatch, end="11:45:00")
+    engine.intraday_step(con, d, ["SHORTCO"], session_complete=True)
+    p = con.execute("SELECT status, status_note FROM predictions WHERE setup='short_vwap_pb'").fetchone()
+    assert p["status"] == "blocked" and "after 11:30" in p["status_note"]
+    assert con.execute("SELECT COUNT(*) FROM trades").fetchone()[0] == 0
+
+
+def test_mistake_book_keeps_long_and_short_apart():
+    from tradelab import mistake_book as mb
+    bad = {"setup": "intra_orb15", "time": "09:40", "gap": 0.1, "nifty_move": -0.5, "stock_move": -0.8,
+           "vol_pace": 1.0, "stop_pct": 0.8, "move_pct": 1.5}
+    rows = [{**bad, "date": "2026-11-01", "fixed": -500.0} for _ in range(20)]
+    book = mb.learn(rows)
+    assert mb.matches(bad, book)
+    short = {**bad, "setup": "short_vwap_pb", "side": "short"}
+    assert not mb.matches(short, book)                  # a losing BUY pattern must not block a short

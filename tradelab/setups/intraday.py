@@ -167,8 +167,8 @@ def widen_stop(sig: Signal, bars1: pd.DataFrame, atr_mult: float, min_pct: float
     """Give the trade room: the stop sits at least atr_mult x the 5-minute ATR (and min_pct % of price) below
     the entry reference; the target is re-set to 2R from the new stop. Fewer exits on normal wobbles,
     smaller position (risk per trade stays 1%). 0 = unchanged."""
-    if not sig or (atr_mult <= 0 and min_pct <= 0):
-        return sig
+    if not sig or (atr_mult <= 0 and min_pct <= 0) or sig.direction != "LONG":
+        return sig                       # shorts are widened in the mirror (see vwap_rejection_short)
     b5 = resample_minutes(bars1, 5)
     end = pd.Timestamp((sig.plan or {}).get("signal_bar_end"))
     b5 = b5[b5["dt"] + pd.Timedelta(minutes=5) <= end]
@@ -184,3 +184,44 @@ def widen_stop(sig: Signal, bars1: pd.DataFrame, atr_mult: float, min_pct: float
         sig.target = round_to_tick(sig.ref_price + 2 * (sig.ref_price - new_stop), "down")
         sig.plan["stop_rule"] = f"{sig.plan.get('stop_rule')}, widened to {atr_mult}x 5-min ATR"
     return sig
+
+
+def mirror(bars1: pd.DataFrame) -> tuple[pd.DataFrame, float]:
+    """Reflect a session's prices around twice its open (p' = 2*open - p): a falling pattern becomes the
+    same rising pattern, so tested long rules can be reused for shorts (research_shorts.py)."""
+    c = 2 * float(bars1["open"].iloc[0])
+    m = bars1.copy()
+    m["open"], m["close"] = c - bars1["open"], c - bars1["close"]
+    m["high"], m["low"] = c - bars1["low"], c - bars1["high"]
+    return m, c
+
+
+def vwap_rejection_short(symbol: str, bars1: pd.DataFrame, nifty1: pd.DataFrame,
+                         atr_mult: float = 0.0) -> Signal | None:
+    """short_vwap_pb - the VWAP pullback mirrored: downtrend (5-min close < VWAP, EMA21 < EMA50, NIFTY 50
+    below its own average), price pulls UP to VWAP and closes back below it. Sell short at the next bar's
+    open, stop above (the 3-bar high, widened to atr_mult x 5-min ATR), target 2R below.
+    Tested 14 Dec 2026 on 61 days with the intraday filters: the only short method that made money in
+    both the older and the newer part (PF 1.27 / 5.61). Bought back by the flat-by time at the latest."""
+    if bars1.empty or nifty1.empty:
+        return None
+    mb, c = mirror(bars1)
+    mn, _ = mirror(nifty1)
+    s = vwap_pullback(symbol, mb, mn)
+    if not s:
+        return None
+    s = widen_stop(s, mb, atr_mult)
+    ref = round(c - s.ref_price, 2)
+    stop = round_to_tick(c - s.stop, "up")
+    target = round_to_tick(c - s.target, "up")          # nearer the entry: conservative
+    if not (target < ref < stop):
+        return None
+    plan = dict(s.plan)
+    plan.update({"stop_rule": "highest high of last 3 five-minute bars" +
+                 (f", widened to {atr_mult}x 5-min ATR" if atr_mult > 0 else ""), "side": "short"})
+    return Signal(symbol, "intraday", "short_vwap_pb", "SHORT", "equity_intraday", "next_bar_open",
+                  stop=stop, target=target, ref_price=ref, score=0.0,
+                  reasons=[f"5-min close {ref:.2f} below VWAP after pulling up to it",
+                           "EMA21 below EMA50 on 5-minute bars", "NIFTY 50 below its average price",
+                           "SHORT: sell first, buy back the same day"],
+                  plan=plan)
