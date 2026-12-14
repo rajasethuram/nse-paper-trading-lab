@@ -331,10 +331,11 @@ def test_books_are_separate():
     from tradelab.risk import account_state
     con = connect()
     con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, stop,"
-                " target, risk_per_unit, status, exit_time, net_pnl) VALUES ('BK','s','intraday','equity_intraday',"
-                "'LONG',1,'2034-01-02T10:00',100,99,102,1,'closed','2034-01-02T11:00',-5000)")
+                " target, risk_per_unit, status, exit_time, net_pnl, session_date) VALUES ('BK','s','intraday',"
+                "'equity_intraday','LONG',1,'2034-01-02T10:00',100,99,102,1,'closed','2034-01-02T11:00',-5000,"
+                "'2034-01-02')")
     i, s = account_state(con, "2034-01-03", "intraday"), account_state(con, "2034-01-03", "swing")
-    assert i.start == 1_000_000 and s.start == 2_000_000
+    assert i.start == 100_000 and s.start == 2_000_000
     assert s.capital - s.start >= i.capital - i.start + 5000 - 1e-6      # the intraday loss stays in the intraday book
     con.execute("DELETE FROM trades WHERE symbol='BK'")
     con.commit()
@@ -355,3 +356,22 @@ def test_pattern_codes_use_no_future_data():
     assert full.dropna().nunique() <= 36
     w = words(df).dropna()
     assert w.str.count("[|]").eq(2).all()
+
+
+def test_intraday_book_starts_fresh_and_small():
+    """Rs 1L intraday book from intraday_since: older intraday P&L is not counted; limits fit the small book."""
+    from tradelab.db import connect
+    from tradelab.risk import account_state, acfg
+    con = connect()
+    con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, stop,"
+                " target, risk_per_unit, status, exit_time, net_pnl, session_date) VALUES ('OLDX','s','intraday',"
+                "'equity_intraday','LONG',1,'2026-12-01T10:00',100,99,102,1,'closed','2026-12-01T11:00',-9000,"
+                "'2026-12-01')")
+    try:
+        i = account_state(con, "2026-12-15", "intraday")
+        assert i.start == 100_000 and i.capital == 100_000          # the old loss stays in history only
+        a = acfg("intraday")
+        assert a["min_position_value"] <= a["max_position_pct"] / 100 * 100_000  # a trade can actually be placed
+    finally:
+        con.execute("DELETE FROM trades WHERE symbol='OLDX'")
+        con.commit()

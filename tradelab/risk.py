@@ -42,6 +42,22 @@ def book_start(book: str | None) -> float:
     return float(a["virtual_capital"])
 
 
+def acfg(book: str | None = None) -> dict:
+    """[account] settings, with [account.intraday_overrides] applied for the intraday book."""
+    a = dict(settings()["account"])
+    if book == "intraday":
+        a.update(a.get("intraday_overrides", {}))
+    return a
+
+
+def _since_sql(book: str | None) -> str:
+    """The intraday book can start fresh on a date (intraday_since): older intraday trades stay as history only."""
+    since = settings()["account"].get("intraday_since")
+    if book == "intraday" and since:
+        return f" AND session_date >= '{since}'"
+    return ""
+
+
 def _book_sql(book: str | None) -> str:
     return "" if book is None else (" AND style='intraday'" if book == "intraday" else " AND style!='intraday'")
 
@@ -50,7 +66,8 @@ def account_state(con: sqlite3.Connection, session_date: str, book: str | None =
     """Account for one book ('intraday' or 'swing'): its own starting money, P&L, open positions and limits."""
     a = settings()["account"]
     w = _book_sql(book)
-    realised = con.execute("SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed'" + w).fetchone()[0]
+    realised = con.execute("SELECT COALESCE(SUM(net_pnl),0) FROM trades WHERE status='closed'" + w
+                           + _since_sql(book)).fetchone()[0]
     start = book_start(book)
     capital = start + realised
     rows = con.execute("SELECT symbol, qty, entry_price, risk_per_unit, session_date, product FROM trades "
@@ -91,7 +108,7 @@ def _mood(con: sqlite3.Connection, session_date: str) -> dict:
 
 def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
     """Units (shares, or contracts as a multiple of lot) so the loss at the stop is about risk_per_trade_pct."""
-    a = settings()["account"]
+    a = acfg(getattr(acct, "book", None) or ("intraday" if sig.style == "intraday" else None))
     risk_unit = abs(entry_price - sig.stop)
     if risk_unit <= 0:
         return 0
@@ -125,7 +142,7 @@ def size(sig: Signal, entry_price: float, acct: Account, lot: int = 1) -> int:
 def sector_room(con, symbol: str, capital: float, book: str | None = None) -> tuple[str | None, float]:
     """(sector, value still allowed in it). Unknown sector -> (None, inf)."""
     from .sectors import sector_of
-    cap = settings()["account"].get("max_sector_pct", 10.0)
+    cap = acfg(book).get("max_sector_pct", 10.0)
     sec = sector_of(con, symbol)
     if not sec:
         return None, float("inf")
@@ -154,7 +171,7 @@ def sector_block(con, symbol: str, value: float, capital: float) -> str | None:
 def gate(sig: Signal, entry_price: float, qty: int, acct: Account, when: datetime,
          upper_circuit: float | None = None, series: str = "EQ") -> list[str]:
     """Return a list of BLOCK reasons; an empty list means PASS."""
-    a = settings()["account"]
+    a = acfg("intraday" if sig.style == "intraday" else None)
     blocks: list[str] = []
     if qty <= 0:
         blocks.append("size is zero (no free cash, swing budget full, or under the minimum trade size)")
