@@ -1,6 +1,6 @@
 // App shell cached for offline open; API calls always go to the network (stale data is worse than none).
-const SHELL = "tradelab-shell-v1";
-self.addEventListener("install", e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(["/", "/manifest.json", "/icon.svg"]))));
+const SHELL = "tradelab-shell-v2";
+self.addEventListener("install", e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(["/", "/manifest.json", "/icon.svg", "/vendor/lightweight-charts.js"]))));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL).map(k => caches.delete(k))))));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);

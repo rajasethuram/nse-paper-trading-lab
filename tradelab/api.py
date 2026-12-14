@@ -64,6 +64,63 @@ def service_worker() -> FileResponse:
     return FileResponse(WEB / "sw.js", media_type="text/javascript")
 
 
+@app.get("/vendor/lightweight-charts.js")
+def chart_lib() -> FileResponse:
+    return FileResponse(WEB / "vendor" / "lightweight-charts.standalone.production.js", media_type="text/javascript")
+
+
+@app.get("/api/chart/{symbol}")
+def chart_view(symbol: str, tf: str = "1d", days: int = 5, day: str | None = None) -> dict:
+    from . import chart
+    if tf not in ("1d", *chart.TF_SECONDS):
+        tf = "1d"
+    with session() as con:
+        return chart.build(con, symbol, tf, max(1, min(days, 30)), day)
+
+
+@app.get("/api/map")
+def map_view(period: str = "1d") -> dict:
+    from . import viz
+    with session() as con:
+        return viz.market_map(con, period)
+
+
+@app.get("/api/market-day")
+def market_day_view(day: str) -> dict:
+    from . import viz
+    with session() as con:
+        return viz.market_day(con, day)
+
+
+@app.get("/api/replay-day")
+def replay_day_view(day: str | None = None) -> dict:
+    from . import viz
+    with session() as con:
+        return viz.replay(con, day)
+
+
+@app.get("/api/ideas")
+def ideas_view(day: str | None = None) -> dict:
+    from . import viz
+    with session() as con:
+        return viz.ideas(con, day)
+
+
+@app.get("/api/ask")
+def ask_view(q: str = "") -> dict:
+    from . import ask
+    with session() as con:
+        return ask.answer(con, q[:200])
+
+
+@app.get("/api/quotes")
+def quotes_view(s: str) -> dict:
+    from . import chart
+    syms = [x.strip().upper() for x in s.split(",") if x.strip()][:60]
+    with session() as con:
+        return chart.quotes(con, syms)
+
+
 @app.get("/icon.svg")
 def icon() -> FileResponse:
     return FileResponse(WEB / "icon.svg", media_type="image/svg+xml")
