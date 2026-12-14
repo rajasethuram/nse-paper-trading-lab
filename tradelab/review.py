@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
+from .config import settings
 from .db import kv_get
 
 from .risk import account_state, book_start
@@ -27,21 +28,36 @@ def _w(book: str) -> str:
 
 
 def book_summary(con: sqlite3.Connection, book: str, today: str) -> dict:
+    """Book totals. For a book with a fresh-start date, the main numbers count only trades since then;
+    older trades are reported apart under 'history' so the page never mixes the two."""
     acct = account_state(con, today, book)
     w = _w(book)
-    closed = pd.read_sql_query(f"SELECT substr(exit_time,1,10) d, net_pnl, charges FROM trades WHERE status='closed' "
-                               f"AND {w} ORDER BY exit_time", con)
+    closed = pd.read_sql_query(f"SELECT substr(exit_time,1,10) d, session_date, net_pnl, charges FROM trades "
+                               f"WHERE status='closed' AND {w} ORDER BY exit_time", con)
+    since = settings()["account"].get("intraday_since") if book == "intraday" else None
+    old = closed[closed["session_date"] < since] if since else closed.iloc[0:0]
+    cur = closed[closed["session_date"] >= since] if since else closed
     start = book_start(book)
-    daily = closed.groupby("d")["net_pnl"].sum()
-    eq = (start + daily.cumsum()).round(2)
-    n = len(closed)
-    return {"book": book, "start": start, "equity": round(acct.capital, 2), "cash_free": round(acct.cash_free, 2),
-            "open_value": round(acct.open_value, 2), "open_risk": round(acct.open_risk, 2),
-            "net_total": round(float(closed["net_pnl"].sum()), 2) if n else 0.0,
-            "charges_total": round(float(closed["charges"].fillna(0).sum()), 2) if n else 0.0,
-            "trades": n, "win_pct": round(float((closed["net_pnl"] > 0).mean() * 100), 1) if n else None,
-            "mood": acct.mood, "ceiling": acct.exposure_ceiling,
-            "equity_curve": [{"d": d, "equity": v} for d, v in eq.items()]}
+
+    def stats(df: pd.DataFrame) -> dict:
+        n = len(df)
+        return {"trades": n,
+                "net_total": round(float(df["net_pnl"].sum()), 2) if n else 0.0,
+                "charges_total": round(float(df["charges"].fillna(0).sum()), 2) if n else 0.0,
+                "win_pct": round(float((df["net_pnl"] > 0).mean() * 100), 1) if n else None}
+
+    def curve(df: pd.DataFrame) -> list[dict]:
+        eq = (start + df.groupby("d")["net_pnl"].sum().cumsum()).round(2)
+        return [{"d": d, "equity": v} for d, v in eq.items()]
+
+    out = {"book": book, "start": start, "equity": round(acct.capital, 2), "cash_free": round(acct.cash_free, 2),
+           "open_value": round(acct.open_value, 2), "open_risk": round(acct.open_risk, 2),
+           **stats(cur), "mood": acct.mood, "ceiling": acct.exposure_ceiling, "equity_curve": curve(cur),
+           "since": since, "history": None}
+    if since and len(old):
+        out["history"] = {**stats(old), "from": str(old["session_date"].min()), "to": str(old["session_date"].max()),
+                          "equity_curve": curve(old)}
+    return out
 
 
 def _last_day(con: sqlite3.Connection, w: str) -> str | None:
@@ -98,7 +114,7 @@ def intraday_day(con: sqlite3.Connection, day: str | None = None) -> dict:
         problems.append(f"{causes['wrong_direction']} losses never moved in our favour: entry signals were wrong")
     cap_hits = sum(v for k, v in blocked.items() if "entries a day" in k)
     if cap_hits:
-        problems.append(f"{cap_hits} signals came after the daily entry limit was used up")
+        problems.append(f"{cap_hits} idea{'' if cap_hits == 1 else 's'} came after the daily trade limit was used up")
     if any(a["kind"] == "killswitch" for a in alerts):
         problems.append("Price feed problem: the kill switch paused new entries during the day")
     if not trades:
