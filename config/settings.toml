@@ -171,4 +171,6 @@ state_dir = "~/tradelab-state"
 runner = "laptop"
 heartbeat_minutes = 5
 stale_minutes = 12
-phone_wait_until = "09:14"      # the phone claims an empty day only after this (laptop starts 09:10)
+primary = "phone"               # who trades by default (14 Dec 2026: user chose phone); the other device is the backup
+backup_wait_until = "09:20"     # the backup claims an empty day only after this, giving the primary time to start
+phone_wait_until = "09:14"      # old setting, used only when primary = "laptop"

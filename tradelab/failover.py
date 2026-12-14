@@ -42,7 +42,8 @@ def cfg() -> dict:
             "runner": os.environ.get("TRADELAB_RUNNER") or c.get("runner", "laptop"),
             "heartbeat_minutes": float(c.get("heartbeat_minutes", 5)),
             "stale_minutes": float(c.get("stale_minutes", 12)),
-            "phone_wait_until": c.get("phone_wait_until", "09:14")}
+            "phone_wait_until": c.get("phone_wait_until", "09:14"),
+            "primary": c.get("primary", "laptop"), "backup_wait_until": c.get("backup_wait_until", "09:20")}
 
 
 def enabled() -> bool:
@@ -307,8 +308,9 @@ def run(role: str | None = None, d: date | None = None) -> str:
             continue
         pull()
         lease = read_lease(d)
-        if lease is None and me == "phone" and now().strftime("%H:%M") < c["phone_wait_until"]:
-            _time.sleep(60)                      # laptop first: give it time to claim the day
+        wait_until = c["phone_wait_until"] if c["primary"] == "laptop" else c["backup_wait_until"]
+        if lease is None and me != c["primary"] and now().strftime("%H:%M") < wait_until:
+            _time.sleep(60)                      # primary first: give it time to claim the day
             continue
         if decide(lease, me) == "standby":
             with session() as con:          # keep a fresh copy of the other device's trades while waiting
