@@ -76,6 +76,29 @@ def fetch_feeds() -> list[dict]:
 
 MAX_ARTICLES = 80
 fetch_article = None   # tests replace this; None -> _fetch_article
+# AI news reading: a Claude cloud task (your Claude plan, no API cost) reads the full articles each weekday at
+# 08:15 IST, judges each story (good/bad, how big, new or already known) and saves the scores to this file.
+AI_URL = "https://raw.githubusercontent.com/rajasethuram/nse-paper-trading-lab/claude/news-ai/news_ai/{d}.json"
+
+
+def ai_scores(d: date) -> list[dict]:
+    """Today's AI-read news scores, or [] if the cloud task has not written them (keyword scoring is used then)."""
+    try:
+        r = httpx.get(AI_URL.format(d=d.isoformat()), timeout=15)
+        if r.status_code != 200:
+            return []
+        data = r.json()
+        rows = data.get("stocks", []) if isinstance(data, dict) else data
+        out = []
+        for x in rows:
+            sym = str(x.get("symbol", "")).upper().strip()
+            sc = float(x.get("score", 0))
+            if sym and -3 <= sc <= 3:
+                out.append({"symbol": sym, "score": sc, "reason": str(x.get("reason", ""))[:200],
+                            "new": bool(x.get("new", True)), "link": str(x.get("link", ""))[:300]})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _fetch_article(url: str) -> str:
@@ -255,7 +278,8 @@ def _target(text: str, price: float | None) -> dict | None:
 # ------------------------------------------------------------------ scan
 
 def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict] | None = None,
-         filings: list[dict] | None = None, gaps: dict | None = None) -> list[dict]:
+         filings: list[dict] | None = None, gaps: dict | None = None,
+         ai: list[dict] | None = None) -> list[dict]:
     """Build today's news watch list. Safe to re-run (updates the rows)."""
     from .data import store
     from .market import IST, previous_trading_day
@@ -331,6 +355,16 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
         f = slot(sym)
         f["score"] += tone
         f["filings"].append({"time": fl["time"], "subject": fl["subject"][:120], "tone": tone})
+    if ai is None:
+        ai = ai_scores(d) if online else []
+    for a in ai:                                             # AI read the whole article: its judgement wins
+        if a["symbol"] not in liq:
+            continue
+        f = slot(a["symbol"])
+        f["score"] = a["score"] if a["new"] else a["score"] / 2   # old, already-known news moves price less
+        f["mentions"] = max(f["mentions"], 1)
+        f["headlines"].insert(0, {"source": "AI read", "title": a["reason"], "tone": a["score"], "link": a["link"],
+                                  "full": True, "new": a["new"]})
     for sym, g in gaps.items():
         if sym in found and g.get("gap_pct") is not None:
             found[sym]["gap_pct"] = float(g["gap_pct"])
@@ -345,7 +379,7 @@ def scan(con: sqlite3.Connection, d: date, online: bool = True, items: list[dict
     from .db import kv_set
     kv_set(con, f"news_stats_{d}", json.dumps({"headlines_read": len(items),
                                               "articles_read": sum(1 for v in bodies.values() if v), "sources": sorted({i["source"] for i in items}),
-                                              "filings_read": len(filings), "stocks": len(found),
+                                              "filings_read": len(filings), "stocks": len(found), "ai_read": len(ai),
                                               "price_date": last}))
     log(con, "info", "news", f"morning scan {d}: {len(items)} headlines, {len(filings)} filings, "
                              f"{len(found)} stocks in the news")

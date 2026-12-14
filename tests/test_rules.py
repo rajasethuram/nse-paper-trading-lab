@@ -169,6 +169,27 @@ def test_news_scan_scores_headlines_offline():
     con.close()
 
 
+def test_news_ai_score_overrides_keywords():
+    from datetime import date
+    from tradelab.db import connect
+    from tradelab import news
+    con = connect()
+    for sym in ("NEWSCO", "OLDCO"):
+        con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
+                    "turnover,trades,isin) VALUES (?, '2032-01-05','EQ',100,101,99,100,100,1,9e8,1,'INE1')", (sym,))
+    items = [{"source": "T", "title": "NEWSCO profit jumps", "desc": "", "link": "x", "published": ""}]
+    ai = [{"symbol": "NEWSCO", "score": -2, "reason": "profit up but below estimates", "new": True, "link": "x"},
+          {"symbol": "OLDCO", "score": 2, "reason": "order already reported last week", "new": False, "link": "y"},
+          {"symbol": "NOTLIQUID", "score": 3, "reason": "x", "new": True, "link": "z"}]
+    rows = {r["symbol"]: r for r in news.scan(con, date(2032, 1, 7), online=False, items=items, filings=[], gaps={},
+                                              ai=ai)}
+    assert rows["NEWSCO"]["score"] == -2                      # keywords said +1, AI read the article: -2
+    assert rows["OLDCO"]["score"] == 1                        # already-known news counts half
+    assert "NOTLIQUID" not in rows
+    con.commit()
+    con.close()
+
+
 def test_news_target_from_headline():
     from tradelab import news
     assert news._target("Buy NEWSCO, target price of Rs 1,250: analyst", 1000)["target"] == 1250
