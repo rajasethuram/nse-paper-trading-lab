@@ -92,6 +92,13 @@ def market_day_view(day: str) -> dict:
         return viz.market_day(con, day)
 
 
+@app.get("/api/swing-timeline")
+def swing_timeline_view() -> dict:
+    from . import viz
+    with session() as con:
+        return viz.swing_timeline(con)
+
+
 @app.get("/api/replay-day")
 def replay_day_view(day: str | None = None) -> dict:
     from . import viz

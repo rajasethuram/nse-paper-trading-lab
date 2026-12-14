@@ -147,9 +147,11 @@
   .tlnow{text-align:right;font-variant-numeric:tabular-nums}.tlnow b{font-size:24px}
   .tlgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px}
   #tl-wrap{position:relative}#tl{width:100%;display:block;cursor:crosshair}
-  #tl .bar{cursor:pointer;transition:opacity .15s}#tl .bar:hover{stroke:#fff;stroke-width:1.5}
-  #tl.dim .lane:not(.sel) .bar{opacity:.35}
-  #tl-tip{position:absolute;pointer-events:none;background:#1b1e26;border:1px solid #39405a;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:4}
+  #tl .bar,#st .bar{cursor:pointer;transition:opacity .15s}#tl .bar:hover,#st .bar:hover{stroke:#fff;stroke-width:1.5}
+  #tl.dim .lane:not(.sel) .bar,#st.dim .lane:not(.sel) .bar{opacity:.35}
+  #st{width:100%;display:block;cursor:crosshair}
+  #sb-list tr{cursor:pointer}#sb-list tr.sel td{background:#1d2230}
+  #tl-tip,.tltip{position:absolute;pointer-events:none;background:#1b1e26;border:1px solid #39405a;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:4}
   .focus{background:#15171b;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:300px}
   .focus .fc{height:220px;position:relative}
   .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;flex-wrap:wrap}
@@ -432,33 +434,26 @@
 
 <section id="swing" hidden><main>
   <div class="card c12 hero">
-    <div class="daybar"><select id="sb-week" class="pick" aria-label="pick a week" style="font-size:15px;font-weight:600"></select><span class="sub">Swing trades: held for days or weeks. "Sold" and the week numbers follow this week.</span></div>
+    <div class="dstrip"><b style="min-width:0">Week</b><div class="dchips" id="sw-weeks"></div></div>
     <h1 id="sb-head">Loading…</h1>
-    <ul class="say" id="sb-say"></ul>
-    <div class="kpis" id="sb-kpi"></div>
+    <div class="pills" id="sb-pills"></div>
+    <select id="sb-week" hidden aria-hidden="true"></select>
   </div>
-  <div class="card c12"><h2>Holding now</h2><div class="tcards" id="sb-cards"></div>
-    <div class="sub" style="margin-top:10px">Prices are from the last close. Dot = where the price is between stop-loss (left) and target (right). Tap a card for the full chart.</div></div>
-  <div class="card c12"><h2>Sold this week</h2><div class="tcards" id="sb-xcards"></div></div>
-  <div class="card c6"><h2>Swing money, all days</h2><svg id="sb-curve" viewBox="0 0 800 200" width="100%" preserveAspectRatio="none"></svg>
-    <div class="sub" id="sb-sub"></div><div class="row" id="sb-stats" style="margin-top:10px"></div><div class="big" id="sb-eq" hidden></div></div>
-  <div class="card c6"><h2>Profit / loss calendar</h2>
-    <div class="calbar">
-      <button id="scl-prev" aria-label="previous month">‹</button>
-      <select id="scl-month" aria-label="month"></select>
-      <select id="scl-year" aria-label="year"></select>
-      <button id="scl-next" aria-label="next month">›</button>
-      <span class="sub" id="scl-total" style="margin-left:auto"></span>
-    </div>
-    <div class="cal" id="scl"></div>
-    <div class="sub" style="margin-top:8px"><span class="lg" style="background:var(--up)"></span>profit <span class="lg" style="background:var(--down)"></span>loss (on the day a stock was sold) · tap a day to open that week</div>
+  <div class="card c12">
+    <div class="tlbar"><button class="play" id="st-play" title="Play the swing book day by day">▶</button>
+      <div><b style="font-size:15px">Every swing trade, day by day</b><div class="sub">Each bar is one stock, from the day it was bought to the day it was sold (or today). Shaded = the week you picked. Click a bar.</div></div>
+      <span style="flex:1"></span><div class="tlnow" id="st-now"></div></div>
+    <div class="tlgrid"><div id="st-wrap" style="position:relative"><svg id="st"></svg><div id="st-tip" class="tltip" hidden></div></div><div class="focus" id="st-focus"><div class="empty">Click a trade.</div></div></div>
   </div>
-  <div class="card c12"><details class="fold"><summary>More detail for experts: tables, skipped ideas</summary>
-    <div id="sb-sum" class="row" style="margin:12px 0"></div><div id="sb-problems" hidden></div>
-    <div class="sub" style="margin-top:12px">Holding now (table)</div><div id="sb-open"></div>
-    <div class="sub" style="margin-top:12px">Sold this week (table)</div><div id="sb-exits"></div>
-    <div class="sub" style="margin-top:12px">Bought this week</div><div id="sb-entries"></div>
-    <div class="sub" style="margin-top:12px">Why ideas were skipped</div><div id="sb-blocked"></div></details></div>
+  <div class="card c12">
+    <div class="tabs" id="sb-tabs"><button data-t="list" class="on">All swing trades</button><button data-t="skip">Skipped ideas this week</button><button data-t="acct">Account &amp; history</button></div>
+    <div data-p="list" id="sb-list"></div>
+    <div data-p="skip" hidden><div id="sb-blocked"></div></div>
+    <div data-p="acct" hidden>
+      <div class="big" id="sb-eq" hidden></div><div class="sub" id="sb-sub" style="margin:6px 0"></div>
+      <svg id="sb-curve" viewBox="0 0 800 200" width="100%" height="200" preserveAspectRatio="none"></svg>
+      <div class="row" id="sb-stats" style="margin-top:10px"></div></div>
+  </div>
 </main></section>
 
 <section id="lab" hidden><main>
@@ -675,7 +670,6 @@ function bookCal(px, book, onPick, emptyTxt){
   return {C, draw, async load(){ C.data=Object.fromEntries((await get("/api/calendar?book="+book)).map(c=>[c.d,c])); draw(); },
           mark(d){ if(C.init && C.sel!==d){ C.sel=d; draw(); } }};
 }
-const SCAL = bookCal("scl","swing", d=>{ loadSwing(d); document.getElementById("sb-head").scrollIntoView({behavior:"smooth",block:"start"}); }, "No swing trades this month");
 
 // ---------- trade cards with mini charts ----------
 let CARD_DAY = null;
@@ -956,35 +950,152 @@ async function loadReplay(day, run){
   IB.rrDay = day; showReplay(rr);
 }
 
+// ================= Swing trades: week strip + day-by-day timeline + focus =================
+const SW = {R:null, A:null, T:null, week:null, sel:null, playing:false, chart:null, geo:null, curve:[]};
+const SCAL = { async load(){}, mark(){} };
 async function loadSwing(day){
-  const D = await get("/api/book/swing"+(day?"?day="+day:"")), R=D.review;
-  bookHead("sb", D.account);
-  const sel=document.getElementById("sb-week");
-  if(!sel.options.length){ sel.innerHTML=(R.weeks||[]).map(w=>`<option value="${w}">Week of ${fdate(w)}</option>`).join(""); sel.onchange=()=>loadSwing(sel.value); }
-  sel.value=R.week[0];
-  const S=R.summary, A=D.account, held=R.open.reduce((x,o)=>x+o.qty*(o.last??o.entry),0), upnl=R.open.reduce((x,o)=>x+(o.unrealised||0),0);
-  document.getElementById("sb-head").innerHTML = R.open.length ? `Holding ${R.open.length} stock${R.open.length>1?"s":""} worth ${inr(held)}. Right now ${upnl>=0?"up":"down"} <span class="${sign(upnl)}">${inr(Math.abs(upnl))}</span>.`
-    : "Not holding any swing trades right now.";
-  const say = [["📅", `This week (to ${fdate(R.week[1])}): bought <b>${S.entries}</b>, sold <b>${S.exits}</b> (${S.wins} made money) → booked ${money(S.realised)}.`]];
+  swPlay(false);
+  const [B, T] = await Promise.all([get("/api/book/swing"+(day?"?day="+day:"")), get("/api/swing-timeline")]);
+  const R = B.review; SW.R = R; SW.A = B.account; SW.T = T; SW.week = R.week;
+  bookHead("sb", B.account);
+  T.trades.forEach((t,i)=>{ t.i = i; t.o = R.open.find(o=>o.symbol===t.symbol && o.entry_date===t.entry_date) || null; });
+  // week chips: booked profit of each week
+  document.getElementById("sw-weeks").innerHTML = [...(R.weeks||[])].sort().map(w=>{
+    const end = new Date(new Date(w+"T12:00:00").getTime()+6*864e5).toISOString().slice(0,10);
+    const sold = T.trades.filter(t=>t.exit_date && t.exit_date>=w && t.exit_date<=end), v = sold.reduce((a,t)=>a+(t.net_pnl||0),0);
+    const bought = T.trades.filter(t=>t.entry_date>=w && t.entry_date<=end).length, col = !sold.length?"139,144,152":v>=0?"63,191,127":"229,83,75";
+    return `<div class="dchip${w===R.week[0]?" on":""}" data-w="${w}" title="${bought} bought, ${sold.length} sold">
+      <span style="position:absolute;inset:0;background:rgba(${col},${sold.length?Math.min(.6,.12+Math.abs(v)/20000):.08})"></span>
+      <div style="position:relative"><div class="w">${new Date(w+"T12:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</div><div class="v">${sold.length?kfmt(v):bought+" bought"}</div></div></div>`; }).join("");
+  document.querySelectorAll("#sw-weeks .dchip").forEach(el=>el.onclick=()=>loadSwing(el.dataset.w));
+  // headline = now; pills = the picked week
+  const S = R.summary, held = R.open.reduce((x,o)=>x+o.qty*(o.last??o.entry),0), upnl = R.open.reduce((x,o)=>x+(o.unrealised||0),0);
+  document.getElementById("sb-head").innerHTML = R.open.length ? `Holding ${R.open.length} stock${R.open.length>1?"s":""} worth ${inr(held)}, ${upnl>=0?"up":"down"} <span class="${sign(upnl)}">${inr(Math.abs(upnl))}</span> on them so far.` : "Not holding any swing trades right now.";
+  const pills = [["", `Week of ${fdate(R.week[0])}: bought <b>${S.entries}</b>, sold <b>${S.exits}</b> (${S.wins} won) · booked ${money(S.realised)}`]];
   const near = R.open.filter(o=>o.to_stop_pct!=null && o.to_stop_pct<3);
-  if(near.length) say.push(["🛑", `Close to stop-loss (under 3% away): <b>${near.map(o=>esc(o.symbol)).join(", ")}</b>.`]);
-  (R.problems||[]).forEach(p=>say.push(["⚠️", esc(p.replace(/Time machine said/,"Past odds said"))]));
-  document.getElementById("sb-say").innerHTML = sayList(say);
-  document.getElementById("sb-kpi").innerHTML = kpi([["Swing money", inr(A.equity)], ["Since start", money(A.equity-A.start)], ["In open trades", inr(A.open_value)], ["Cash not in use", inr(A.cash_free)], ["Win rate", A.win_pct==null?"—":A.win_pct+"%"]]);
-  renderCards("sb-cards", R.open, "Not holding anything.");
-  renderCards("sb-xcards", R.exits, "Nothing sold this week.");
-  document.getElementById("sb-sum").innerHTML=[["Booked profit",money(S.realised)],["Profit on open trades",money(S.unrealised)],
-    ["Bought",S.entries],["Closed",`${S.exits} (${S.wins} won)`],["Open",S.open]].map(([a,b])=>`<div><div class="sub">${a}</div><div style="font-size:18px">${b}</div></div>`).join("");
-  document.getElementById("sb-problems").innerHTML=probs(R.problems);
-  document.getElementById("sb-open").innerHTML=table([["Stock",o=>`<a href="#chart/${encodeURIComponent(o.symbol)}"><b>${esc(o.symbol)}</b></a>`],["Why bought",o=>nice(o.setup)],["Bought",o=>`${esc(o.entry_date)} @ ${inr(o.entry,2)}`],
-    ["Last close",o=>`${inr(o.last,2)} <span class="sub">${esc(o.last_date||"")}</span>`],["Stop",o=>`${inr(o.stop,2)} <span class="sub">${o.to_stop_pct}% away</span>`],
-    ["Target",o=>`${inr(o.target,2)} <span class="sub">${o.to_target_pct}% to go</span>`],["Days",o=>`${o.days_held} of ${o.max_days??"—"}`],
-    ["Profit now",o=>money(o.unrealised)],["Past odds",o=>esc(o.time_machine||"—")]], R.open);
-  document.getElementById("sb-exits").innerHTML=table([["Stock",x=>`<a href="#chart/${encodeURIComponent(x.symbol)}"><b>${esc(x.symbol)}</b></a>`],["Why bought",x=>nice(x.setup)],["Bought",x=>`${x.entry_time.slice(0,10)} @ ${inr(x.entry_price,2)}`],
-    ["Sold",x=>`${x.exit_time.slice(0,10)} @ ${inr(x.exit_price,2)}`],["Why",x=>esc(EXIT_WORDS[x.exit_reason]||x.exit_reason)],["Net",x=>money(x.net_pnl)]], R.exits);
-  document.getElementById("sb-entries").innerHTML=table([["Stock",x=>`<a href="#chart/${encodeURIComponent(x.symbol)}"><b>${esc(x.symbol)}</b></a>`],["Why bought",x=>nice(x.setup)],["Qty",x=>x.qty],
-    ["Bought",x=>`${x.entry_time.slice(0,10)} @ ${inr(x.entry_price,2)}`],["Stop",x=>inr(x.stop,2)],["Target",x=>inr(x.target,2)],["Status",x=>esc(x.status)]], R.entries);
-  document.getElementById("sb-blocked").innerHTML=reasons(R.blocked_reasons);
+  if(near.length) pills.push(["warn", `🛑 Now, close to stop-loss: <b>${near.map(o=>esc(o.symbol)).join(", ")}</b>`]);
+  (R.problems||[]).filter(p=>!/close to the stop/i.test(p)).forEach(p=>pills.push(["warn", "⚠️ "+(/unfavourable at entry/.test(p)?"Now holding: ":"")+esc(p.replace(/Time machine said/,"past odds said"))]));
+  document.getElementById("sb-pills").innerHTML = pills.map(([c,t])=>`<span class="pill ${c}">${t}</span>`).join("");
+  { const g={}; (R.blocked_reasons||[]).forEach(([k,n])=>{ const r=skipReason(k); g[r]=(g[r]||0)+n; });
+    document.getElementById("sb-blocked").innerHTML = Object.keys(g).length ? table([["Reason",x=>esc(x[0])],["Ideas",x=>x[1]]], Object.entries(g).sort((a,b)=>b[1]-a[1])) : '<div class="empty">None skipped.</div>'; }
+  swList(); swTimeline();
+  const pick = T.trades.filter(t=>!t.exit_date).sort((a,b)=>Math.abs(b.o?.unrealised||0)-Math.abs(a.o?.unrealised||0))[0] || T.trades[T.trades.length-1];
+  if(pick) swFocus(pick.i);
+}
+function swVal(t, d){            // profit of one trade on day d (open: at that day's close; sold: final)
+  if(d < t.entry_date) return null;
+  if(t.exit_date && d >= t.exit_date) return t.net_pnl;
+  const cl = SW.T.closes[t.symbol]||{}; let c = cl[d];
+  if(c==null){ const ks = Object.keys(cl).filter(k=>k<=d).sort(); c = ks.length ? cl[ks[ks.length-1]] : t.entry_price; }
+  return (c - t.entry_price)*t.qty;
+}
+function swList(){
+  const T = SW.T.trades;
+  document.getElementById("sb-list").innerHTML = T.length ? table([
+    ["Stock", t=>`<b>${esc(t.symbol)}</b>${t.exit_date?"":' <span class="chip pending">holding</span>'}`],
+    ["Buy method", t=>nice(t.setup)+(t.status==="open" && SW_OFF.includes(t.setup)?' <span class="chip blocked">method now off</span>':"")],
+    ["Bought", t=>`${fdate(t.entry_date)}<div class="sub">₹${f2(t.entry_price)} × ${t.qty}</div>`],
+    ["Sold / now", t=>t.exit_date ? `${fdate(t.exit_date)}<div class="sub">₹${f2(t.exit_price)} · ${esc(EXIT_WORDS[t.exit_reason]||t.exit_reason||"")}</div>`
+        : t.o ? `last ₹${f2(t.o.last)}<div class="sub">day ${t.o.days_held} of ${t.o.max_days??"—"} · ${t.o.to_stop_pct}% above stop</div>` : "—"],
+    ["Profit", t=>t.exit_date ? `<b>${money(t.net_pnl)}</b><div class="sub">after charges</div>` : `<b>${money(t.o?.unrealised)}</b><div class="sub">now, before selling</div>`]], T)
+    : '<div class="empty">No swing trades yet.</div>';
+  document.querySelectorAll("#sb-list tr:has(td)").forEach((tr,i)=>tr.onclick=()=>{ swFocus(i); document.getElementById("st").scrollIntoView({behavior:"smooth",block:"center"}); });
+}
+const SW_OFF = ["swing_bb_squeeze","swing_ma_cross_5_20","swing_rsi_regime","swing_candle_confluence"];
+function swTimeline(){
+  const T = SW.T, svg = document.getElementById("st"), D = T.days, N = Math.max(1, D.length);
+  const W = svg.parentElement.clientWidth || 800, L = 96, Rp = 74, top = 22, band = 110, lane = 24, H = top+band+18+Math.max(1,T.trades.length)*lane+26;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H+"px";
+  const cw = (W-L-Rp)/N, x = i => L + (i+.5)*cw, ix = d => { const k = D.indexOf(d); return k<0 ? (d < D[0] ? 0 : N-1) : k; };
+  SW.geo = {W,L,Rp,top,band,lane,H,cw,x,N};
+  SW.curve = D.map(d=>{ let s=0; T.trades.forEach(t=>{ const v=swVal(t,d); if(v!=null) s+=v; }); return s; });
+  const lo = Math.min(0,...SW.curve), hi = Math.max(0,...SW.curve), sp = (hi-lo)||1, y = v => top+band-(v-lo)/sp*band;
+  SW.y = y;
+  let g = `<defs><clipPath id="stclip"><rect id="stclipr" x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>`;
+  const w0 = SW.week[0], w1 = SW.week[1], wd = D.filter(d=>d>=w0 && d<=w1);
+  if(wd.length) g += `<rect x="${x(ix(wd[0]))-cw/2}" y="${top-8}" width="${wd.length*cw}" height="${H-top-18}" fill="rgba(124,140,255,.07)" rx="6"/>`;
+  D.forEach((d,i)=>{ g += `<line x1="${x(i)-cw/2}" x2="${x(i)-cw/2}" y1="${top}" y2="${H-20}" stroke="#202329"/><text x="${x(i)}" y="${H-6}" fill="var(--mute)" font-size="11" text-anchor="middle">${new Date(d+"T12:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric"})}</text>`; });
+  g += `<text x="${L-8}" y="${top+12}" fill="var(--mute)" font-size="11" text-anchor="end">Profit</text><text x="${L-8}" y="${top+26}" fill="var(--mute)" font-size="11" text-anchor="end">so far</text>`;
+  g += `<line x1="${L}" x2="${W-Rp}" y1="${y(0)}" y2="${y(0)}" stroke="#3a3f4b" stroke-dasharray="3 4"/><text x="${W-Rp+6}" y="${y(0)+4}" fill="var(--mute)" font-size="11">₹0</text>`;
+  const pts = SW.curve.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  g += `<g clip-path="url(#stclip)"><polyline fill="none" stroke="#c9cffb" stroke-width="2" points="${pts}"/>${SW.curve.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${v>=0?"#3fbf7f":"#e5534b"}"/>`).join("")}</g>`;
+  const endv = SW.curve[SW.curve.length-1]||0;
+  g += `<text x="${W-Rp+6}" y="${y(endv)+4}" font-size="12" font-weight="700" fill="${endv>=0?"var(--up)":"var(--down)"}">${kfmt(endv)}</text>`;
+  const vals = T.trades.map(t=>t.exit_date ? t.net_pnl : (t.o?.unrealised ?? swVal(t, D[D.length-1])) ), mx = Math.max(500, ...vals.map(v=>Math.abs(v||0)));
+  g += `<g clip-path="url(#stclip)">` + T.trades.map((t,i)=>{ const yy = top+band+18+i*lane, a = x(ix(t.entry_date))-cw/2+3, b = x(ix(t.exit_date||D[D.length-1]))+cw/2-3, v = vals[i]||0;
+    const col = v>=0?"63,191,127":"229,83,75", open = !t.exit_date;
+    return `<g class="lane" data-i="${i}"><rect class="bar" data-i="${i}" x="${a}" y="${yy+3}" width="${Math.max(6,b-a)}" height="${lane-7}" rx="4" fill="rgba(${col},${(.35+Math.abs(v)/mx*.6).toFixed(2)})" ${open?'stroke="rgba(255,255,255,.35)" stroke-dasharray="4 3"':""}/>
+      <text x="${b+6}" y="${yy+lane/2+4}" font-size="11" font-weight="600" fill="${v>=0?"var(--up)":"var(--down)"}">${(v>=0?"+":"−")+"₹"+f2(Math.abs(Math.round(v)))}${open?" now":""}</text></g>`; }).join("") + `</g>`;
+  g += T.trades.map((t,i)=>`<text x="${L-8}" y="${top+band+18+i*lane+lane/2+4}" font-size="11.5" text-anchor="end" fill="var(--ink)" data-i="${i}" style="cursor:pointer">${esc(t.symbol)}</text>`).join("");
+  g += `<line id="st-cur" x1="0" x2="0" y1="${top}" y2="${H-20}" stroke="#7c8cff" stroke-width="1.2" opacity="0"/>`;
+  svg.innerHTML = g; swNow(null);
+}
+function swNow(k){
+  const el = document.getElementById("st-now"), D = SW.T.days; if(!D.length){ el.innerHTML=""; return; }
+  const i = k==null ? D.length-1 : k, v = SW.curve[i], hold = SW.T.trades.filter(t=>t.entry_date<=D[i] && (!t.exit_date || t.exit_date>D[i])).length;
+  el.innerHTML = `<div class="sub">${k==null?"Total so far":fdate(D[i])} · sold + ${hold} holding</div><b class="${sign(v)}">${(v>=0?"+":"−")}₹${f2(Math.abs(Math.round(v)))}</b>`;
+}
+function swCursor(k){ const c = document.getElementById("st-cur"); if(!c) return;
+  if(k==null){ c.setAttribute("opacity",0); swNow(null); return; }
+  const X = SW.geo.x(k); c.setAttribute("x1",X); c.setAttribute("x2",X); c.setAttribute("opacity",1); swNow(k); }
+(function swEvents(){
+  const svg = document.getElementById("st"), tip = document.getElementById("st-tip");
+  svg.addEventListener("mousemove", e=>{ if(!SW.geo || SW.playing) return; const r = svg.getBoundingClientRect(), G = SW.geo, px = (e.clientX-r.left)/r.width*G.W;
+    if(px<G.L || px>G.W-G.Rp){ swCursor(null); tip.hidden=true; return; }
+    swCursor(Math.max(0, Math.min(G.N-1, Math.floor((px-G.L)/G.cw))));
+    const b = e.target.closest(".bar"); if(b){ const t = SW.T.trades[b.dataset.i];
+      tip.innerHTML = `<b>${esc(t.symbol)}</b> · ${esc(SETUP_NAMES[t.setup]||t.setup)}<br>${fdate(t.entry_date)} → ${t.exit_date?fdate(t.exit_date)+" · "+esc(EXIT_WORDS[t.exit_reason]||""):"still holding"}`;
+      tip.hidden=false; tip.style.left = Math.min(r.width-240, e.clientX-r.left+12)+"px"; tip.style.top = (e.clientY-r.top+12)+"px"; } else tip.hidden=true; });
+  svg.addEventListener("mouseleave", ()=>{ if(!SW.playing) swCursor(null); tip.hidden=true; });
+  svg.addEventListener("click", e=>{ const b = e.target.closest("[data-i]"); if(b) swFocus(+b.dataset.i); });
+  document.getElementById("st-play").onclick = ()=>swPlay();
+  document.querySelectorAll("#sb-tabs button").forEach(b=>b.onclick=()=>{
+    document.querySelectorAll("#sb-tabs button").forEach(x=>x.classList.toggle("on",x===b));
+    document.querySelectorAll("#swing [data-p]").forEach(p=>p.hidden = p.dataset.p!==b.dataset.t);
+    if(b.dataset.t==="acct") drawCurve("sb-curve", SW.A.start, SW.A.equity_curve); });
+  let rt; addEventListener("resize", ()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(!document.getElementById("swing").hidden && SW.T){ swTimeline(); if(SW.sel!=null) swMark(SW.sel); } }, 250); });
+})();
+function swPlay(on){
+  SW.playing = on ?? !SW.playing; const btn = document.getElementById("st-play"); btn.textContent = SW.playing ? "⏸" : "▶";
+  const clip = document.getElementById("stclipr"); if(!SW.T || !clip) return;
+  if(!SW.playing){ clip.setAttribute("width", SW.geo.W); return; }
+  const G = SW.geo, per = 900; let t0 = null;
+  const step = now => { if(!SW.playing) return; t0 ??= now; const f = (now-t0)/per, k = Math.min(G.N-1, Math.floor(f));
+    clip.setAttribute("width", G.L + Math.min(G.N, f)*G.cw); swCursor(k);
+    if(f < G.N) requestAnimationFrame(step); else { SW.playing=false; btn.textContent="▶"; clip.setAttribute("width",G.W); swCursor(null); } };
+  requestAnimationFrame(step);
+}
+function swMark(i){ const svg = document.getElementById("st"); svg.classList.add("dim");
+  svg.querySelectorAll(".lane").forEach(l=>l.classList.toggle("sel", +l.dataset.i===i));
+  document.querySelectorAll("#sb-list tr:has(td)").forEach((r,k)=>r.classList.toggle("sel", k===i)); }
+async function swFocus(i){
+  const t = SW.T.trades[i]; if(!t) return; SW.sel = i; swMark(i);
+  const o = t.o, v = t.exit_date ? t.net_pnl : o?.unrealised, el = document.getElementById("st-focus");
+  const lossNote = t.exit_reason==="mean_reverted" && (t.net_pnl||0)<0 ? `<div class="sub" style="margin-top:4px">Sold at a loss on purpose: this method bets on a quick bounce. The bounce came but stayed below the buy price, so the bet was over. Waiting for a profit was tested and lost more money.</div>` : "";
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div style="font-size:19px;font-weight:700">${esc(t.symbol)}</div><div class="sub">${nice(t.setup)}${t.exit_date?"":" · holding"}</div></div>
+      <div style="text-align:right"><div style="font-size:20px;font-weight:700" class="${sign(v)}">${v==null?"—":(v>=0?"+":"−")+"₹"+f2(Math.abs(v))}</div><div class="sub">${t.exit_date?`after ₹${f2(t.charges||0)} charges`:"profit now"}</div></div></div>
+    <div class="fc" id="sw-fc"></div>
+    <div style="font-size:13px;line-height:1.55">${SETUP_WHY[t.setup]?`<div class="sub">${esc(SETUP_WHY[t.setup])}</div>`:""}
+      Bought <b>${t.qty}</b> shares on <b>${fdate(t.entry_date)}</b> at ₹${f2(t.entry_price)}.
+      ${t.exit_date ? ` Sold on <b>${fdate(t.exit_date)}</b> at ₹${f2(t.exit_price)}: <b>${esc(EXIT_WORDS[t.exit_reason]||t.exit_reason||"")}</b>.${lossNote}`
+        : o ? ` Last close ₹${f2(o.last)}. Day <b>${o.days_held}</b> of ${o.max_days??"—"}. Needs <span class="up">+${o.to_target_pct}%</span> to reach the target; <span class="down">${o.to_stop_pct}%</span> above the stop-loss.` : ""}
+      ${SW_OFF.includes(t.setup) && !t.exit_date ? `<div class="sub" style="margin-top:4px">This method is now switched off: no new buys, but this one runs to its normal exit.</div>` : ""}
+      <div class="sub" style="margin-top:4px">Stop-loss ₹${f2(t.stop)} · target ₹${f2(t.target)}</div></div>
+    <a href="#chart/${encodeURIComponent(t.symbol)}" style="font-weight:600">Open full chart ›</a>`;
+  const C = await get(`/api/chart/${encodeURIComponent(t.symbol)}?tf=1d&days=90`); if(SW.sel!==i) return;
+  const LC = window.LightweightCharts; if(SW.chart){ SW.chart.remove(); SW.chart=null; }
+  SW.chart = LC.createChart(document.getElementById("sw-fc"), {autoSize:true, layout:{background:{color:"#15171b"}, textColor:"#8b9098", attributionLogo:false},
+    grid:{vertLines:{visible:false}, horzLines:{color:"#1e2126"}}, timeScale:{borderColor:"#24272d"}, rightPriceScale:{borderColor:"#24272d"},
+    handleScroll:false, handleScale:false, localization:{priceFormatter:x=>"₹"+f2(x)}});
+  const s = SW.chart.addSeries(LC.CandlestickSeries, {upColor:"#3fbf7f", downColor:"#e5534b", borderVisible:false, wickUpColor:"#3fbf7f", wickDownColor:"#e5534b",
+    autoscaleInfoProvider: f=>{ const r=f(); if(!r) return r; r.priceRange.minValue=Math.min(r.priceRange.minValue,t.stop); r.priceRange.maxValue=Math.max(r.priceRange.maxValue,t.target); return r; }});
+  s.setData(C.candles);
+  s.createPriceLine({price:t.stop, color:"#e5534b", lineWidth:1, lineStyle:2, title:"stop"});
+  s.createPriceLine({price:t.target, color:"#3fbf7f", lineWidth:1, lineStyle:2, title:"target"});
+  s.createPriceLine({price:t.entry_price, color:"#7c8cff", lineWidth:1, lineStyle:0, title:"bought"});
+  LC.createSeriesMarkers(s, [{time:t.entry_date, position:"belowBar", shape:"arrowUp", color:"#7c8cff", text:"buy"},
+    ...(t.exit_date?[{time:t.exit_date, position:"aboveBar", shape:"arrowDown", color:(t.net_pnl||0)>=0?"#3fbf7f":"#e5534b", text:"sell"}]:[])]);
+  const n = C.candles.length; SW.chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-65), to:n+2});
 }
 
 const SETUP_NAMES = {
@@ -1833,7 +1944,8 @@ function route(){
   if(id==="home" && HOME_DAY) setTimeout(()=>loadBubbles(HOME_DAY).catch(e=>console.log(e)), 50);
   if(id!=="replay" && RP.playing) rpPlay(false);
   if(id==="chart"){ if(!CH.chart || (arg && decodeURIComponent(arg)!==CH.sym)) openChart(arg).catch(e=>console.log(e)); }
-  if(id==="swing") SCAL.load().then(()=>loadSwing()).catch(e=>console.log(e));
+  if(id==="swing") loadSwing(SW.week?.[0]).catch(e=>console.log(e));
+  if(id!=="swing" && SW.playing) swPlay(false);
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
   if(id==="lab"){ get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);

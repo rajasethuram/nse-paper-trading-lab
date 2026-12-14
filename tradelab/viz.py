@@ -128,3 +128,31 @@ def market_day(con: sqlite3.Connection, day: str) -> dict:
     if n and n[2]:
         out["nifty"] = {"date": n[0], "close": n[1], "chg": round((n[1] / n[2] - 1) * 100, 2)}
     return out
+
+
+def swing_timeline(con: sqlite3.Connection) -> dict:
+    """Every swing trade with daily closes of its stock, to draw the swing book over days.
+    Raw (unadjusted) closes: trade prices are stored raw too."""
+    trades = [dict(r) for r in con.execute(
+        "SELECT id, symbol, setup, qty, substr(entry_time,1,10) entry_date, entry_price, stop, target, "
+        "substr(exit_time,1,10) exit_date, exit_price, exit_reason, charges, net_pnl, status, plan "
+        "FROM trades WHERE style!='intraday' ORDER BY entry_time, id")]
+    if not trades:
+        return {"days": [], "trades": [], "closes": {}}
+    first = min(t["entry_date"] for t in trades)
+    last = con.execute("SELECT MAX(date) FROM daily_bars").fetchone()[0]
+    days = [r[0] for r in con.execute("SELECT DISTINCT date FROM index_bars WHERE name='Nifty 50' AND date>=? AND date<=? "
+                                      "ORDER BY date", (first, last))]
+    closes: dict[str, dict] = {}
+    for sym in {t["symbol"] for t in trades}:
+        closes[sym] = {d: c for d, c in con.execute(
+            "SELECT date, close FROM daily_bars WHERE symbol=? AND series IN ('EQ','BE') AND date>=? AND date<=? "
+            "ORDER BY date", (sym, first, last))}
+    nifty = {d: c for d, c in con.execute("SELECT date, close FROM index_bars WHERE name='Nifty 50' AND date>=? "
+                                          "AND date<=?", (first, last))}
+    for t in trades:
+        try:
+            t["max_days"] = int(json.loads(t.pop("plan") or "{}").get("max_days", 20))
+        except (ValueError, TypeError):
+            t["max_days"] = None
+    return {"days": days, "trades": trades, "closes": closes, "nifty": nifty, "last": last}
