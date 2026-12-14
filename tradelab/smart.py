@@ -318,7 +318,9 @@ def probability(book: str, feat: list[float] | None) -> tuple[float, float] | No
 
 
 # ------------------------------------------------------------------ weekly jobs
-def run_swing(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=None) -> dict:
+def run_swing(con, n_symbols: int = 120, sessions: int = 500, step: int = 1, progress=None) -> dict:
+    # step=1: test every trading day. Every 3rd day (step=3) gave results that flipped from profit to loss when
+    # a few new days shifted which third was sampled (14 Dec 2026: PF 1.20 -> 0.74 on the same code).
     from . import backtest_swing
     from .db import kv_set
     res = backtest_swing.run(con, n_symbols=n_symbols, sessions=sessions, step=step, progress=progress,

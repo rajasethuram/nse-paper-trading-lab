@@ -43,15 +43,18 @@ feed_fail_ratio = 0.5              # kill switch: under half the price feed arri
 feed_fail_loops = 3                # ...for 3 checks in a row pauses new entries (exits keep running)
 
 [swing]
-# switched off after the 2-year test (lost in both halves, 12 Dec 2026); remove a name to switch it back on
-disabled_setups = ["swing_bb_squeeze", "swing_ma_cross_5_20", "swing_rsi_regime"]
-# 4 rules that passed both halves of the 2-year test (12 Dec 2026: older PF 1.20, unseen PF 1.27):
+# switched off after the 2-year test (lost in both halves, 12 Dec 2026); remove a name to switch it back on.
+# swing_candle_confluence added 14 Dec 2026: lost in both halves with the live rules (every day tested: PF 0.28 / 0.24).
+disabled_setups = ["swing_bb_squeeze", "swing_ma_cross_5_20", "swing_rsi_regime", "swing_candle_confluence"]
+# 4 rules + trailing exit. NOT a proven edge. The 12 Dec claim (older PF 1.20, unseen PF 1.27) tested only every
+# 3rd day and did not hold: re-tested on every day (14 Dec 2026) the 4 rules give PF 0.93 / 1.03.
 # target at least min_move_pct away, stock beating Nifty over 63 sessions, Nifty above its 50-day average,
 # then let winners run (break-even at +1R, trail 2.5 ATR behind the high, time limit x2). false = old behaviour.
 four_rules = true
 min_move_pct = 5.0
-# rule 5 (14 Dec 2026, same 2 years): stock closed higher than 5 sessions ago. 4 rules alone PF 1.20 / 1.27,
-# with rule 5: 1.48 / 1.38. Big-player footprints (FII futures positions, OI build-up, delivery) added nothing reliable.
+# rule 5: stock closed higher than 5 sessions ago. The 1.48 / 1.38 claim was also every-3rd-day luck; every day
+# tested (14 Dec 2026): PF 0.92 older / 1.08 unseen = about break-even. Kept on paper only until 30 live trades.
+# Big-player footprints (FII futures positions, OI build-up, delivery) added nothing reliable.
 up_last_5_days = true
 
 [intraday]
