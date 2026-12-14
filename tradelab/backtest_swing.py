@@ -75,8 +75,9 @@ def _quadrant(q: dict, sector: str | None, d: str) -> str:
     return ("leading" if mom > 0 else "weakening") if rs > 0 else ("improving" if mom > 0 else "lagging")
 
 
-def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 3, progress=None, collect: bool = False) -> dict:
-    """collect=True also returns res['_rows'] with smart-predictor features (in memory only)."""
+def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 1, progress=None, collect: bool = False) -> dict:
+    """step=1 tests every trading day (every 3rd day was luck-dependent, 14 Dec 2026).
+    collect=True also returns res['_rows'] with smart-predictor features (in memory only)."""
     last = store.latest_date(con)
     start = pd.Timestamp(last) - pd.Timedelta(days=int(sessions * 1.5) + 400)
     syms = [r[0] for r in con.execute(
