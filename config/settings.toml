@@ -48,6 +48,10 @@ min_move_pct = 5.0
 # at least 1% away. Older half PF 0.72 -> 0.82, unseen half 0.74 -> 0.87, losses cut ~75%. Not yet profitable.
 stronger_than_nifty = true
 min_move_pct = 1.0
+# 14 Dec 2026, same 45 days: stock must beat Nifty since the open by at least this many % points,
+# and no buys while Nifty is down more than 0.1% since the open. Older PF 0.82 -> 0.90, unseen 0.87 -> 1.01.
+strength_margin_pct = 0.75
+no_buys_when_nifty_below_pct = -0.1
 
 [mistakes]
 # intraday mistake book: skip trades matching a losing pattern (>=15 past trades, <=25% won, PF <=0.6)

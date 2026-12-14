@@ -499,9 +499,15 @@ def _quality_gate(con: sqlite3.Connection, s, bars: pd.DataFrame, nifty: pd.Data
         row = mistake_book.live_row(con, s, bars, nifty, d)
         s.plan["mb_row"] = row
         ic = settings().get("intraday", {})
+        margin = float(ic.get("strength_margin_pct", 0))
         if ic.get("stronger_than_nifty") and row["stock_move"] is not None and row["nifty_move"] is not None \
-                and row["stock_move"] <= row["nifty_move"]:
-            s.reasons.append(f"weaker than Nifty since the open ({row['stock_move']:+.2f}% vs {row['nifty_move']:+.2f}%)")
+                and row["stock_move"] - row["nifty_move"] <= margin:
+            s.reasons.append(f"not clearly stronger than Nifty since the open ({row['stock_move']:+.2f}% vs "
+                             f"{row['nifty_move']:+.2f}%, needs {margin:.2f} points more)")
+            q["score"] = min(q["score"], q["min"] - 1)
+        fall = ic.get("no_buys_when_nifty_below_pct")
+        if fall is not None and row["nifty_move"] is not None and row["nifty_move"] < float(fall):
+            s.reasons.append(f"Nifty falling since the open ({row['nifty_move']:+.2f}%): no buys")
             q["score"] = min(q["score"], q["min"] - 1)
         if row["move_pct"] < float(ic.get("min_move_pct", 0)):
             s.reasons.append(f"target only {row['move_pct']:.2f}% away: too small to pay charges")
