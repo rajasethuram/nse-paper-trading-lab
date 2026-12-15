@@ -44,25 +44,32 @@ finish() {
   python -m tradelab holidays || true
   python -m tradelab backfill --days 60 --fo-days 1      # watchlist + previous-day levels (~10 minutes)
   TRADELAB_RUNNER=phone python -m tradelab sync-in || true
-  # schedule (phone clock is IST): 07:00 news; 08:45 + 22:00 copy laptop results; 08:55 failover runner;
-  # 18:30 load the day's Bhavcopy; 03:00 code update
-  cat > "$PREFIX/tmp/tl.cron" <<'CRON'
-0 7 * * 1-5 cd ~/tradelab && python -m tradelab news >> ~/tradelab/logs/news.log 2>&1
-45 8 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
-55 8 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1; termux-wake-unlock
-30 18 * * 1-5 cd ~/tradelab && python -m tradelab backfill --days 5 --fo-days 1 >> ~/tradelab/logs/backfill.log 2>&1
-0 22 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
-0 3 * * * cd ~/tradelab && git pull -q
-CRON
-  crontab "$PREFIX/tmp/tl.cron"
+  cron_install
   sv-enable crond 2>/dev/null || (crond && echo "crond started")
   mkdir -p ~/.termux/boot && cp ~/tradelab/scripts/android/boot.sh ~/.termux/boot/start-tradelab && chmod +x ~/.termux/boot/start-tradelab
   echo "FINISH-DONE"
 }
 
+cron_install() {
+  # schedule (phone clock is IST): 07:00 news; 08:45 + 22:00 copy laptop results; 08:55 failover runner;
+  # every 5 min 09:00-15:59 restart the runner if Android killed it (it resumes from the saved state);
+  # 18:30 load the day's Bhavcopy; 03:00 code update
+  cat > "$PREFIX/tmp/tl.cron" <<'CRON'
+0 7 * * 1-5 cd ~/tradelab && python -m tradelab news >> ~/tradelab/logs/news.log 2>&1
+45 8 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
+55 8 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1; termux-wake-unlock
+*/5 9-15 * * 1-5 pgrep -f "tradelab [f]ailover" >/dev/null || (termux-wake-lock; cd ~/tradelab && echo "$(date) watchdog restart" >> ~/tradelab/logs/failover.log && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1)
+30 18 * * 1-5 cd ~/tradelab && python -m tradelab backfill --days 5 --fo-days 1 >> ~/tradelab/logs/backfill.log 2>&1
+0 22 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
+0 3 * * * cd ~/tradelab && git pull -q
+CRON
+  crontab "$PREFIX/tmp/tl.cron"
+}
+
 case "${1:-}" in
   keys) keys ;;
   finish) finish ;;
+  cron) cron_install; echo "CRON-DONE" ;;
   pandas) pandas_build; pip install httpx ;;
-  *) echo "usage: bash setup.sh keys | finish"; exit 1 ;;
+  *) echo "usage: bash setup.sh keys | finish | cron"; exit 1 ;;
 esac

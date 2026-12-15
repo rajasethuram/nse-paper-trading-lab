@@ -680,8 +680,9 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
             return False
         try:                                   # refresh the morning news with NSE pre-open gaps, add news stocks
             from . import news
-            if now().time() >= datetime.strptime("09:08", "%H:%M").time():
-                news.scan(con, d)
+            # always re-scan at start: the 07:00 scan runs before the 08:15 AI news file exists, and a runner
+            # that starts at 09:00 would otherwise never pick it up (scan adds pre-open gaps itself after 09:08)
+            news.scan(con, d)
             extra = [s for s in news.watch_symbols(con, d) if s not in syms]
             syms += extra
             if extra:
