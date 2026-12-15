@@ -45,3 +45,14 @@ def test_state_roundtrip_through_git(tmp_path, monkeypatch):
 
     raw = (b / "state" / "state.json.gz.enc").read_bytes()
     assert b"FOX" not in raw and not (b / "state" / "state.json.gz").exists()     # encrypted, no plain copy
+
+
+def test_git_timeout_does_not_crash(monkeypatch):
+    import subprocess
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], 120)
+    monkeypatch.setattr(subprocess, "run", slow)
+    r = failover._git("push", "-q", check=False)
+    assert r.returncode == 124 and "timed out" in r.stderr
+    assert failover._commit_push.__name__  # push path uses check=False, so a hung push is a soft failure

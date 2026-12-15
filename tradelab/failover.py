@@ -111,8 +111,14 @@ STATE_BRANCH = "state"
 
 
 def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(cfg()["state_dir"]), *args], capture_output=True, text=True,
-                          check=check, timeout=120)
+    cmd = ["git", "-C", str(cfg()["state_dir"]), *args]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, check=check, timeout=120)
+    except subprocess.TimeoutExpired:
+        # a slow network must never crash the trading loop (15 Dec 2026: a push hung and killed the phone runner)
+        if check:
+            raise
+        return subprocess.CompletedProcess(cmd, 124, "", f"git {args[0]} timed out after 120 s")
 
 
 def pull() -> bool:
@@ -349,9 +355,12 @@ def run(role: str | None = None, d: date | None = None) -> str:
             if decide(read_lease(d), me) == "standby":
                 log(con, "warning", "failover", f"{me}: lost the lease; stopping")
                 return False
-            export_state(con, d)
-            _write_lease(d, me)
-            _commit_push(f"{d} heartbeat {me}")
+            try:
+                export_state(con, d)
+                _write_lease(d, me)
+                _commit_push(f"{d} heartbeat {me}")
+            except Exception as exc:  # noqa: BLE001  - a failed save is retried next heartbeat; keep trading
+                log(con, "warning", "failover", f"{me}: heartbeat save failed, will retry: {exc!r}"[:300])
             return True
 
         finished = engine.live(d, tick=tick)
