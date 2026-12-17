@@ -1,0 +1,57 @@
+{
+ "date": "2026-12-17",
+ "generated_at": "2026-12-17T08:25:00+05:30",
+ "articles_read_full": 8,
+ "articles_headline_only": 4,
+ "stocks": [
+  {
+   "symbol": "PATANJALI",
+   "score": 2,
+   "new": true,
+   "reason": "Open-market buyback at 21% premium to close, 2.2% of equity; promoters excluded; supports price near term",
+   "link": "https://www.livemint.com/market/stock-market-news/patanjali-foods-shares-in-focus-what-investors-need-to-know-about-the-rs-965-crore-buyback-at-rs-400-per-share-11797443288839.html"
+  },
+  {
+   "symbol": "HONASA",
+   "score": -2,
+   "new": true,
+   "reason": "Early investors selling about 10% via block at 5% discount after an 84% run; overhang and supply pressure",
+   "link": "https://www.livemint.com/market/stock-market-news/honasa-consumer-block-deal-peak-xv-sequoia-among-investors-likely-to-sell-10-stake-report-11797434390378.html"
+  },
+  {
+   "symbol": "INDUSINDBK",
+   "score": 1,
+   "new": false,
+   "reason": "Upgrade backed by better asset quality, but capital raise flagged and stock already rose 2% on it",
+   "link": "https://www.livemint.com/market/stock-market-news/indusind-bank-can-motilal-oswals-buy-call-and-30-upside-target-help-the-stock-recover-as-bank-eyes-1-5-roa-by-fy30-11797419905770.html"
+  },
+  {
+   "symbol": "JIOFIN",
+   "score": 1,
+   "new": true,
+   "reason": "Regulatory clearance for large foreign capital infusion into lending subsidiary; headline only, mildly supportive",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-jio-financial-hindalco-maruti-suzuki-shares-in-focus-on-thursday-dec-17-full-list-here-11797471172790.html"
+  },
+  {
+   "symbol": "HINDALCO",
+   "score": 1,
+   "new": true,
+   "reason": "Exploratory MoU with miner for smelter expansion JV; non-binding, small near-term value; headline only",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-jio-financial-hindalco-maruti-suzuki-shares-in-focus-on-thursday-dec-17-full-list-here-11797471172790.html"
+  },
+  {
+   "symbol": "UNICHEMLAB",
+   "score": 1,
+   "new": true,
+   "reason": "Clean US inspection outcome for Goa plant lowers regulatory risk; minor; headline only",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-jio-financial-hindalco-maruti-suzuki-shares-in-focus-on-thursday-dec-17-full-list-here-11797471172790.html"
+  },
+  {
+   "symbol": "PNB",
+   "score": -1,
+   "new": true,
+   "reason": "Regulator administrative warning on insider-trading rule breaches; small financial impact; headline only",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-jio-financial-hindalco-maruti-suzuki-shares-in-focus-on-thursday-dec-17-full-list-here-11797471172790.html"
+  }
+ ]
+}
