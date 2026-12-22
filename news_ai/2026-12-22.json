@@ -1,0 +1,64 @@
+{
+ "date": "2026-12-22",
+ "generated_at": "2026-12-22T08:25:00+05:30",
+ "articles_read_full": 6,
+ "articles_headline_only": 0,
+ "stocks": [
+  {
+   "symbol": "IIFL",
+   "score": 1,
+   "new": true,
+   "reason": "Bombay HC stayed tax-penalty proceedings, easing the Rs 9,292 crore threat that caused Monday's 13% crash; partial rebound likely.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-hcl-tech-adani-ent-nazara-tech-shares-in-focus-on-tuesday-dec-22-full-list-here-11797903283415.html"
+  },
+  {
+   "symbol": "BEML",
+   "score": 1,
+   "new": true,
+   "reason": "Rs 284 crore defence vehicle order is roughly 6-7% of annual sales; modest positive, no margin detail.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-hcl-tech-adani-ent-nazara-tech-shares-in-focus-on-tuesday-dec-22-full-list-here-11797903283415.html"
+  },
+  {
+   "symbol": "SUDARSCHEM",
+   "score": 1,
+   "new": true,
+   "reason": "Board meets Dec 24 to consider bonus shares; sentiment positive but no change in value, stock already up 54% from lows.",
+   "link": "https://www.livemint.com/market/stock-market-news/sudarshan-chemical-shares-in-focus-as-board-considers-bonus-issue-shares-rebound-over-50-from-march-lows-11797865503422.html"
+  },
+  {
+   "symbol": "AZAD",
+   "score": 1,
+   "new": true,
+   "reason": "Motilal initiates Buy with 25% upside on order book and aerospace growth; single broker, stock already up 73% this year.",
+   "link": "https://www.livemint.com/market/stock-market-news/motilal-oswal-initiates-buy-on-this-multibagger-stock-after-74-rally-in-2026-sees-another-25-upside-time-to-buy-11797848131460.html"
+  },
+  {
+   "symbol": "BELRISE",
+   "score": 1,
+   "new": false,
+   "reason": "Rs 900 crore Spanish aerostructures buy is strategic, but the stock already jumped 15.6% Monday on it.",
+   "link": "https://www.livemint.com/market/stock-market-news/this-small-cap-auto-stock-surged-210-since-listing-aerospace-acquisition-adds-a-new-growth-engine-good-time-to-buy-11797853180418.html"
+  },
+  {
+   "symbol": "ADANIENT",
+   "score": -1,
+   "new": true,
+   "reason": "GQG sold 2.27% stake worth Rs 6,702 crore in bulk deals; large holder exit creates supply overhang.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-hcl-tech-adani-ent-nazara-tech-shares-in-focus-on-tuesday-dec-22-full-list-here-11797903283415.html"
+  },
+  {
+   "symbol": "NH",
+   "score": -1,
+   "new": false,
+   "reason": "Executive vice chairman resigned from whole-time role but stays as non-executive director; stock already fell 6% Monday, so mostly priced.",
+   "link": "https://www.livemint.com/market/stock-market-news/narayana-hrudayalaya-share-price-tanks-13-top-level-exit-time-to-buy-the-dip-or-stay-away-check-key-levels-11797848306386.html"
+  },
+  {
+   "symbol": "NAZARA",
+   "score": -2,
+   "new": true,
+   "reason": "Promoters sold about Rs 350 crore of stock in bulk deals; insider selling is a negative signal and adds supply.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-hcl-tech-adani-ent-nazara-tech-shares-in-focus-on-tuesday-dec-22-full-list-here-11797903283415.html"
+  }
+ ]
+}
