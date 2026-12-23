@@ -7,6 +7,7 @@
   brief                    pre-open brief for today (reports/brief_<date>.md)
   sectors                  fetch sector per F&O stock (Moneycontrol, cached 30 days)
   momentum                 Varsity momentum portfolio research (variants, DSR, PBO)
+  factors                  weekly factor ranking on the top-100 liquid stocks (IC, walk-forward, DSR, PBO)
   pairs                    Varsity pair-trading scan (regression + ADF)
   holidays                 refresh NSE trading holidays
   eod [--date YYYY-MM-DD]  after-close job: load data, manage swing trades, scan for next session, report
@@ -137,6 +138,12 @@ def main() -> None:
             res = momentum.research(con)
             momentum.save_research(con, res)
             print(json.dumps({k: v for k, v in res.items() if k != "equity_curve"}, indent=1, default=str))
+    elif a.cmd == "factors":
+        from . import factors
+        with session() as con:
+            res = factors.research(con)
+            factors.save_research(con, res)
+            print(json.dumps(res, indent=1, default=str))
     elif a.cmd == "pairs":
         from . import pairs
         with session() as con:

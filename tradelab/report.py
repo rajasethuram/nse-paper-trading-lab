@@ -70,9 +70,11 @@ def build(con: sqlite3.Connection, d: date) -> str:
           ]
     stats = setup_stats(con)
     md.append("\n## Setup scorecard (closed trades, after charges)\n")
-    md.append(_table(["Setup", "Trades", "Win %", "Avg net R", "Avg gross R", "Net P&L", "Max DD", "t", "Status"],
+    md.append(_table(["Setup", "Trades", "Win %", "Avg net R", "Avg gross R", "Net P&L", "Max DD", "t", "Status",
+                      "Last 20 avg R", "Decay", "Bad-luck DD (R)"],
                      [[r.setup, r.trades, r.win_rate, r.avg_r_net, r.avg_r_gross, _rs(r.net_pnl),
-                       _rs(r.max_drawdown), r.t_stat, r.status] for r in stats.itertuples()] if len(stats) else []))
+                       _rs(r.max_drawdown), r.t_stat, r.status, r.recent_r, r.decay, r.mc_dd95_r]
+                      for r in stats.itertuples()] if len(stats) else []))
     from . import postmortem
     pm = [r for r in postmortem.recent(con, 200) if r["session_date"] == ds]
     md.append(f"\n## Post-mortem: why today's trades won or lost ({len(pm)})\n")

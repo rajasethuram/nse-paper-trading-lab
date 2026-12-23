@@ -152,6 +152,18 @@ def test_scorecard_disables_losing_setup(con):
     assert learning.is_enabled(con, "unknown_setup") is True
 
 
+def test_scorecard_flags_a_setup_whose_edge_is_fading(con):
+    rs = [0.8] * 40 + [-0.5] * 20                                  # good for 40 trades, then losing
+    for i, r in enumerate(rs):
+        con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, "
+                    "stop, target, risk_per_unit, status, exit_time, r_net, r_gross, net_pnl) "
+                    "VALUES ('X','fading','swing','equity_delivery','LONG',1,?,100,99,102,1,'closed',?,?,?,?)",
+                    (f"2026-01-01T{i:04d}", f"2026-01-02T{i:04d}", r, r + 0.1, r * 100))
+    row = learning.setup_stats(con).set_index("setup").loc["fading"]
+    assert row["decay"] == "losing" and row["recent_r"] == -0.5
+    assert -10 < row["mc_dd95_r"] < 0      # random orders scatter the 20 losers; the real run (-10R) was worse
+
+
 def test_postmortem_flags_stop_too_tight():
     from tradelab.db import connect
     from tradelab import postmortem
