@@ -70,5 +70,5 @@ tradelab/
   engine.py __main__.py api.py web/          jobs, CLI, dashboard
 tests/                                       rules, setups, full swing and intraday cycles, API
 scripts/                                     run.sh, Mac schedule install/uninstall
-.claude/skills/                              daily-report, trade-review, market-brief
+.claude/skills/                              daily-report, trade-review, market-brief, socratic-tutor (Jane Street, MIT)
 ```
