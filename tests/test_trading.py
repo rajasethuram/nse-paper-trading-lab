@@ -164,10 +164,8 @@ def test_scorecard_flags_a_setup_whose_edge_is_fading(con):
     assert -10 < row["mc_dd95_r"] < 0      # random orders scatter the 20 losers; the real run (-10R) was worse
 
 
-def test_postmortem_flags_stop_too_tight():
-    from tradelab.db import connect
+def test_postmortem_flags_stop_too_tight(con):
     from tradelab import postmortem
-    con = connect()
     for i, (o, h, l, c) in enumerate([(98, 99, 96, 97), (97, 112, 97, 111)]):   # after the stop: runs to target
         con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
                     "turnover,trades,isin) VALUES ('PMX',?, 'EQ',?,?,?,?,?,1,1,1,'INE0')",

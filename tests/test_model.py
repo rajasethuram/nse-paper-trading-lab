@@ -87,10 +87,8 @@ def test_calls_are_made_once_and_scored(con):
     assert sc["ALL"]["calls"] == n and sc["ALL"]["sessions"] == 1
 
 
-def test_etfs_excluded_from_model_universe():
-    from tradelab.db import connect
+def test_etfs_excluded_from_model_universe(con):
     from tradelab import model
-    con = connect()
     con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,turnover,"
                 "trades,isin) VALUES ('LIQUIDX','2030-01-02','EQ',1000,1000,1000,1000.1,1000,1,1,1,'INF000000001')")
     assert "LIQUIDX" not in set(model._load(con, start="2030-01-01")["symbol"])

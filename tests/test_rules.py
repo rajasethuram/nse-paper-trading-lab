@@ -149,11 +149,10 @@ def test_candle_support_hammer_at_vwap():
     assert "hammer" in s.reasons[0]
 
 
-def test_news_scan_scores_headlines_offline():
+def test_news_scan_scores_headlines_offline(con):
+    """Own database (con fixture): the shared one can be left locked by an earlier test."""
     from datetime import date
-    from tradelab.db import connect
     from tradelab import news
-    con = connect()
     for sym in ("NEWSCO", "BADCO"):
         con.execute("INSERT OR REPLACE INTO daily_bars(symbol,date,series,open,high,low,close,prev_close,volume,"
                     "turnover,trades,isin) VALUES (?, '2032-01-05','EQ',100,101,99,100,100,1,9e8,1,'INE1')", (sym,))
@@ -165,8 +164,6 @@ def test_news_scan_scores_headlines_offline():
     assert rows["NEWSCO"]["score"] == 2 and rows["NEWSCO"]["tips"][0]["side"] == "BUY"
     assert rows["BADCO"]["score"] == -1
     assert news.watch_symbols(con, date(2032, 1, 6))[0] == "NEWSCO"
-    con.commit()
-    con.close()
 
 
 def test_news_ai_score_overrides_keywords():
