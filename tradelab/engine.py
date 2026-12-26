@@ -322,6 +322,7 @@ def eod(d: date | None = None) -> None:
             corp_actions.fetch(con, d - timedelta(days=35), d + timedelta(days=30))
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
+        close_stale_intraday(con, d + timedelta(days=1))   # today's too, if the runner died before the close
         swing_manage(con, d)
         _postmortem(con, d)
         try:                                   # big-player footprints: collected daily for future tests
@@ -667,6 +668,38 @@ def fetch_bars(con: sqlite3.Connection, d: date, symbols: list[str]) -> int:
     return ok
 
 
+def close_stale_intraday(con: sqlite3.Connection, d: date) -> int:
+    """Close day trades left open from an EARLIER session (the runner crashed before the close).
+
+    A day trade must never live past its own day: left open it keeps holding the intraday book's money and
+    blocks every new entry. Each one is closed on its own day's prices: replayed over that day's 1-minute
+    bars when we have them (stop, target or flat-by, as the live loop would have done), else at that day's
+    official close, else at the entry price. All are flagged 'stale_close'. Returns how many were closed."""
+    cas = store.fo_underlyings(con)
+    n = 0
+    for t in con.execute("SELECT * FROM trades WHERE style='intraday' AND status='open' AND session_date<?",
+                         (d.isoformat(),)).fetchall():
+        day = date.fromisoformat(t["session_date"])
+        ex = None
+        bars = _bars_df(con, t["symbol"], day)
+        if not bars.empty:
+            fb = pd.Timestamp(datetime.combine(day, flat_by(t["symbol"] in cas)))
+            ex = paper.intraday_exit(t, bars, fb, session_complete=True)
+        if ex:
+            paper.close_trade(con, t, pd.Timestamp(ex["time"]).isoformat(), float(ex["price"]), ex["reason"],
+                              round(ex["mae"], 2), round(ex["mfe"], 2), flags=["stale_close"])
+        else:
+            row = con.execute("SELECT close FROM daily_bars WHERE symbol=? AND series='EQ' AND date=?",
+                              (t["symbol"], t["session_date"])).fetchone()
+            price, flags = (row["close"], ["stale_close", "daily_close"]) if row else \
+                (t["entry_price"], ["stale_close", "no_data"])
+            paper.close_trade(con, t, f"{t['session_date']}T15:30:00", float(price), "session_end", flags=flags)
+        log(con, "warning", "intraday", f"{t['symbol']}: day trade from {t['session_date']} was still open; "
+                                        f"closed on that day's prices")
+        n += 1
+    return n
+
+
 def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
     """Run the intraday loop. tick(con) -> False stops early (failover lost the lease). True = session done."""
     d = d or now().date()
@@ -689,6 +722,8 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
                 log(con, "info", "news", f"added {len(extra)} stocks in the news to the watchlist: {', '.join(extra)}")
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "news", f"news watchlist skipped: {exc!r}")
+        if close_stale_intraday(con, d):
+            con.commit()
         log(con, "info", "live", f"live loop started for {len(syms)} symbols")
         try:
             from . import guards

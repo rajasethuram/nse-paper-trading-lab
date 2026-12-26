@@ -316,3 +316,45 @@ def test_mistake_book_keeps_long_and_short_apart():
     assert mb.matches(bad, book)
     short = {**bad, "setup": "short_vwap_pb", "side": "short"}
     assert not mb.matches(short, book)                  # a losing BUY pattern must not block a short
+
+
+def _save_bars(con, sym, bars):
+    store.save_intraday(con, sym, [{"time": int(pd.Timestamp(r.dt).timestamp()) * 1000, "open": r.open,
+                                    "high": r.high, "low": r.low, "close": r.close, "volume": r.volume}
+                                   for r in bars.itertuples()], "test")
+
+
+def test_day_trade_left_open_by_a_crash_is_closed_next_day(con, monkeypatch):
+    """15 Dec bug: the runner died mid-session, 4 day trades stayed open for days and blocked all new entries."""
+    from tradelab.config import settings
+    monkeypatch.setitem(settings()["guards"], "min_quality", 0)
+    d = date(2026, 12, 7)
+    full = orb_day(d)
+    _save_bars(con, "ORBCO", full.iloc[:45])                        # runner dies at 10:00, trade open
+    engine.intraday_step(con, d, ["ORBCO"], session_complete=False)
+    t = con.execute("SELECT * FROM trades WHERE setup='intra_orb15'").fetchone()
+    assert t is not None and t["status"] == "open"
+    _save_bars(con, "ORBCO", full)                                  # the day's bars arrive later
+    assert engine.close_stale_intraday(con, d) == 0                # same day: not stale yet
+    assert engine.close_stale_intraday(con, d + timedelta(days=1)) == 1
+    t = con.execute("SELECT * FROM trades WHERE id=?", (t["id"],)).fetchone()
+    assert t["status"] == "closed"
+    assert t["exit_time"].startswith("2026-12-07")                  # closed on its own day's prices
+    assert "stale_close" in json.loads(t["flags"])
+    assert engine.close_stale_intraday(con, d + timedelta(days=1)) == 0
+
+
+def test_stale_day_trade_without_minute_bars_uses_daily_close(con, monkeypatch):
+    from tradelab.config import settings
+    monkeypatch.setitem(settings()["guards"], "min_quality", 0)
+    d = date(2026, 12, 7)
+    _save_bars(con, "ORBCO", orb_day(d).iloc[:45])
+    engine.intraday_step(con, d, ["ORBCO"], session_complete=False)
+    t = con.execute("SELECT * FROM trades WHERE setup='intra_orb15'").fetchone()
+    monkeypatch.setattr(engine, "_bars_df", lambda *a, **k: pd.DataFrame())
+    con.execute("INSERT INTO daily_bars(symbol, series, date, open, high, low, close, volume) "
+                "VALUES ('ORBCO','EQ','2026-12-07',101,110,100,108.5,1)")
+    assert engine.close_stale_intraday(con, d + timedelta(days=1)) == 1
+    t = con.execute("SELECT * FROM trades WHERE id=?", (t["id"],)).fetchone()
+    assert t["status"] == "closed" and "daily_close" in json.loads(t["flags"])
+    assert abs(t["exit_price"] - 108.5) < 0.2                       # daily close, less exit slippage
