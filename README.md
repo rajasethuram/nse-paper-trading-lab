@@ -26,7 +26,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 | 09:10 | `live` | Every minute until the close: fetch 1-minute bars (NSE chart site), run intraday setups, paper-trade and manage exits |
 | 15:45 | `archive` | Save the day's 1-minute bars (the NSE chart site keeps only about a month) |
 | 16:15 | `report` | Daily report in `reports/YYYY-MM-DD.md` + Mac notification |
-| 19:00 | `eod` | Load Bhavcopy (cash, F&O, indices), fill and exit swing trades, scan for tomorrow, report |
+| 19:00 | `eod` | Load Bhavcopy (cash, F&O, indices), close any day trade left open by a crash, fill and exit swing trades, learn, scan for tomorrow, report |
 | 21:30 | `eod` | Retry if NSE published late |
 
 Install: `scripts/install_schedule.sh` · remove: `scripts/uninstall_schedule.sh`.
@@ -34,9 +34,19 @@ Jobs run only while the Mac is awake. To wake it on weekdays: `sudo pmset repeat
 
 ## Rules (config/settings.toml)
 
-₹10 lakh virtual capital · 1% risk per trade · stop new entries after a 3% daily loss · max 5 entries a day ·
-reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at real traded prices after the trigger ·
-a setup is judged after 30 trades (disabled if average net R < 0, promoted if t-stat ≥ 3).
+Two separate paper books: **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only) and
+**swing ₹20 lakh** · 1% risk per trade · stop new entries after a 3% daily loss · max 5 swing entries a day ·
+reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at real traded prices after the trigger.
+
+**No room for luck.** Nothing is trusted because it made money once:
+- A method is judged on its own paper trades after 30 of them: switched off if the average net R is below 0,
+  "proven" only with a t-stat of 3 or more. The scorecard also warns when the last 20 trades are getting worse.
+- A day-trade method that fails the out-of-sample past-data test (profit factor ≥ 1.10, drawdown ≤ 12%, 20+ trades)
+  records its signals but does not trade (`[backtest] gate = true`).
+- Swing methods that tested at or below break-even on every day of 2 years are switched off
+  (`[swing] disabled_setups`). Research uses walk-forward folds, Monte Carlo, Deflated Sharpe and PBO
+  (`tradelab/validation.py`).
+- The mistake book blocks day-trade patterns that lost (15+ trades, ≤ 25% won).
 
 Charges, square-off times and tick sizes can change: each has a source note in the config. Verify against a real
 contract note.
@@ -52,6 +62,12 @@ contract note.
 | `intra_vwap_pb` | intraday | Above VWAP, EMA21 > EMA50 (5-min), Nifty above its average; VWAP touch and hold; stop 3-bar low; target 2R |
 
 Uptrend = close > SMA200, SMA50 > SMA200, EMA20 > SMA50. Liquidity: price ≥ ₹20, 20-day average turnover ≥ ₹5 crore.
+
+## Runners
+
+The Android phone is the main runner (it pulls `main` every night at 03:00); the Mac is the backup (`failover`).
+Without either, `python -m tradelab cloud-run` runs the whole evening job in a fresh cloud session from a
+private store repository (`tradelab/cloud.py`); minute-by-minute day trading needs a machine awake all session.
 
 ## Data sources
 

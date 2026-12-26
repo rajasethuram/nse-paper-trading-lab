@@ -78,7 +78,7 @@ entry_until = "11:30"              # no NEW intraday entries after this time (op
 enabled = true
 
 [backtest]
-gate = false                       # (user: keep intraday trading on for learning) switch off an intraday setup in live paper trading if it fails the past-data test
+gate = true                        # (user 26 Dec: "no room for luck") a day-trade method that FAILED the past-data test records its signals but does not trade; methods still gathering evidence keep paper trading
 oos_pf_min = 1.10                  # out-of-sample profit factor needed
 max_dd_pct = 12.0                  # and max drawdown allowed
 oos_min_trades = 20                # fewer out-of-sample trades = not enough evidence (setup stays on)
