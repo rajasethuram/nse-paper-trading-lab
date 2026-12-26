@@ -14,6 +14,8 @@
   failover [--role laptop|phone]  start-of-day runner: trades unless the other device is alive (see failover.py)
   state-key                create/show the key that encrypts results on the public repo's state branch
   sync-in / sync-out       import / push shared state (private state repo)
+  cloud-seed               write the private state store from this database (once; see cloud.py)
+  cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
   archive [--date]         save 1-minute bars for the watchlist
   replay --date            rerun intraday logic on archived bars
@@ -67,6 +69,10 @@ def main() -> None:
         from . import failover
         print(failover.make_key())
         print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
+    elif a.cmd in ("cloud-seed", "cloud-run"):
+        from . import cloud
+        res = cloud.seed() if a.cmd == "cloud-seed" else cloud.run(_d(a.date) if a.date else None)
+        print(json.dumps(res, indent=1, default=str))
     elif a.cmd == "sync-in":
         from . import failover
         print(f"imported {failover.sync_in(_d(a.date))} rows" if failover.enabled() else "failover not configured")
