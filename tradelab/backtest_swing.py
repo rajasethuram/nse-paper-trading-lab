@@ -145,6 +145,7 @@ def run(con, n_symbols: int = 120, sessions: int = 500, step: int = 1, progress=
     res["by_sector_is"] = {k: _stats(x) for k, x in t[t["date"] < split].groupby("sector")}
     res["by_verdict_oos"] = {v: _stats(x) for v, x in t[t["date"] >= split].groupby("verdict")}
     kv_set(con, "swing_backtest", json.dumps(res))
+    res["_trades"] = t.to_dict("records")          # in memory only (not saved): for follow-up studies
     if collect:
         res["_rows"] = rows
     return res
