@@ -1972,15 +1972,16 @@ addEventListener("keydown", e=>{ if((e.metaKey||e.ctrlKey) && e.key.toLowerCase(
 let ST = null, ST_F = "all";
 const ST_KEEP = {all:["All",t=>true], won:["Won",t=>!t.open&&t.net_pnl>0], lost:["Lost",t=>!t.open&&t.net_pnl<=0], open:["Still open",t=>t.open],
   day:["Day trades",t=>t.book==="day"], swing:["Swing",t=>t.book==="swing"], momentum:["Momentum",t=>t.book==="momentum"]};
+const stWhen = x => x ? `<span style="white-space:nowrap">${esc(fdate(x.slice(0,10)))}</span>${x.length>10?`<div class="sub">${esc(x.slice(11,16))}</div>`:""}` : "—";
 const stMoney = x => x==null ? "—" : `<span class="${sign(x)}" style="white-space:nowrap">${x<0?"−":""}${inr(Math.abs(x))}</span>`;
 function stTrades(){
   document.getElementById("st-filter").innerHTML = Object.entries(ST_KEEP).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${k===ST_F}" style="min-height:40px;padding:6px 14px;border-radius:999px;cursor:pointer;font:inherit;font-size:13px;border:1px solid ${k===ST_F?"#7c8cff":"#2b2f37"};background:${k===ST_F?"#7c8cff":"transparent"};color:${k===ST_F?"#0b0c0e":"inherit"}">${n} (${ST.trades.filter(f).length})</button>`).join("");
   document.querySelectorAll("#st-filter button").forEach(b=>b.onclick=()=>{ ST_F=b.dataset.f; stTrades(); });
   const rows = ST.trades.filter(ST_KEEP[ST_F][1]);
   document.getElementById("st-trades").innerHTML = rows.length ? table([["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>${t.direction==="SHORT"?'<div class="sub">sold first</div>':""}`],
-    ["Method",t=>t.setup==="momentum"?"Momentum":nice(t.setup)],["In",t=>t.entry_time?esc(t.entry_time.replace("T"," ")):"—"],["Out",t=>t.open?'<span class="chip">open</span>':esc((t.exit_time||"—").replace("T"," "))],
+    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Method",t=>t.setup==="momentum"?"Momentum":nice(t.setup)],["In",t=>stWhen(t.entry_time)],["Out",t=>t.open?'<span class="chip">open</span>':stWhen(t.exit_time)],
     ["Qty",t=>t.qty],["In at",t=>t.entry_price==null?"—":inr(t.entry_price,2)],["Out at",t=>t.exit_price==null?"—":inr(t.exit_price,2)],["Charges",t=>t.charges==null?"—":inr(t.charges)],
-    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Why it lost",t=>esc(t.why||"")]], rows)
+    ["Why it lost",t=>t.why?`<div style="min-width:200px">${esc(t.why)}</div>`:""]], rows)
     : `<div class="empty">${ST.trades.length?"No trades match this filter.":"No trades on this device yet. They arrive when it syncs with the other one."}</div>`;
 }
 async function loadStory(){
@@ -1991,11 +1992,11 @@ async function loadStory(){
     + li("📈",`Our best chance of profit is the <a href="#momentum">Momentum book</a>${mo.open?`: ${mo.open} holdings, ${stMoney(mo.now-mo.start)} so far.`:". It buys its first stocks after the next evening job."}`)
     + (down.length ? li("⚠️",`Needs a look: ${down.map(h=>esc(h.job)).join(", ")}.`) : li("✅","Every job has run on time."))
     + (s.diary ? li("📓",`Latest <a href="#journal">diary</a>: ${esc(fdate(s.diary.date))}. Losing trades explained: ${s.diary.mistakes.length}.`) : "");
-  $("st-health").innerHTML = table([["Job",h=>`<b>${esc(h.job)}</b><div class="sub">${esc(h.note)}</div>`],["When",h=>esc(h.when)],["Last ran",h=>h.last?esc(h.last):"never on this device"],
+  $("st-health").innerHTML = table([["Job",h=>`<b>${esc(h.job)}</b><div class="sub">${esc(h.note)}</div>`],["When",h=>esc(h.when)],["Last ran",h=>h.last?stWhen(h.last):"never on this device"],
     ["State",h=>h.ok?'<span class="up">✓ on time</span>':'<span class="down">✗ missed</span>']], s.health);
-  $("st-books").innerHTML = table([["Book",b=>`<b>${esc(b.name)}</b><div class="sub">${esc(b.note)}</div>`],["Started with",b=>inr(b.start)],["Now",b=>inr(b.now)],["Change",b=>stMoney(Math.round(b.now-b.start))],
+  $("st-books").innerHTML = table([["Book",b=>`<b>${esc(b.name)}</b><div class="sub">${esc(b.note)}</div>`],["Change",b=>stMoney(Math.round(b.now-b.start))],["Now",b=>inr(b.now)],["Started with",b=>inr(b.start)],
     ["Closed trades",b=>b.trades],["Won",b=>b.won],["Still open",b=>b.open]], s.books);
-  const list = (rows,none) => rows.length ? table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc((r.exit_time||"").slice(0,10))}</div>`],["Method",r=>r.setup==="momentum"?"Momentum":nice(r.setup)],["Result",r=>stMoney(r.net_pnl)]],rows) : `<div class="empty">${none}</div>`;
+  const list = (rows,none) => rows.length ? table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc(r.exit_time?fdate(r.exit_time.slice(0,10)):"")}</div>`],["Method",r=>r.setup==="momentum"?"Momentum":nice(r.setup)],["Result",r=>stMoney(r.net_pnl)]],rows) : `<div class="empty">${none}</div>`;
   $("st-best").innerHTML = list(s.best,"No winning trade yet."); $("st-worst").innerHTML = list(s.worst,"No losing trade yet.");
   const mx = Math.max(1,...s.days.map(d=>Math.abs(d.net)));
   $("st-days").innerHTML = s.days.length ? s.days.map(d=>`<div style="display:grid;grid-template-columns:92px 1fr 96px;gap:10px;align-items:center;padding:5px 0"><span class="sub">${esc(fdate(d.name))}</span>
