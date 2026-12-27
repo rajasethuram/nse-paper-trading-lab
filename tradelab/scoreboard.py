@@ -18,6 +18,12 @@ FIRST_REAL_MONEY = 25_000
 FNO = ("108 ways tested on Nifty since 2020: 100 option trades on real option prices and 8 futures trend rules. None passed. The best "
        "option trade was no better than chance, and the futures rules lost money or earned less than simply holding Nifty. No F&O "
        "trades until a method passes.")
+# research/momentum_calm_2026-12-28.md: every 6-month stretch from 2021 to 2026 (they overlap, so this is a rough guide)
+PAST = {"day": "In 20,000 made-up 6-month periods built from the past test: 95 of 100 made a profit, but only about half passed the profit, "
+               "months and fall rules. If the method were pure luck, 1 of 100 would pass.",
+        "main": "Of 100 past 6-month stretches: 70 made a profit, 58 beat Nifty, 55 passed all three rules.",
+        "calm": "Of 100 past 6-month stretches: 75 made a profit and none fell more than 25%. Chosen after seeing these numbers, "
+                "so expect less."}
 
 
 def _sessions(a: date, b: date) -> int:
@@ -91,8 +97,13 @@ def build(con: sqlite3.Connection, trades: list[dict]) -> dict:
 
     from . import momentum_book
     cap = momentum_book.cfg()["capital"]
-    m = _curve(cap, [(r[0], r[1]) for r in con.execute(
-        "SELECT date, SUM(nav) FROM mom_nav WHERE date>=? AND date<=? GROUP BY date ORDER BY date", (s, e))])
+    calm_cap = momentum_book.cfg().get("calm_capital", 0)
+
+    def nav(book: str, capital: float) -> dict:
+        return _curve(capital, [(r[0], r[1]) for r in con.execute(
+            f"SELECT date, SUM(nav) FROM mom_nav WHERE date>=? AND date<=? AND {momentum_book.BOOKS[book]} GROUP BY date ORDER BY date",
+            (s, e))])
+    m = nav("main", cap)
 
     def later(ok: bool, started: bool) -> bool | None:
         """Results can still turn, so nothing is called passed or failed before there is something to judge."""
@@ -114,11 +125,21 @@ def build(con: sqlite3.Connection, trades: list[dict]) -> dict:
              profit(d), _rule("At least 4 months in profit", str(d["green_months"]), True if d["green_months"] >= 4 else (False if over else None)),
              fall(d, 10), count(day, 400),
              _rule("One minute after the open, prices are not more than 0.1% worse than ours",
-                   "no trades yet" if worse is None else f"{worse:+.2f}%", later(worse is not None and worse <= 0.1, len(slip) >= 20))]},
+                   "no trades yet" if worse is None else f"{worse:+.2f}%", later(worse is not None and worse <= 0.1, len(slip) >= 20))],
+         "past": PAST["day"]},
         {"name": "Momentum (swing)", "capital": cap, **m, "trades": len([t for t in closed if t["book"] == "momentum"]),
-         "won": sum((t["net_pnl"] or 0) > 0 for t in closed if t["book"] == "momentum"), "rules": [profit(m), beat(m), fall(m, 25)]},
+         "won": sum((t["net_pnl"] or 0) > 0 for t in closed if t["book"] == "momentum"), "rules": [profit(m), beat(m), fall(m, 25)],
+         "past": PAST["main"]},
         {"name": "Swing setups", "capital": a["swing_capital"], **w, "trades": len(swing),
          "won": sum((t["net_pnl"] or 0) > 0 for t in swing), "rules": [profit(w), beat(w), fall(w, 10), count(swing, 100)]}]
+    if calm_cap:
+        k = nav("calm", calm_cap)
+        mine = [t for t in closed if t["book"] == "calm"]
+        books.insert(2, {"name": "Calm momentum (trial)", "capital": calm_cap, **k, "trades": len(mine),
+                         "won": sum((t["net_pnl"] or 0) > 0 for t in mine), "past": PAST["calm"], "rules": [
+                             profit(k), beat(k), fall(k, 25),
+                             _rule("Falls less than the main momentum book", f"{k['fall_pct']:.1f}% against {m['fall_pct']:.1f}%",
+                                   later(k["fall_pct"] >= m["fall_pct"], bool(k["months"])))]})
     for b in books:
         ok = [r["ok"] for r in b["rules"]]
         broken = any(r["ok"] is False and r["rule"].startswith("Never falls") for r in b["rules"])

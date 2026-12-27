@@ -531,6 +531,7 @@ section{scroll-margin-top:240px}
 <section id="story" hidden><main>
   <div class="card c12 hero"><h1 style="font-size:22px">Everything in one place</h1><ul class="say" id="st-top"></ul></div>
   <div class="card c12"><h2>The 6-month test</h2><div id="st-test"></div></div>
+  <div class="card c12"><h2>We broke it on purpose</h2><div id="st-break"></div></div>
   <div class="card c6"><h2>Daily goal: ₹100 to ₹500 from ₹1 lakh</h2><div id="st-goal"></div></div>
   <div class="card c6"><h2>What 7 years of prices say</h2><div id="st-dtest"></div></div>
   <div class="card c12"><h2>Is it running?</h2><div id="st-health"></div></div>
@@ -554,8 +555,9 @@ section{scroll-margin-top:240px}
     <ul class="say">
       <li><span class="ic">📈</span><span>Holds the <b>20 strongest stocks of the past year</b> among the 200 most traded. Every 21 trading days each half of the money swaps out names that dropped out of the top 20.</span></li>
       <li><span class="ic">🧪</span><span id="mo-proof">Loading the 7-year test…</span></li>
-      <li><span class="ic">⚠️</span><span>Evidence, not a promise. In the test it sometimes fell by about a third before recovering. Paper money only.</span></li>
+      <li><span class="ic">⚠️</span><span>Evidence, not a promise. In the test it once fell by about 40% before recovering. Paper money only.</span></li>
     </ul></div>
+  <div class="card c12" id="mo-pick" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
   <div class="card c3"><h2>Money now</h2><div class="money" id="mo-nav">—</div><div class="sub" id="mo-nav-sub"></div></div>
   <div class="card c3"><h2>Nifty 50, same days</h2><div class="money" id="mo-nifty">—</div><div class="sub">the benchmark to beat</div></div>
   <div class="card c3"><h2>Booked profit / loss</h2><div class="money" id="mo-real">—</div><div class="sub">from names already sold</div></div>
@@ -1976,7 +1978,7 @@ addEventListener("keydown", e=>{ if((e.metaKey||e.ctrlKey) && e.key.toLowerCase(
 
 let ST = null, ST_F = "all";
 const ST_KEEP = {all:["All",t=>true], won:["Won",t=>!t.open&&t.net_pnl>0], lost:["Lost",t=>!t.open&&t.net_pnl<=0], open:["Still open",t=>t.open],
-  day:["Day trades",t=>t.book==="day"], swing:["Swing",t=>t.book==="swing"], momentum:["Momentum",t=>t.book==="momentum"]};
+  day:["Day trades",t=>t.book==="day"], swing:["Swing",t=>t.book==="swing"], momentum:["Momentum",t=>t.book==="momentum"], calm:["Calm momentum",t=>t.book==="calm"]};
 const stWhen = x => x ? `<span style="white-space:nowrap">${esc(fdate(x.slice(0,10)))}</span>${x.length>10?`<div class="sub">${esc(x.slice(11,16))}</div>`:""}` : "—";
 const stMoney = x => x==null ? "—" : `<span class="${sign(x)}" style="white-space:nowrap">${x<0?"−":""}${inr(Math.abs(x))}</span>`;
 function stTrades(){
@@ -1984,7 +1986,7 @@ function stTrades(){
   document.querySelectorAll("#st-filter button").forEach(b=>b.onclick=()=>{ ST_F=b.dataset.f; stTrades(); });
   const rows = ST.trades.filter(ST_KEEP[ST_F][1]);
   document.getElementById("st-trades").innerHTML = rows.length ? table([["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>${t.direction==="SHORT"?'<div class="sub">sold first</div>':""}`],
-    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Method",t=>t.setup==="momentum"?"Momentum":nice(t.setup)],["In",t=>stWhen(t.entry_time)],["Out",t=>t.open?'<span class="chip">open</span>':stWhen(t.exit_time)],
+    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Method",t=>t.setup==="momentum"?"Momentum":t.setup==="momentum_calm"?"Calm momentum":nice(t.setup)],["In",t=>stWhen(t.entry_time)],["Out",t=>t.open?'<span class="chip">open</span>':stWhen(t.exit_time)],
     ["Qty",t=>t.qty],["In at",t=>t.entry_price==null?"—":inr(t.entry_price,2)],["Out at",t=>t.exit_price==null?"—":inr(t.exit_price,2)],["Charges",t=>t.charges==null?"—":inr(t.charges)],
     ["Why it lost",t=>t.why?`<div style="min-width:200px">${esc(t.why)}</div>`:""]], rows)
     : `<div class="empty">${ST.trades.length?"No trades match this filter.":"No trades on this device yet. They arrive when it syncs with the other one."}</div>`;
@@ -2006,9 +2008,14 @@ async function loadStory(){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 28px">` + te.books.map(b=>`<div>
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(b.name)}</b><span style="color:${VC[b.verdict]};white-space:nowrap">${esc(b.verdict)}</span></div>
       <div class="big">${b.months.length?stMoney(b.net):"₹0"}</div><p class="sub" style="margin:2px 0 8px">on ${inr(b.capital)} · ${pc(b.pct)} · per ₹1 lakh: ${b.months.length?stMoney(b.per_lakh):"₹0"}<br>${b.trades} finished trades, ${b.won} won</p>
-      ${b.rules.map(r=>`<div style="display:grid;grid-template-columns:20px 1fr;gap:6px;padding:3px 0"><span aria-label="${r.ok===true?"yes":r.ok===false?"no":"too early"}">${r.ok===true?"✅":r.ok===false?"❌":"⏳"}</span><span>${esc(r.rule)}<span class="sub"> · now ${esc(r.now)}</span></span></div>`).join("")}</div>`).join("") + `</div>`
+      ${b.rules.map(r=>`<div style="display:grid;grid-template-columns:20px 1fr;gap:6px;padding:3px 0"><span aria-label="${r.ok===true?"yes":r.ok===false?"no":"too early"}">${r.ok===true?"✅":r.ok===false?"❌":"⏳"}</span><span>${esc(r.rule)}<span class="sub"> · now ${esc(r.now)}</span></span></div>`).join("")}${b.past?`<p class="sub" style="margin:8px 0 0">${esc(b.past)}</p>`:""}</div>`).join("") + `</div>`
     + (months.length ? `<h2 style="margin-top:20px">Month by month, per ₹1 lakh</h2>` + table([["Month",m=>mName(m)],...te.books.map(b=>[b.name,m=>{const x=b.months.find(q=>q.month===m); return x?stMoney(Math.round(x.pct*1000)):"—";}]),["Nifty",m=>{const x=te.nifty.months.find(q=>q.month===m); return x?stMoney(Math.round(x.pct*1000)):"—";}]], months) : "")
     + `<p class="sub" style="margin:14px 0 0"><b>F&amp;O:</b> ${esc(te.fno)}</p><p class="sub" style="margin:6px 0 0">✅ yes, ❌ no, ⏳ too early to say. A method that passes every rule on the last day is ready for a first ${inr(te.first_real_money)} of real money. You place those orders, not the lab.</p>`;
+  const bt = s.breaks;
+  $("st-break").innerHTML = !bt ? '<div class="empty">Not run yet.</div>' : `<p style="margin-top:0;max-width:75ch">We replayed ${bt.stretches} six-month periods since 2021 through the real program, day by day, and made things go wrong.</p>
+    <h3 style="margin:14px 0 6px">When the system fails</h3>` + table([["What we broke",x=>esc(x.name)],["Same result as normal",x=>`${x.ok===x.of?"✅":"⚠️"} ${x.ok} of ${x.of}`],["Biggest difference",x=>x.worst_gap.toFixed(1)+" points"],["Money errors",x=>x.money_errors]], bt.system)
+    + `<h3 style="margin:18px 0 6px">When the market falls</h3>` + table([["Six months with…",x=>esc(x.name)],["Main momentum, typical",x=>pc(x.main.middle)],["Worst fall",x=>pc(x.main.fall)],["Calm momentum, typical",x=>pc(x.calm.middle)],["Worst fall",x=>pc(x.calm.fall)]], bt.market)
+    + `<p class="sub" style="margin:12px 0 0;max-width:75ch">In a real crash some stocks cannot be sold at all for a day or more, so real losses can be bigger than this.</p>`;
   const g = s.goal, dt = s.day_test, m7 = Math.max(...dt.years.map(y=>Math.abs(y[1])));
   $("st-goal").innerHTML = (g.days ? `<div class="big">${stMoney(g.avg_day)} <span class="sub">average a day, after charges</span></div>
     <p>Reached ₹${g.goal} or more on <b>${g.reached}</b> of ${g.days} trading days, ₹500 or more on <b>${g.reached_500}</b>.<br>Last day, ${esc(fdate(g.last_day.date))}: ${stMoney(g.last_day.net)}.</p>` : `<p>No finished day trades in the new ₹1 lakh book yet.</p>`)
@@ -2039,13 +2046,18 @@ async function loadStory(){
   $("st-plan").innerHTML = '<ul class="say">'+s.plan.map(p=>`<li><span class="ic">${W[p[0]][0]}</span><span><b>${W[p[0]][1]}:</b> ${esc(p[1])}</span></li>`).join("")+"</ul>";
   stTrades();
 }
+let MO_B = "main";
 async function loadMomentum(){
-  const v = await get("/api/momentum-book"), last = v.nav.length ? v.nav[v.nav.length-1] : null;
+  const all = await get("/api/momentum-book"), v = MO_B==="calm" ? {...all, ...all.calm} : all, last = v.nav.length ? v.nav[v.nav.length-1] : null;
   const pctOf = x => (x>=0?"+":"")+x.toFixed(2)+"%";
   if(last){ const ch = (last.nav/v.capital-1)*100;
     document.getElementById("mo-nav").innerHTML = inr(last.nav);
     document.getElementById("mo-nav-sub").innerHTML = `<span class="${sign(ch)}">${pctOf(ch)}</span> since ${esc(fdate(v.nav[0].date))} · cash ${inr(last.cash)}`; }
-  else document.getElementById("mo-nav").textContent = inr(v.capital);
+  else { document.getElementById("mo-nav").textContent = inr(v.capital); document.getElementById("mo-nav-sub").textContent = ""; }
+  document.getElementById("mo-pick").hidden = !all.calm.capital;
+  document.getElementById("mo-pick").innerHTML = [["main","Main book"],["calm","Calm book (trial)"]].map(([k,n])=>`<button type="button" data-b="${k}" aria-pressed="${k===MO_B}" style="min-height:40px;padding:6px 16px;border-radius:999px;cursor:pointer;font:inherit;border:1px solid ${k===MO_B?"#7c8cff":"#2b2f37"};background:${k===MO_B?"#7c8cff":"transparent"};color:${k===MO_B?"#0b0c0e":"inherit"}">${n}</button>`).join("")
+    + `<span class="sub">${MO_B==="calm"?"The same method without the wildest third of stocks, and only half invested while Nifty is weak (below its 200-day average). In the test: about 23% a year, worst fall 23%.":"The method that passed the 7-year test. In the test: about 26% a year, worst fall 39%."}</span>`;
+  document.querySelectorAll("#mo-pick button").forEach(b=>b.onclick=()=>{ MO_B=b.dataset.b; loadMomentum(); });
   document.getElementById("mo-nifty").innerHTML = v.nifty_same_period_pct==null ? "—" : `<span class="${sign(v.nifty_same_period_pct)}">${pctOf(v.nifty_same_period_pct)}</span>`;
   document.getElementById("mo-real").innerHTML = `<span class="${sign(v.realised)}">${inr(v.realised)}</span>`;
   const nx = Object.entries(v.next_in_sessions||{});
@@ -2056,7 +2068,7 @@ async function loadMomentum(){
     ["Profit / loss",p=>`<span class="${sign(p.pnl)}">${inr(p.pnl)}</span>`]], v.positions) : '<div class="empty">No holdings yet: the first buys are decided at the next evening run and filled at the following open.</div>';
   document.getElementById("mo-ord").innerHTML = v.orders.length ? table([["Decided",o=>esc(fdate(o.decided_on))],["Half",o=>+o.half+1],["Stock",o=>`<b>${esc(o.symbol)}</b>`],
     ["Side",o=>o.side==="BUY"?'<span class="up">buy</span>':'<span class="down">sell</span>'],["Filled",o=>o.fill_date?esc(fdate(o.fill_date)):"—"],["Price",o=>o.fill_price?inr(o.fill_price,2):"—"],
-    ["Qty",o=>o.qty??"—"],["Charges",o=>o.charges!=null?inr(o.charges):"—"],["Profit / loss",o=>o.pnl!=null?`<span class="${sign(o.pnl)}">${inr(o.pnl)}</span>`:"—"],["Status",o=>esc(o.status)]], v.orders) : '<div class="empty">No orders yet.</div>';
+    ["Why",o=>`<div style="min-width:170px">${esc(o.note||"")}</div>`],["Qty",o=>o.qty??"—"],["Charges",o=>o.charges!=null?inr(o.charges):"—"],["Profit / loss",o=>o.pnl!=null?`<span class="${sign(o.pnl)}">${inr(o.pnl)}</span>`:"—"],["Status",o=>esc(o.status)]], v.orders) : '<div class="empty">No orders yet.</div>';
   const r = v.research;
   if(!r || r.error){ document.getElementById("mo-proof").textContent = "The 7-year test has not been run on this computer yet (python -m tradelab edge)."; return; }
   const m = r.rules.mom12;

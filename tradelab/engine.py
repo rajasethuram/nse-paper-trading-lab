@@ -154,6 +154,46 @@ def recheck_pending_swing(con: sqlite3.Connection, d: date) -> dict:
     return {"checked": len(rows), "dropped": dropped, "kept": kept}
 
 
+def _split_trade(con: sqlite3.Connection, t: sqlite3.Row, ds: str) -> sqlite3.Row:
+    """Split / bonus since the buy: more shares, and entry, stop and target on the new price level. Each split once."""
+    plan = json.loads(t["plan"] or "{}")
+    done = plan.get("splits", [])
+    for r in con.execute("SELECT ex_date, factor FROM corp_actions WHERE symbol=? AND ex_date>? AND ex_date<=? ORDER BY ex_date",
+                         (t["symbol"], t["entry_time"][:10], ds)).fetchall():
+        f = r["factor"]
+        if r["ex_date"] in done or not f or not 0 < f < 1:
+            continue
+        done.append(r["ex_date"])
+        plan["splits"] = done
+        if plan.get("atr14"):
+            plan["atr14"] *= f
+        con.execute("UPDATE trades SET qty=CAST(ROUND(qty/?) AS INTEGER), entry_price=entry_price*?, stop=stop*?, target=target*?, "
+                    "risk_per_unit=risk_per_unit*?, plan=? WHERE id=?", (f, f, f, f, f, json.dumps(plan), t["id"]))
+        log(con, "info", "swing", f"{t['symbol']}: split on {r['ex_date']}, shares and prices adjusted (x{1 / f:g})")
+    return con.execute("SELECT * FROM trades WHERE id=?", (t["id"],)).fetchone()
+
+
+def _trusted_bars(con: sqlite3.Connection, symbol: str, hist: pd.DataFrame, ds: str) -> pd.DataFrame:
+    """Bars on today's price level. A jump of more than 40% with no known split is left out until 3 sessions confirm it."""
+    from .momentum_book import CONFIRM, JUMP
+    split = {r["ex_date"]: r["factor"] for r in con.execute(
+        "SELECT ex_date, factor FROM corp_actions WHERE symbol=? AND ex_date<=?", (symbol, ds)) if r["factor"] and 0 < r["factor"] < 1}
+    keep: list = []
+    cols, good, odd = ["open", "high", "low", "close"], None, 0
+    for b in hist[hist["date"] <= ds].sort_values("date").to_dict("records"):
+        f = split.get(b["date"])
+        if f and good:
+            good *= f
+            for k in keep:
+                k.update({c: k[c] * f for c in cols})
+        odd = odd + 1 if good and abs(b["close"] / good - 1) > JUMP else 0
+        if odd and odd < CONFIRM:
+            continue
+        good, odd = b["close"], 0
+        keep.append(b)
+    return pd.DataFrame(keep, columns=hist.columns)
+
+
 def swing_manage(con: sqlite3.Connection, d: date) -> None:
     ds = d.isoformat()
     try:
@@ -185,6 +225,8 @@ def swing_manage(con: sqlite3.Connection, d: date) -> None:
         hist = store.daily_history(con, t["symbol"], 400)
         if hist.empty:
             continue
+        t = _split_trade(con, t, ds)
+        hist = _trusted_bars(con, t["symbol"], hist, ds)
         entry_day = t["entry_time"][:10]
         hist["sma5"] = hist["close"].rolling(5).mean()
         after = hist[(hist["date"] >= entry_day) & (hist["date"] <= ds)].reset_index(drop=True)

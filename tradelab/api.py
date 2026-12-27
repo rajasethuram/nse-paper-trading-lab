@@ -511,7 +511,7 @@ def postmortem_view() -> dict:
 def api_momentum_book():
     from . import momentum_book
     with session() as con:
-        return momentum_book.view(con)
+        return {**momentum_book.view(con), "calm": momentum_book.view(con, "calm")}
 
 
 @app.get("/api/story")

@@ -5,6 +5,7 @@
   backfill-extras [--days] delivery % and F&O summaries for loaded days
   news [--date]            07:00 morning scan: headlines, tips, NSE filings (+ pre-open gaps after 09:08)
   brief                    pre-open brief for today (reports/brief_<date>.md)
+  simulate                 break the system on purpose: past years through the real code (about 10 minutes)
   sectors                  fetch sector per F&O stock (Moneycontrol, cached 30 days)
   momentum                 Varsity momentum portfolio research (variants, DSR, PBO)
   factors                  weekly factor ranking on the top-100 liquid stocks (IC, walk-forward, DSR, PBO)
@@ -146,6 +147,9 @@ def main() -> None:
         with session() as con:
             f = brief.write(con, now().date())
         print(open(f).read())
+    elif a.cmd == "simulate":
+        from . import simulator
+        simulator.main()
     elif a.cmd == "sectors":
         from .sectors import sector_of
         from .data import store

@@ -64,3 +64,15 @@ def test_ready_needs_every_rule_after_the_end(con, monkeypatch):
     _at(monkeypatch, 2027, 7, 1)
     _t(con, "intraday", 5000, "2027-01-05", "2027-01-05")
     assert _get(con)[1]["Day trades (brain)"]["verdict"] == "not ready"        # profit alone, from one trade, is not proof
+
+
+def test_the_two_momentum_books_do_not_mix(con, monkeypatch):
+    _at(monkeypatch, 2027, 1, 29)
+    _nifty(con, [("2026-12-24", 100), ("2027-01-29", 101)])
+    momentum_book._ensure(con)
+    for h, end in ((0, 1_000_000), (1, 900_000), (10, 1_100_000), (11, 1_000_000)):
+        for d, v in (("2026-12-28", 1_000_000), ("2027-01-29", end)):
+            con.execute("INSERT INTO mom_nav VALUES (?,?,0,?,?)", (d, h, v, v))
+    b = _get(con)[1]
+    assert (b["Momentum (swing)"]["pct"], b["Calm momentum (trial)"]["pct"]) == (-5, 5)
+    assert b["Calm momentum (trial)"]["verdict"] == "on track" and b["Calm momentum (trial)"]["rules"][3]["ok"] is True

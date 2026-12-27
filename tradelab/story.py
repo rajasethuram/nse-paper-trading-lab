@@ -55,7 +55,8 @@ def trades(con: sqlite3.Connection) -> list[dict]:
                     "net_pnl": t["net_pnl"], "open": is_open, "why": why,
                     "paper_pnl": round(side * (last - t["entry_price"]) * t["qty"], 2) if last else None})
     for o in con.execute("SELECT * FROM mom_orders WHERE status='filled' AND side='SELL' ORDER BY id DESC").fetchall():
-        out.append({"book": "momentum", "symbol": o["symbol"], "setup": "momentum", "direction": "LONG", "qty": o["qty"],
+        calm = o["half"] >= momentum_book.CALM
+        out.append({"book": "calm" if calm else "momentum", "symbol": o["symbol"], "setup": "momentum_calm" if calm else "momentum", "direction": "LONG", "qty": o["qty"],
                     "entry_time": "", "entry_price": None, "exit_time": o["fill_date"], "exit_price": o["fill_price"],
                     "exit_reason": o["note"], "charges": o["charges"], "net_pnl": o["pnl"], "open": False,
                     "why": "", "paper_pnl": None})
@@ -130,6 +131,7 @@ def build(con: sqlite3.Connection) -> dict:
     old_day = [t for t in day if t["entry_time"][:10] < since]
     mom = momentum_book.view(con)
     mom_now = mom["nav"][-1]["nav"] if mom["nav"] else mom["capital"]
+    calm = momentum_book.view(con, "calm")
     open_swing = [t for t in every if t["open"] and t["book"] == "swing"]
     books = [
         {"name": "Momentum", "start": mom["capital"], "booked": mom["realised"], "now": round(mom_now, 2),
@@ -142,13 +144,18 @@ def build(con: sqlite3.Connection) -> dict:
          "now": round(a["intraday_capital"] + _money(new_day)["net"], 2),
          "open": sum(1 for t in every if t["open"] and t["book"] == "day"), "trades": len(new_day),
          "won": _money(new_day)["won"], "note": f"fresh start on {since}" if since else ""}]
+    if calm["capital"]:
+        books.insert(1, {"name": "Calm momentum (trial)", "start": calm["capital"], "booked": calm["realised"],
+                         "now": round(calm["nav"][-1]["nav"] if calm["nav"] else calm["capital"], 2), "open": len(calm["positions"]),
+                         **{k: v for k, v in _money([t for t in closed if t["book"] == "calm"]).items() if k in ("trades", "won")},
+                         "note": "without the wildest stocks, half cash when Nifty is weak"})
     if old_day:
         m = _money(old_day)
         books.append({"name": "Day trades (old ₹10 lakh book)", "start": 1000000, "booked": m["net"],
                       "now": round(1000000 + m["net"], 2), "open": 0, "trades": m["trades"], "won": m["won"],
                       "note": f"closed history before {since}"})
     days = sorted(_by(closed, lambda t: (t["exit_time"] or "")[:10]), key=lambda x: x["name"])
-    methods = sorted(_by([t for t in closed if t["book"] != "momentum"], lambda t: t["setup"]), key=lambda x: x["net"])
+    methods = sorted(_by([t for t in closed if t["book"] not in ("momentum", "calm")], lambda t: t["setup"]), key=lambda x: x["net"])
     lost = [t for t in closed if (t["net_pnl"] or 0) <= 0 and t["why"]]
     reasons = sorted(_by(lost, lambda t: t["why"]), key=lambda x: x["net"])
     ranked = sorted(closed, key=lambda t: t["net_pnl"] or 0)
@@ -165,7 +172,14 @@ def build(con: sqlite3.Connection) -> dict:
             "switched_off": sorted(set(settings().get("swing", {}).get("disabled_setups", []))
                                    | {k for k, v in status.items() if v == "disabled"}),
             "health": health(con), "test": scoreboard.build(con, every), "goal": goal(con, new_day), "day_test": DAY_TEST, "lessons": lessons(day, swing, closed),
-            "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "plan": PLAN, "quiz": QUIZ}
+            "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "breaks": break_tests(), "plan": PLAN, "quiz": QUIZ}
+
+
+def break_tests() -> dict | None:
+    """The saved result of `python -m tradelab simulate` (past years through the real code, with things going wrong)."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "research" / "break_tests.json"
+    return json.loads(f.read_text()) if f.exists() else None
 
 
 def goal(con: sqlite3.Connection, new_day: list[dict]) -> dict:
@@ -202,6 +216,8 @@ BUILT = [
     ["26 Dec", "No room for luck", "A day-trade method that failed its past-data test may only watch, not trade."],
     ["27 Dec", "Momentum book, diary, this page", "Seven years of NSE data tested; the one method that passed got its own ₹20 lakh paper book."],
     ["27 Dec", "6-month scoreboard, F&O test", "Pass or fail rules written before the first trade. 108 F&O methods tested on real option prices: none passed, so none trades."],
+    ["28 Dec", "Calm momentum trial", "Same method without the wildest third of stocks, and half in cash while Nifty is weak. In tests it fell 23% instead of 39%. Runs beside the main book."],
+    ["28 Dec", "Break-it simulator", "Past years replayed through the real code while phones die, prices are wrong and markets crash. Found and fixed six faults."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
@@ -248,6 +264,6 @@ QUIZ = [
      "options": ["1 in 3 times", "Half the time", "2 in 3 times"], "answer": 0,
      "why": "One win of ₹200 pays for two losses of ₹100. Charges push the needed number a bit higher."},
     {"q": "Momentum made about 26% a year in tests. What else must you know before trusting it with money?",
-     "options": ["Nothing, 26% is great", "How far it fell on the way: about a third"], "answer": 1,
-     "why": "A fall of a third turns ₹20 lakh into about ₹13 lakh for a while. Most people sell at that point."},
+     "options": ["Nothing, 26% is great", "How far it fell on the way: about 40%"], "answer": 1,
+     "why": "A fall of 40% turns ₹20 lakh into about ₹12 lakh for a while. Most people sell at that point."},
 ]

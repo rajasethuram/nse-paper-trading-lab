@@ -1,0 +1,141 @@
+{
+ "stretches": 10,
+ "from": "2021-02-22",
+ "system": [
+  {
+   "name": "phone misses 1 evening in 5",
+   "ok": 9,
+   "of": 10,
+   "worst_gap": 3.31,
+   "money_errors": 0
+  },
+  {
+   "name": "phone dead for 10 days",
+   "ok": 10,
+   "of": 10,
+   "worst_gap": 1.29,
+   "money_errors": 0
+  },
+  {
+   "name": "evening job runs twice",
+   "ok": 10,
+   "of": 10,
+   "worst_gap": 0.0,
+   "money_errors": 0
+  },
+  {
+   "name": "wrong price printed for a day",
+   "ok": 10,
+   "of": 10,
+   "worst_gap": 0.29,
+   "money_errors": 0
+  },
+  {
+   "name": "split announced 2 days late",
+   "ok": 10,
+   "of": 10,
+   "worst_gap": 1.6,
+   "money_errors": 0
+  },
+  {
+   "name": "phone dead on split days",
+   "ok": 10,
+   "of": 10,
+   "worst_gap": 1.26,
+   "money_errors": 0
+  },
+  {
+   "name": "restart in the middle of saving",
+   "ok": 10,
+   "of": 10,
+   "worst_gap": 0.0,
+   "money_errors": 0
+  }
+ ],
+ "market": [
+  {
+   "name": "nothing broken",
+   "money_errors": 0,
+   "main": {
+    "middle": 11.4,
+    "worst": -14.2,
+    "fall": -27.4
+   },
+   "calm": {
+    "middle": 4.1,
+    "worst": -4.64,
+    "fall": -16.3
+   }
+  },
+  {
+   "name": "covid crash",
+   "money_errors": 0,
+   "main": {
+    "middle": -31.0,
+    "worst": -39.79,
+    "fall": -48.7
+   },
+   "calm": {
+    "middle": -20.1,
+    "worst": -30.11,
+    "fall": -35.2
+   }
+  },
+  {
+   "name": "crash and fast rebound",
+   "money_errors": 0,
+   "main": {
+    "middle": 1.8,
+    "worst": -19.77,
+    "fall": -32.2
+   },
+   "calm": {
+    "middle": -4.2,
+    "worst": -9.89,
+    "fall": -24.9
+   }
+  },
+  {
+   "name": "three limit-down days",
+   "money_errors": 0,
+   "main": {
+    "middle": -14.7,
+    "worst": -34.18,
+    "fall": -44.2
+   },
+   "calm": {
+    "middle": -15.1,
+    "worst": -25.56,
+    "fall": -32.4
+   }
+  },
+  {
+   "name": "a holding stops trading",
+   "money_errors": 0,
+   "main": {
+    "middle": 11.0,
+    "worst": -14.86,
+    "fall": -26.9
+   },
+   "calm": {
+    "middle": 4.3,
+    "worst": -3.27,
+    "fall": -15.7
+   }
+  },
+  {
+   "name": "costs three times higher",
+   "money_errors": 0,
+   "main": {
+    "middle": 11.0,
+    "worst": -14.54,
+    "fall": -27.5
+   },
+   "calm": {
+    "middle": 3.6,
+    "worst": -4.85,
+    "fall": -16.4
+   }
+  }
+ ]
+}

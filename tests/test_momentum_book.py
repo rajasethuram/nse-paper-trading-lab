@@ -128,3 +128,69 @@ def test_stop_loss_queues_a_sale_once(con):
     assert mb._stops(con, 0, "2026-01-05") == ["DOWN"]
     assert mb._stops(con, 0, "2026-01-05") == []
     assert con.execute("SELECT note FROM mom_orders").fetchone()[0].startswith("stop-loss")
+
+
+def test_calm_book_leaves_out_wild_stocks_and_keeps_its_own_money(con, small):
+    small.update(calm_capital=500000, calm_keep=0.67)
+    days = _market(con)
+    for k, d in enumerate(days):                                     # the five strongest names now also jump up and down 3% a day
+        con.execute("UPDATE daily_bars SET close=prev_close*? WHERE symbol>='S25' AND date=?", (1.045 if k % 2 else 0.975, d.isoformat()))
+    ds = days[270].isoformat()
+    main, calm = ({p["symbol"] for p in mb.picks(con, ds, calm=c)} for c in (False, True))
+    assert main == {f"S{i}" for i in range(25, 30)} and not (calm & main) and len(calm) == 5
+    assert [x["half"] for x in mb.run(con, days[270])["decisions"]] == [0, 10]
+    mb.run(con, days[271])
+    a, b = mb.view(con), mb.view(con, "calm")
+    assert {p["symbol"] for p in a["positions"]} == main and {p["symbol"] for p in b["positions"]} == calm
+    assert (a["capital"], b["capital"]) == (1000000, 500000) and {p["half"] for p in b["positions"]} == {0}
+    assert b["nav"][-1]["nav"] == pytest.approx(500000, rel=0.01) and "in the year to last month" in b["orders"][0]["note"]
+    for k in range(272, 281):
+        r = mb.run(con, days[k])
+    assert [x["half"] for x in r["decisions"]] == [1, 11] and set(mb.view(con, "calm")["last_decision"]) == {"0", "1"}
+
+
+def test_calm_book_holds_half_as_many_when_nifty_is_weak(con, small):
+    small.update(capital=1000000, calm_capital=1000000, top=6)
+    days = _market(con)
+    con.execute("UPDATE index_bars SET close=90 WHERE date=?", (days[270].isoformat(),))
+    r = mb.run(con, days[270])
+    assert r["weak_market"] and {x["half"]: len(x["buy"]) for x in r["decisions"]} == {0: 6, 10: 3}
+
+
+def test_a_split_is_applied_once_whatever_goes_wrong(con, small):
+    days = _market(con)
+    mb.run(con, days[270])
+    mb.run(con, days[271])
+    q0, p0 = con.execute("SELECT qty, avg_price FROM mom_positions WHERE symbol='S29'").fetchone()
+    ex = days[272].isoformat()
+    con.execute("UPDATE daily_bars SET open=open/2, close=close/2 WHERE symbol='S29' AND date>=?", (ex,))
+    mb.run(con, days[272])                                            # NSE has not listed the split yet
+    v = con.execute("SELECT nav FROM mom_nav WHERE date=? AND half=0", (ex,)).fetchone()[0]
+    assert v == pytest.approx(500000, rel=0.02) and not con.execute("SELECT 1 FROM mom_orders WHERE note LIKE 'stop%'").fetchone()
+    con.execute("INSERT INTO corp_actions(symbol, ex_date, factor) VALUES ('S29', ?, 0.5)", (ex,))
+    for d in (days[274], days[274], days[275]):                       # one evening missed, one run twice
+        mb.run(con, d)
+    q1, p1 = con.execute("SELECT qty, avg_price FROM mom_positions WHERE symbol='S29'").fetchone()
+    assert q1 == 2 * q0 and p1 == pytest.approx(p0 / 2)
+
+
+def test_sale_on_the_split_day_gets_the_full_money(con, small):
+    days = _market(con)
+    mb.run(con, days[270])
+    mb.run(con, days[271])
+    ex = days[273].isoformat()
+    cash, q = mb._cash(con)[0], con.execute("SELECT qty FROM mom_positions WHERE symbol='S29'").fetchone()[0]
+    con.execute("UPDATE daily_bars SET open=open/2, close=close/2, prev_close=prev_close/2 WHERE symbol='S29' AND date>=?", (ex,))
+    con.execute("INSERT INTO corp_actions(symbol, ex_date, factor) VALUES ('S29', ?, 0.5)", (ex,))
+    con.execute("INSERT INTO mom_orders(decided_on, half, symbol, side, status) VALUES (?, 0, 'S29', 'SELL', 'pending')", (days[272].isoformat(),))
+    mb.run(con, days[273])
+    px = con.execute("SELECT open FROM daily_bars WHERE symbol='S29' AND date=?", (ex,)).fetchone()[0]
+    assert mb._cash(con)[0] - cash == pytest.approx(2 * q * px, rel=0.01)
+
+
+def test_one_wrong_price_is_ignored_but_a_real_collapse_is_believed(con):
+    mb._ensure(con)
+    for i, c in enumerate((100, 101, 10, 102, 40, 41, 42)):
+        con.execute("INSERT INTO daily_bars(symbol, date, series, open, close) VALUES ('X', ?, 'EQ', ?, ?)", (f"2026-01-0{i + 1}", c, c))
+    assert [mb._last_close(con, "X", f"2026-01-0{i}") for i in range(1, 8)] == [100, 101, 101, 102, 102, 102, 42]
+    assert mb._open(con, "X", "2026-01-03") is None and mb._open(con, "X", "2026-01-02") == 101
