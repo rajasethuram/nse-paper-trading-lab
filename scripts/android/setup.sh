@@ -20,6 +20,7 @@ keys() {
   pkg install -y tur-repo && pkg update -y           # Termux User Repository: prebuilt pandas
   python -c "import pandas" 2>/dev/null || pandas_build
   pip install httpx
+  web_install
   python -c "import pandas, numpy, httpx; print('python libs ok', pandas.__version__)"
   echo "KEYS-DONE: state key $( [ -f ~/.tradelab/state.key ] && echo ok || echo MISSING)"
 }
@@ -30,6 +31,12 @@ pandas_build() {
   pip install cython meson-python meson versioneer "setuptools>=61" wheel
   pip install --no-build-isolation pandas
   python -c "import pandas; print('pandas ok', pandas.__version__)"
+}
+
+web_install() {
+  # the website on the phone itself (http://127.0.0.1:8765 in the phone's browser). Optional: trading works without it
+  pkg install -y python-pydantic-core 2>/dev/null || pkg install -y rust 2>/dev/null || true
+  pip install fastapi uvicorn || echo "website libs not installed: trading still works"
 }
 
 finish() {
@@ -62,6 +69,7 @@ cron_install() {
 30 18 * * 1-5 cd ~/tradelab && python -m tradelab backfill --days 5 --fo-days 1 >> ~/tradelab/logs/backfill.log 2>&1
 0 22 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
 0 3 * * * cd ~/tradelab && git pull -q
+*/15 * * * * python -c "import fastapi" 2>/dev/null && ! pgrep -f "tradelab [s]erve" >/dev/null && cd ~/tradelab && (nohup python -m tradelab serve --port 8765 >> ~/tradelab/logs/web.log 2>&1 &)
 CRON
   crontab "$PREFIX/tmp/tl.cron"
 }
@@ -71,5 +79,6 @@ case "${1:-}" in
   finish) finish ;;
   cron) cron_install; echo "CRON-DONE" ;;
   pandas) pandas_build; pip install httpx ;;
-  *) echo "usage: bash setup.sh keys | finish | cron"; exit 1 ;;
+  web) web_install; cron_install; mkdir -p ~/.termux/boot; cp ~/tradelab/scripts/android/boot.sh ~/.termux/boot/start-tradelab; echo "WEB-DONE: restart the phone or run: sh ~/.termux/boot/start-tradelab" ;;
+  *) echo "usage: bash setup.sh keys | finish | cron | web"; exit 1 ;;
 esac
