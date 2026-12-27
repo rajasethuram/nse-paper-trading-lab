@@ -119,7 +119,7 @@ def main() -> None:
         print(bt.write_report(res) if "error" not in res else res["error"])
     elif a.cmd == "news":
         from . import brief, news
-        from .market import is_trading_day, next_trading_day
+        from .market import next_trading_day
         d = _d(a.date)
         d = d if is_trading_day(d) else next_trading_day(d)
         with session() as con:
@@ -216,7 +216,6 @@ def main() -> None:
             for r in rows:
                 print(dict(r))
     elif a.cmd == "serve":
-        import os
         import secrets
         import socket
         try:

@@ -67,3 +67,9 @@ def test_status_command_runs(con, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["tradelab", "status"])
     cli.main()
     assert '"market"' in capsys.readouterr().out
+
+
+def test_commands_do_not_shadow_shared_imports():
+    """An `import os` inside one command makes `os` unknown in every other command (it broke sync-in and status)."""
+    from tradelab import __main__ as cli
+    assert not set(cli.main.__code__.co_varnames) & set(vars(cli))
