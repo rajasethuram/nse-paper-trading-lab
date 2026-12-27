@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from . import momentum_book
+from . import momentum_book, scoreboard
 from .config import settings
 from .db import kv_get
 from .journal import CAUSE_WORDS
@@ -164,7 +164,7 @@ def build(con: sqlite3.Connection) -> dict:
             "diary": json.loads(kv_get(con, "journal") or "null"), "blocked_patterns": len(book.get("mistakes", [])),
             "switched_off": sorted(set(settings().get("swing", {}).get("disabled_setups", []))
                                    | {k for k, v in status.items() if v == "disabled"}),
-            "health": health(con), "goal": goal(con, new_day), "day_test": DAY_TEST, "lessons": lessons(day, swing, closed),
+            "health": health(con), "test": scoreboard.build(con, every), "goal": goal(con, new_day), "day_test": DAY_TEST, "lessons": lessons(day, swing, closed),
             "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "plan": PLAN, "quiz": QUIZ}
 
 
@@ -201,6 +201,7 @@ BUILT = [
     ["24 Dec", "Proof tools", "Checks that tell a real result from a lucky one."],
     ["26 Dec", "No room for luck", "A day-trade method that failed its past-data test may only watch, not trade."],
     ["27 Dec", "Momentum book, diary, this page", "Seven years of NSE data tested; the one method that passed got its own ₹20 lakh paper book."],
+    ["27 Dec", "6-month scoreboard, F&O test", "Pass or fail rules written before the first trade. 108 F&O methods tested on real option prices: none passed, so none trades."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
@@ -223,12 +224,12 @@ PLAN = [
     ["done", "Paper trading with real prices and full charges"],
     ["done", "Test methods on 7 years of data and keep only what passes"],
     ["done", "Diary of mistakes and this page"],
-    ["now", "Collect live proof: momentum against Nifty, month after month"],
-    ["now", "Day trades: paper trial of the 452-formula brain, 3% stop-loss. Judge it after 100 trades and on the real opening prices"],
+    ["now", "6-month test, 28 December to 30 June: day trades, momentum and swing against rules fixed before the start"],
+    ["now", "Day trades: paper trial of the 452-formula brain, 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
     ["now", "Swing trades: collect 30+ trades for each method"],
     ["next", "Look for a second proven method that earns when momentum falls"],
     ["next", "Limit how much sits in one sector"],
-    ["later", "Real money: only after months of live paper proof, and only you place orders"],
+    ["later", "Real money: only a method that passes the 6-month test, starting with about ₹25,000, and only you place orders"],
 ]
 QUIZ = [
     {"q": "Method A won 8 of 10 trades. Method B made a little per trade over 300 trades. Which is stronger proof?",

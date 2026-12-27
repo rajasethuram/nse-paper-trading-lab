@@ -530,6 +530,7 @@ section{scroll-margin-top:240px}
 
 <section id="story" hidden><main>
   <div class="card c12 hero"><h1 style="font-size:22px">Everything in one place</h1><ul class="say" id="st-top"></ul></div>
+  <div class="card c12"><h2>The 6-month test</h2><div id="st-test"></div></div>
   <div class="card c6"><h2>Daily goal: ₹100 to ₹500 from ₹1 lakh</h2><div id="st-goal"></div></div>
   <div class="card c6"><h2>What 7 years of prices say</h2><div id="st-dtest"></div></div>
   <div class="card c12"><h2>Is it running?</h2><div id="st-health"></div></div>
@@ -1996,6 +1997,18 @@ async function loadStory(){
     + li("📈",`Our best chance of profit is the <a href="#momentum">Momentum book</a>${mo.open?`: ${mo.open} holdings, ${stMoney(mo.now-mo.start)} so far.`:". It buys its first stocks after the next evening job."}`)
     + (down.length ? li("⚠️",`Needs a look: ${down.map(h=>esc(h.job)).join(", ")}.`) : li("✅","Every job has run on time."))
     + (s.diary ? li("📓",`Latest <a href="#journal">diary</a>: ${esc(fdate(s.diary.date))}. Losing trades explained: ${s.diary.mistakes.length}.`) : "");
+  const te = s.test, VC = {ready:"var(--up)","on track":"var(--up)",behind:"#e0a63a",failed:"var(--down)","not ready":"var(--down)",waiting:"#9aa0aa"};
+  const pc = x => `<span class="${sign(x)}" style="white-space:nowrap">${x>0?"+":x<0?"−":""}${Math.abs(x).toFixed(1)}%</span>`;
+  const months = [...new Set([...te.nifty.months,...te.books.flatMap(b=>b.months)].map(m=>m.month))].sort();
+  const mName = m => new Date(m+"-15").toLocaleDateString("en-IN",{month:"short",year:"2-digit"});
+  $("st-test").innerHTML = `<p style="margin-top:0">${te.day===0?`Starts ${esc(fdate(te.start))} and ends ${esc(fdate(te.end))}.`:te.over?"Finished.":`Trading day <b>${te.day}</b> of about ${te.days}. Ends ${esc(fdate(te.end))}.`} All paper money, after charges. Nifty in the same time: ${pc(te.nifty.pct)}.</p>
+    <div style="height:6px;border-radius:3px;background:#2b2f37;margin-bottom:16px"><i style="display:block;height:6px;border-radius:3px;background:#7c8cff;width:${(te.day/te.days*100).toFixed(1)}%"></i></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 28px">` + te.books.map(b=>`<div>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(b.name)}</b><span style="color:${VC[b.verdict]};white-space:nowrap">${esc(b.verdict)}</span></div>
+      <div class="big">${b.months.length?stMoney(b.net):"₹0"}</div><p class="sub" style="margin:2px 0 8px">on ${inr(b.capital)} · ${pc(b.pct)} · per ₹1 lakh: ${b.months.length?stMoney(b.per_lakh):"₹0"}<br>${b.trades} finished trades, ${b.won} won</p>
+      ${b.rules.map(r=>`<div style="display:grid;grid-template-columns:20px 1fr;gap:6px;padding:3px 0"><span aria-label="${r.ok===true?"yes":r.ok===false?"no":"too early"}">${r.ok===true?"✅":r.ok===false?"❌":"⏳"}</span><span>${esc(r.rule)}<span class="sub"> · now ${esc(r.now)}</span></span></div>`).join("")}</div>`).join("") + `</div>`
+    + (months.length ? `<h2 style="margin-top:20px">Month by month, per ₹1 lakh</h2>` + table([["Month",m=>mName(m)],...te.books.map(b=>[b.name,m=>{const x=b.months.find(q=>q.month===m); return x?stMoney(Math.round(x.pct*1000)):"—";}]),["Nifty",m=>{const x=te.nifty.months.find(q=>q.month===m); return x?stMoney(Math.round(x.pct*1000)):"—";}]], months) : "")
+    + `<p class="sub" style="margin:14px 0 0"><b>F&amp;O:</b> ${esc(te.fno)}</p><p class="sub" style="margin:6px 0 0">✅ yes, ❌ no, ⏳ too early to say. A method that passes every rule on the last day is ready for a first ${inr(te.first_real_money)} of real money. You place those orders, not the lab.</p>`;
   const g = s.goal, dt = s.day_test, m7 = Math.max(...dt.years.map(y=>Math.abs(y[1])));
   $("st-goal").innerHTML = (g.days ? `<div class="big">${stMoney(g.avg_day)} <span class="sub">average a day, after charges</span></div>
     <p>Reached ₹${g.goal} or more on <b>${g.reached}</b> of ${g.days} trading days, ₹500 or more on <b>${g.reached_500}</b>.<br>Last day, ${esc(fdate(g.last_day.date))}: ${stMoney(g.last_day.net)}.</p>` : `<p>No finished day trades in the new ₹1 lakh book yet.</p>`)

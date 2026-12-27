@@ -53,6 +53,8 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
 - Day trades: 603 published ideas tested on 7 years (`research/day_brain_2026-12-27.md`). No candle or chart strategy passes alone; 452 formulas
   scored together (`tradelab/day_brain.py`) made money in every unseen year. Paper trial (`[intraday] day_brain`): 4 shorts a
   day at the opening price, 3% stop-loss. Retrain every January: `python -m tradelab brain-train` (needs 7 years of bars).
+- 6-month test (28 Dec 2026 to 30 Jun 2027, `tradelab/scoreboard.py`, top of the **Everything** page): pass or fail rules written before
+  the first trade. Do not loosen them during the test. F&O has no paper book because none of 108 methods passed (`research/fno_2026-12-27.md`).
 - Laptop: `zsh scripts/install_schedule.sh` once. The website is then always on at http://localhost:8766 and the code
   updates itself at 08:30.
 - **Everything** page: what was built, every trade, where money was made and lost, lessons, a quiz, the plan, and
