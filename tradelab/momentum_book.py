@@ -3,7 +3,9 @@
 Rule (research_edge 'mom12', adopted 27 Dec 2026):
   - universe: the 200 most traded stocks (125-day average turnover), price >= Rs 20, a year of history
   - score: 12-month return skipping the last month, on split/bonus-adjusted prices
-  - hold the top 20, equal money each; nothing else (no stops: the rule is judged as a whole basket)
+  - hold the top 20, equal money each
+  - stop-loss: a stock that closes 25% below its price at the half's last decision is sold at the next open (7-year
+    test: 25% changed nothing, 15% cost about 3 points a year, 8% cost about 12)
   - the book is two halves; each half re-decides every 21 sessions, the second half 10 sessions after the
     first, so no single rebalance day decides the result (timing luck)
   - decided at a session's close (evening job), filled at the NEXT session's open with delivery charges
@@ -39,7 +41,7 @@ EXPIRE_SESSIONS = 5
 
 
 def cfg() -> dict:
-    c = {"enabled": True, "capital": 2000000, "top": 20, "universe": 200, "halves": 2, "cycle": 21, "offset": 10}
+    c = {"enabled": True, "capital": 2000000, "top": 20, "universe": 200, "halves": 2, "cycle": 21, "offset": 10, "stop_pct": 25}
     c.update(settings().get("momentum_book", {}))
     return c
 
@@ -202,6 +204,32 @@ def _decide(con, half: int, d: str, cash: float, top: list[dict]) -> dict:
     return {"half": half, "sell": sells, "buy": buys, "keep": sorted(held & set(want))}
 
 
+def _stops(con, half: int, d: str) -> list[str]:
+    """Queue a sale at the next open for holdings that closed stop_pct below the start of this cycle."""
+    c, out = cfg(), []
+    last = json.loads(kv_get(con, "mom_last_decision") or "{}").get(str(half))
+    if not c.get("stop_pct") or not last or last == d:
+        return out
+    for p in con.execute("SELECT symbol, avg_price, opened FROM mom_positions WHERE half=?", (half,)).fetchall():
+        b = con.execute("SELECT date, open FROM daily_bars WHERE symbol=? AND date>? AND date<=? ORDER BY date, "
+                        "series!='EQ' LIMIT 1", (p["symbol"], last, d)).fetchone()
+        close = _bar(con, p["symbol"], d)
+        if not b or not b["open"] or not close:
+            continue
+        ref = b["open"]
+        for f in con.execute("SELECT factor FROM corp_actions WHERE symbol=? AND ex_date>? AND ex_date<=?",
+                             (p["symbol"], b["date"], d)).fetchall():
+            if f["factor"] and 0 < f["factor"] < 1:
+                ref *= f["factor"]
+        waiting = con.execute("SELECT 1 FROM mom_orders WHERE half=? AND symbol=? AND side='SELL' AND status='pending'",
+                              (half, p["symbol"])).fetchone()
+        if close["close"] < ref * (1 - c["stop_pct"] / 100) and not waiting:
+            con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
+                        "VALUES (?,?,?,'SELL','pending',?)", (d, half, p["symbol"], f"stop-loss: fell {c['stop_pct']:g}%"))
+            out.append(p["symbol"])
+    return out
+
+
 def fill_history(con: sqlite3.Connection, d: date, need: int = 262, max_days: int = 220) -> int:
     """Load older daily prices (cash market + indices only) until `need` sessions exist; at most max_days a night."""
     from datetime import timedelta
@@ -252,6 +280,7 @@ def run(con: sqlite3.Connection, d: date) -> dict:
     cash = _cash(con)
     out = {"date": ds, "fills": _fill(con, ds, cash), "splits": _corp_actions(con, ds), "decisions": [],
            "history_loaded": fill_history(con, d)}
+    out["stops"] = [s for h in range(c["halves"]) if not _due(con, h, ds) for s in _stops(con, h, ds)]
     top = None
     for h in range(c["halves"]):
         if _due(con, h, ds):

@@ -114,3 +114,17 @@ def test_research_rule_beats_flat_market_and_counts_all_rules():
     picked = [syms.index(s) for s in res["rules"]["mom12"]["latest_picks"]]
     assert np.mean(drift[picked]) > np.mean(drift) + 0.0002                # it favours the up-trending names
     assert {"pbo", "nifty", "rules"} <= set(res)
+
+
+def test_stop_loss_queues_a_sale_once(con):
+    from tradelab.db import kv_set
+    mb._ensure(con)
+    kv_set(con, "mom_last_decision", '{"0": "2026-01-01"}')
+    for s, close in (("DOWN", 74), ("FINE", 80), ("SPLIT", 40)):
+        con.execute("INSERT INTO mom_positions VALUES (0, ?, 10, 100, '2026-01-02')", (s,))
+        for d, o, c in (("2026-01-02", 100, 100), ("2026-01-05", close, close)):
+            con.execute("INSERT INTO daily_bars(symbol, date, series, open, close) VALUES (?,?,'EQ',?,?)", (s, d, o, c))
+    con.execute("INSERT INTO corp_actions(symbol, ex_date, factor) VALUES ('SPLIT', '2026-01-05', 0.5)")
+    assert mb._stops(con, 0, "2026-01-05") == ["DOWN"]
+    assert mb._stops(con, 0, "2026-01-05") == []
+    assert con.execute("SELECT note FROM mom_orders").fetchone()[0].startswith("stop-loss")

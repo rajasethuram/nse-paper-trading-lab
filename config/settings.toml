@@ -71,6 +71,9 @@ no_buys_when_nifty_below_pct = -0.1
 # is weaker than Nifty by 0.75+ points with a 1%+ target; no new entries after 11:30; max 5 entries a day.
 # Older part PF 1.05 (+Rs112/day), newer part PF 1.79 (+Rs1,517/day). The newer part was a falling market.
 shorts_enabled = true
+gap_fade = true                    # ON TRIAL from 28 Dec 2026: short the 4 biggest opening jumps, 3% stop-loss, out the same day.
+                                   # 7-year test: paid every year 2020-2025, about nothing in 2026 (research/day_trading_2026-12-27.md)
+daily_goal = 100                   # Rs net a day the owner wants from the Rs 1 lakh book (100 to 500): measured, never forced
 entry_until = "11:30"              # no NEW intraday entries after this time (open trades still run to flat-by)
 
 [mistakes]
@@ -187,6 +190,7 @@ backup_wait_until = "09:20"     # the backup claims an empty day only after this
 phone_wait_until = "09:14"      # old setting, used only when primary = "laptop"
 
 [momentum_book]
+stop_pct = 25                      # stop-loss from the price at the last re-decision; 25% cost nothing in 7 years, 8-15% cut the profit
 # Separate Rs 20 lakh paper book for the one rule that passed the 7-year test (tradelab/research_edge.py, 27 Dec 2026):
 # top 20 of the 200 most traded stocks by 12-month return (skip last month); two halves re-decide every 21 sessions,
 # 10 sessions apart; filled at the next open with delivery charges. No stops: judged as a basket.

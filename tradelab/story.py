@@ -57,7 +57,7 @@ def trades(con: sqlite3.Connection) -> list[dict]:
     for o in con.execute("SELECT * FROM mom_orders WHERE status='filled' AND side='SELL' ORDER BY id DESC").fetchall():
         out.append({"book": "momentum", "symbol": o["symbol"], "setup": "momentum", "direction": "LONG", "qty": o["qty"],
                     "entry_time": "", "entry_price": None, "exit_time": o["fill_date"], "exit_price": o["fill_price"],
-                    "exit_reason": "left the top 20", "charges": o["charges"], "net_pnl": o["pnl"], "open": False,
+                    "exit_reason": o["note"], "charges": o["charges"], "net_pnl": o["pnl"], "open": False,
                     "why": "", "paper_pnl": None})
     return out
 
@@ -164,8 +164,32 @@ def build(con: sqlite3.Connection) -> dict:
             "diary": json.loads(kv_get(con, "journal") or "null"), "blocked_patterns": len(book.get("mistakes", [])),
             "switched_off": sorted(set(settings().get("swing", {}).get("disabled_setups", []))
                                    | {k for k, v in status.items() if v == "disabled"}),
-            "health": health(con), "lessons": lessons(day, swing, closed),
+            "health": health(con), "goal": goal(con, new_day), "day_test": DAY_TEST, "lessons": lessons(day, swing, closed),
             "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "plan": PLAN, "quiz": QUIZ}
+
+
+def goal(con: sqlite3.Connection, new_day: list[dict]) -> dict:
+    """The owner's daily goal for the Rs 1 lakh day-trade book: how often it was really reached, after charges."""
+    d = sorted(_by(new_day, lambda t: (t["exit_time"] or "")[:10]), key=lambda x: x["name"])
+    net = [x["net"] for x in d]
+    g = float(settings().get("intraday", {}).get("daily_goal", 100))
+    fills = con.execute("SELECT p.trigger_price o, t.entry_price e, t.net_pnl n, t.status s FROM trades t JOIN predictions p "
+                        "ON p.id=t.prediction_id WHERE t.setup='intra_gap_fade'").fetchall()
+    slip = [(r["o"] - r["e"]) / r["o"] * 100 for r in fills if r["o"]]
+    done = [r["n"] or 0 for r in fills if r["s"] == "closed"]
+    return {"goal": g, "days": len(net), "avg_day": round(sum(net) / len(net)) if net else None,
+            "reached": sum(x >= g for x in net), "reached_500": sum(x >= 500 for x in net),
+            "last_day": {"date": d[-1]["name"], "net": d[-1]["net"]} if d else None,
+            "trial": {"trades": len(done), "net": round(sum(done), 2),
+                      "fill_worse_pct": round(sum(slip) / len(slip), 3) if slip else None}}
+
+
+DAY_TEST = {                               # research/day_trading_2026-12-27.md
+    "text": "We tested 29 ways to day trade ₹1 lakh on 7 years of NSE prices, after all charges. Almost all lost money. "
+            "One kept paying: sell short the stocks that jump most at the open, and buy them back the same day.",
+    "years": [["2020", 575], ["2021", 209], ["2022", 287], ["2023", 240], ["2024", 342], ["2025", 366], ["2026", -14]],
+    "after": "Average ₹ a day, with a 3% stop-loss. In 2026 it stopped paying, so it runs as a trial on paper. "
+             "Even in its good years it made ₹100 or more on only about half of the days, and its worst day was about −₹4,100."}
 
 
 BUILT = [
@@ -176,6 +200,7 @@ BUILT = [
     ["24 Dec", "Proof tools", "Checks that tell a real result from a lucky one."],
     ["26 Dec", "No room for luck", "A day-trade method that failed its past-data test may only watch, not trade."],
     ["27 Dec", "Momentum book, diary, this page", "Seven years of NSE data tested; the one method that passed got its own ₹20 lakh paper book."],
+    ["27 Dec", "Day-trade test and trial", "29 ways to day trade tested. The best one starts a paper trial with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
@@ -198,7 +223,8 @@ PLAN = [
     ["done", "Test methods on 7 years of data and keep only what passes"],
     ["done", "Diary of mistakes and this page"],
     ["now", "Collect live proof: momentum against Nifty, month after month"],
-    ["now", "Collect 30+ trades for each day-trade and swing method"],
+    ["now", "Day trades: trial of selling the opening jump, 3% stop-loss, 30+ trades before we judge it"],
+    ["now", "Swing trades: collect 30+ trades for each method"],
     ["next", "Look for a second proven method that earns when momentum falls"],
     ["next", "Limit how much sits in one sector"],
     ["later", "Real money: only after months of live paper proof, and only you place orders"],

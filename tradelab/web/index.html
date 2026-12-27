@@ -258,6 +258,7 @@
   .cinfo .tr{margin:0 12px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:12px;border:1px solid transparent}
   .cinfo .tr:hover{background:#1b1e23}.cinfo .tr.on{border-color:#353a45;background:#1d2230}
   @media(max-width:1100px){.cwrap{grid-template-columns:1fr;height:auto}.cmain{height:70vh}.wl{max-height:260px}}
+section{scroll-margin-top:240px}
 </style>
 </head>
 <body>
@@ -529,6 +530,8 @@
 
 <section id="story" hidden><main>
   <div class="card c12 hero"><h1 style="font-size:22px">Everything in one place</h1><ul class="say" id="st-top"></ul></div>
+  <div class="card c6"><h2>Daily goal: ₹100 to ₹500 from ₹1 lakh</h2><div id="st-goal"></div></div>
+  <div class="card c6"><h2>What 7 years of prices say</h2><div id="st-dtest"></div></div>
   <div class="card c12"><h2>Is it running?</h2><div id="st-health"></div></div>
   <div class="card c12"><h2>Our paper money</h2><div id="st-books"></div></div>
   <div class="card c6"><h2>Where we made profit</h2><div id="st-best"></div></div>
@@ -1140,7 +1143,7 @@ async function swFocus(i){
 }
 
 const SETUP_NAMES = {
-  intra_orb15:"Opening-range breakout", intra_vwap_pb:"Bounce off day's average price", intra_candle_sr:"Candle at support",
+  intra_gap_fade:"Sell the opening jump", intra_orb15:"Opening-range breakout", intra_vwap_pb:"Bounce off day's average price", intra_candle_sr:"Candle at support",
   swing_breakout20:"20-day high breakout", swing_ema20_pullback:"Dip to 20-day average", swing_rsi2_dip:"Short dip in uptrend",
   swing_rsi_regime:"RSI trend filter", swing_ma_cross_5_20:"5/20-day average cross", swing_candle_confluence:"Candle pattern + trend",
   swing_bb_squeeze:"Quiet-then-breakout (squeeze)", swing_triple_ema_4_9_18:"Three averages lined up"};
@@ -1560,6 +1563,7 @@ async function loadStrategies(){
 
 // ---------- Chart page ----------
 const SETUP_WHY = {
+  intra_gap_fade:"the stock jumped at the open, among the biggest jumps of the day. Stocks like this often slip back before the close, so we sold first and buy back the same day.",
   intra_orb15:"the price broke above the high of the first 15 minutes (09:15–09:30) with strong volume. Breakouts like this often keep going for a while.",
   intra_vwap_pb:"the stock was trending up, dipped to VWAP (the day's average price) and bounced. Buyers stepped in at a fair price.",
   intra_candle_sr:"a bullish candle formed right at a support level, where the price had bounced before.",
@@ -1992,6 +1996,11 @@ async function loadStory(){
     + li("📈",`Our best chance of profit is the <a href="#momentum">Momentum book</a>${mo.open?`: ${mo.open} holdings, ${stMoney(mo.now-mo.start)} so far.`:". It buys its first stocks after the next evening job."}`)
     + (down.length ? li("⚠️",`Needs a look: ${down.map(h=>esc(h.job)).join(", ")}.`) : li("✅","Every job has run on time."))
     + (s.diary ? li("📓",`Latest <a href="#journal">diary</a>: ${esc(fdate(s.diary.date))}. Losing trades explained: ${s.diary.mistakes.length}.`) : "");
+  const g = s.goal, dt = s.day_test, m7 = Math.max(...dt.years.map(y=>Math.abs(y[1])));
+  $("st-goal").innerHTML = (g.days ? `<div class="big">${stMoney(g.avg_day)} <span class="sub">average a day, after charges</span></div>
+    <p>Reached ₹${g.goal} or more on <b>${g.reached}</b> of ${g.days} trading days, ₹500 or more on <b>${g.reached_500}</b>.<br>Last day, ${esc(fdate(g.last_day.date))}: ${stMoney(g.last_day.net)}.</p>` : `<p>No finished day trades in the new ₹1 lakh book yet.</p>`)
+    + `<p style="margin:0"><b>On trial: sell the opening jump.</b> ` + (g.trial.trades ? `${g.trial.trades} trades, ${stMoney(g.trial.net)}. Our price was ${Math.abs(g.trial.fill_worse_pct)}% ${g.trial.fill_worse_pct>0?"worse":"better"} than the opening price.` : `Starts Monday 28 December. Up to 4 trades a day, about ₹25,000 each, 3% stop-loss.`) + `</p>`;
+  $("st-dtest").innerHTML = `<p style="margin-top:0">${esc(dt.text)}</p>` + dt.years.map(([y,v])=>`<div style="display:grid;grid-template-columns:44px 1fr 64px;gap:10px;align-items:center;padding:3px 0"><span class="sub">${y}</span><span style="height:12px"><i style="display:block;height:12px;border-radius:3px;width:${Math.max(Math.abs(v)/m7*100,1)}%;background:${v>=0?"var(--up)":"var(--down)"}"></i></span><span style="text-align:right">${stMoney(v)}</span></div>`).join("") + `<p class="sub" style="margin-bottom:0">${esc(dt.after)}</p>`;
   $("st-health").innerHTML = table([["Job",h=>`<b>${esc(h.job)}</b><div class="sub">${esc(h.note)}</div>`],["When",h=>esc(h.when)],["Last ran",h=>h.last?stWhen(h.last):"never on this device"],
     ["State",h=>h.ok?'<span class="up">✓ on time</span>':'<span class="down">✗ missed</span>']], s.health);
   $("st-books").innerHTML = table([["Book",b=>`<b>${esc(b.name)}</b><div class="sub">${esc(b.note)}</div>`],["Change",b=>stMoney(Math.round(b.now-b.start))],["Now",b=>inr(b.now)],["Started with",b=>inr(b.start)],

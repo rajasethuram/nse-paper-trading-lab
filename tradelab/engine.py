@@ -658,6 +658,31 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
             paper.close_trade(con, t, f"{ds}T15:30:00", t["entry_price"], "no_data", flags=["no_data"])
 
 
+def _gap_fade_names(con: sqlite3.Connection, d: date) -> list[str]:
+    from . import news
+    from .setups import gap_fade
+    if not settings().get("intraday", {}).get("gap_fade", False) or not _setup_on(con, gap_fade.SETUP):
+        return []
+    try:
+        names = gap_fade.candidates(con, d, news.preopen("ALL"))
+        log(con, "info", "gap_fade", f"opening jumps to watch: {', '.join(names) or 'none'}")
+        return names
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "gap_fade", f"opening jumps skipped: {exc!r}")
+        return []
+
+
+def _gap_fade(con: sqlite3.Connection, d: date, names: list[str]) -> None:
+    """Once a day, right after the open. The orders are filled by intraday_step at the next minute's price."""
+    from .setups import gap_fade
+    ds = d.isoformat()
+    if not names or con.execute("SELECT 1 FROM predictions WHERE setup=? AND session_date=?",
+                                (gap_fade.SETUP, ds)).fetchone():
+        return
+    for s in gap_fade.choose(con, d, {n: _bars_df(con, n, d) for n in names}):
+        paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
+
+
 def _manage_intraday_exits(con: sqlite3.Connection, sym: str, bars: pd.DataFrame, d: date, cas,
                            session_complete: bool) -> None:
     fb = pd.Timestamp(datetime.combine(d, flat_by(sym in cas)))
@@ -746,6 +771,7 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
             log(con, "warning", "news", f"news watchlist skipped: {exc!r}")
         if close_stale_intraday(con, d):
             con.commit()
+        jumpers: list[str] | None = None
         log(con, "info", "live", f"live loop started for {len(syms)} symbols")
         try:
             from . import guards
@@ -759,8 +785,13 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
         bad, paused = 0, False
         while session_state() in ("pre_open", "open"):
             t0 = _time.monotonic()
+            if jumpers is None and now().strftime("%H:%M") >= "09:09":
+                jumpers = _gap_fade_names(con, d)
+                syms += [s for s in jumpers if s not in syms]
             if session_state() == "open":
                 ok = fetch_bars(con, d, INDEXES + syms)
+                if not paused:
+                    _gap_fade(con, d, jumpers or [])
                 bad = bad + 1 if ok < float(g.get("feed_fail_ratio", 0.5)) * len(INDEXES + syms) else 0
                 if bad >= int(g.get("feed_fail_loops", 3)) and not paused:
                     paused = True

@@ -199,11 +199,11 @@ def overnight_filings(since: datetime, until: datetime) -> list[dict]:
     return out
 
 
-def preopen() -> dict[str, dict]:
-    """F&O stocks' pre-open indicative price and gap % (valid after 09:08 IST on a trading day)."""
+def preopen(key: str = "FO") -> dict[str, dict]:
+    """F&O stocks' (key="ALL": every stock's) pre-open indicative price and gap % (valid after 09:08 IST on a trading day)."""
     from .data.nse_http import shared
     try:
-        r = shared().get(PREOPEN, api=True, headers={"Referer": "https://www.nseindia.com/market-data/pre-open-market-cm-and-emerge-market"})
+        r = shared().get(PREOPEN.replace("key=FO", f"key={key}"), api=True, headers={"Referer": "https://www.nseindia.com/market-data/pre-open-market-cm-and-emerge-market"})
         data = r.json().get("data", []) if r.status_code == 200 else []
     except Exception:  # noqa: BLE001
         return {}
