@@ -279,7 +279,7 @@
       <a href="#fno">Futures &amp; options<small>Option chain and what big players are doing</small></a>
       <a href="#strategies">Long-term strategies<small>Momentum and pair-trading experiments</small></a>
       <a href="#lab">Test results<small>Which methods work on past data (for experts)</small></a>
-      <a href="#journal">Daily report<small>Plain-text report for the day</small></a>
+      <a href="#journal">Diary<small>Yesterday's mistakes, what the lab learned, today's plan</small></a>
     </div></details>
   </nav>
   <button class="askbtn" id="askbtn" title="Ask a question in plain English">✦ Ask anything <kbd>⌘K</kbd></button>
@@ -525,7 +525,11 @@
   <div class="card c12"><h2>Pair trading (regression + ADF, entry |z| ≥ 2.5)</h2><div class="sub" id="pr-sub"></div><div id="pr-sig"></div><h2 style="margin-top:16px">Watchlist: tradable pairs by |z|</h2><div id="pr-watch"></div></div>
 </main></section>
 
-<section id="journal" hidden><main><div class="card c12"><h2>Daily report</h2><pre id="report"></pre></div></main></section>
+<section id="journal" hidden><main>
+  <div class="card c12 hero"><h1 style="font-size:22px">Diary: yesterday's mistakes and today's plan</h1>
+    <div style="margin:6px 0 10px"><select id="jn-day" title="Pick a day"></select> <span class="sub" id="jn-sub"></span></div>
+    <div id="jn-body"><div class="empty">No diary yet: the evening job writes one after each trading day.</div></div></div>
+  <div class="card c12"><h2>Daily report</h2><pre id="report"></pre></div></main></section>
 
 <footer id="disc">For personal education and research only. Not investment advice. Paper trading only.</footer>
 
@@ -1928,6 +1932,24 @@ addEventListener("keydown", e=>{ if((e.metaKey||e.ctrlKey) && e.key.toLowerCase(
   if(e.key==="/" && ASK.el.hidden && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); askOpen(); }
   if(e.key==="Escape" && !ASK.el.hidden) askClose(); });
 
+async function loadJournal(day){
+  const r = await get("/api/journal"+(day?"?day="+encodeURIComponent(day):"")), j = r.journal, sel = document.getElementById("jn-day");
+  sel.innerHTML = (r.days||[]).map(d=>`<option value="${esc(d)}"${j&&j.date===d?" selected":""}>${esc(fdate(d))}</option>`).join("");
+  sel.onchange = () => loadJournal(sel.value);
+  const body = document.getElementById("jn-body");
+  if(!j){ body.innerHTML = '<div class="empty">No diary yet: the evening job writes one after each trading day.</div>'; return; }
+  document.getElementById("jn-sub").textContent = j.next_session ? "Plan is for "+fdate(j.next_session) : "";
+  const b = j.books, money = x => `<span class="${sign(x.net)}">${inr(x.net)}</span>`;
+  const list = (items, empty) => items.length ? "<ul class=\"say\">"+items.map(x=>`<li><span>${x}</span></li>`).join("")+"</ul>" : `<div class="sub">${empty}</div>`;
+  body.innerHTML = `<h2 style="margin-top:16px">Result</h2>${list([`Day trades: ${b.intraday.trades} closed, ${b.intraday.won} won, net ${money(b.intraday)}`,
+      `Swing: ${b.swing.trades} closed, ${b.swing.won} won, net ${money(b.swing)}`],"")}
+    <h2 style="margin-top:16px">Mistakes</h2>${list(j.mistakes.map(m=>`<b>${esc(m.symbol)}</b> (${nice(m.setup)}): ${esc(m.why)}`),"No losing trade to explain.")}
+    ${j.missed_winners.length?`<h2 style="margin-top:16px">Skipped, but would have won</h2>${list(j.missed_winners.map(m=>`<b>${esc(m.symbol)}</b> (${nice(m.setup)})`),"")}`:""}
+    ${j.repeat_mistakes.length?`<h2 style="margin-top:16px">Mistakes that keep coming back</h2>${list(j.repeat_mistakes.map(r=>`${r.times} of the last ${r.of} losses: ${esc(r.why)}`),"")}`:""}
+    ${j.changes.length?`<h2 style="margin-top:16px">What the lab changed</h2>${list(j.changes.map(esc),"")}`:""}
+    ${j.problems.length?`<h2 style="margin-top:16px">Problems in the run</h2>${list(j.problems.map(esc),"")}`:""}
+    <h2 style="margin-top:16px">Plan</h2>${list(j.plan.map(esc),"")}`;
+}
 function route(){
   const [id, arg] = (location.hash||"#home").slice(1).split("/");
   document.body.classList.toggle("chartpage", id==="chart");
@@ -1946,6 +1968,7 @@ function route(){
   if(id==="chart"){ if(!CH.chart || (arg && decodeURIComponent(arg)!==CH.sym)) openChart(arg).catch(e=>console.log(e)); }
   if(id==="swing") loadSwing(SW.week?.[0]).catch(e=>console.log(e));
   if(id!=="swing" && SW.playing) swPlay(false);
+  if(id==="journal") loadJournal(document.getElementById("jn-day").value||undefined).catch(e=>console.log(e));
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }
   if(id==="lab"){ get("/api/lab").then(l=>document.getElementById("wf").textContent = l.model_walkforward);

@@ -353,6 +353,11 @@ def eod(d: date | None = None) -> None:
             review.send(con, d)
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "review", f"review skipped: {exc!r}")
+        try:                                   # the diary: yesterday's mistakes, what changed, tomorrow's plan
+            from . import journal
+            journal.write(con, d, next_trading_day(d))
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "journal", f"journal skipped: {exc!r}")
 
 
 def _maybe_backtest(con: sqlite3.Connection) -> None:

@@ -506,6 +506,13 @@ def postmortem_view() -> dict:
         return {"summary": postmortem.summary(con), "recent": postmortem.recent(con, 60)}
 
 
+@app.get("/api/journal")
+def api_journal(day: str | None = None):
+    from . import journal
+    with session() as con:
+        return {"journal": journal.get(con, day), "days": journal.days(con)}
+
+
 @app.get("/api/news")
 def news_view(day: str | None = None) -> dict:
     from datetime import date as _date
