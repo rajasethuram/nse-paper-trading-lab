@@ -33,7 +33,7 @@ from .config import path
 from .db import log, session
 
 MARKET_TABLES = ("daily_bars", "index_bars", "delivery", "fo_summary")
-STATE_TABLES = ("trades", "predictions", "daily_calls", "postmortems", "morning_news", "kv", "corp_actions",
+STATE_TABLES = ("mom_positions", "mom_orders", "mom_nav", "trades", "predictions", "daily_calls", "postmortems", "morning_news", "kv", "corp_actions",
                 "sectors")
 KEEP_SESSIONS = 450          # market history restored into a fresh database (SMA200 needs 200+)
 
@@ -53,8 +53,10 @@ def _ensure_tables(con: sqlite3.Connection) -> None:
     """postmortems and morning_news are created by their modules, not by the main schema."""
     from .news import SCHEMA as NEWS
     from .postmortem import SCHEMA as PM
+    from .momentum_book import SCHEMA as MOM
     con.execute(PM)
     con.execute(NEWS)
+    con.executescript(MOM)
 
 
 # ------------------------------------------------------------------ files

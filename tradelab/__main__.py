@@ -8,6 +8,7 @@
   sectors                  fetch sector per F&O stock (Moneycontrol, cached 30 days)
   momentum                 Varsity momentum portfolio research (variants, DSR, PBO)
   factors                  weekly factor ranking on the top-100 liquid stocks (IC, walk-forward, DSR, PBO)
+  edge                     7-year test of published portfolio rules (momentum, low volatility, trend), with timing luck
   pairs                    Varsity pair-trading scan (regression + ADF)
   holidays                 refresh NSE trading holidays
   eod [--date YYYY-MM-DD]  after-close job: load data, manage swing trades, scan for next session, report
@@ -50,6 +51,7 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=300)
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
+    ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
     ap.add_argument("--fo-days", type=int, default=5)
     ap.add_argument("--lan", action="store_true", help="serve on your Wi-Fi for the phone (token protected)")
     a = ap.parse_args()
@@ -64,6 +66,7 @@ def main() -> None:
         engine.backfill_extras(a.days)
     elif a.cmd == "failover":
         from . import failover
+        failover.refresh_phone_schedule()
         print(failover.run(a.role, _d(a.date)))
     elif a.cmd == "state-key":
         from . import failover
@@ -144,6 +147,15 @@ def main() -> None:
             res = momentum.research(con)
             momentum.save_research(con, res)
             print(json.dumps({k: v for k, v in res.items() if k != "equity_curve"}, indent=1, default=str))
+    elif a.cmd == "edge":
+        from . import research_edge
+        with session() as con:
+            res = research_edge.research(con)
+            research_edge.save(con, res)
+            print(json.dumps({k: v for k, v in res.items() if k != "rules"}, indent=1, default=str))
+            for k, r in res.get("rules", {}).items():
+                print(f"{k:18} {r['cagr_pct']:>7}%/yr  worst {r['max_dd_pct']:>7}%  beat Nifty {r['beat_nifty_years']}"
+                      f"  DSR {r['dsr']}  {r['verdict']}")
     elif a.cmd == "factors":
         from . import factors
         with session() as con:
@@ -158,11 +170,18 @@ def main() -> None:
         print("refreshed" if engine.refresh_holidays() else "could not reach NSE; fallback list in use")
     elif a.cmd == "eod":
         from . import failover
+        from .db import kv_get
+        d = _d(a.date) or engine.now().date()
         if failover.enabled():
-            failover.sync_in(_d(a.date))        # the phone may have traded today
-        engine.eod(_d(a.date))
-        if failover.enabled():
-            failover.sync_out(_d(a.date), "eod")
+            failover.sync_in(d)                 # the other device may have traded, or already run today's eod
+        with session() as con:
+            done = kv_get(con, f"eod_done:{d.isoformat()}")
+        if done and not a.force:
+            print(f"eod for {d} already done by {done}; skipped (use --force to run again)")
+        else:
+            engine.eod(d)
+            if failover.enabled():
+                failover.sync_out(d, "eod")
     elif a.cmd == "live":
         engine.live()
     elif a.cmd == "archive":

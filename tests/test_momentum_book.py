@@ -1,0 +1,116 @@
+"""Momentum paper book: picks, next-open fills, the two halves, splits, series changes, and the research rule."""
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from tradelab import momentum_book as mb
+from tradelab import research_edge as re_
+
+
+def _market(con, n_sym=30, n_days=300):
+    """Stock S{i} rises i * 0.02% a day: the higher i, the stronger its momentum."""
+    days = pd.bdate_range("2025-01-01", periods=n_days)
+    rows = []
+    for i in range(n_sym):
+        px = 100.0
+        for d in days:
+            prev, px = px, px * (1 + i * 0.0002)
+            rows.append((f"S{i:02d}", d.date().isoformat(), "EQ", px * 0.999, px * 1.01, px * 0.99, px, prev,
+                         1000, 1e8 + i, 10, f"INE{i:09d}"))
+    con.executemany("INSERT INTO daily_bars(symbol, date, series, open, high, low, close, prev_close, volume, turnover,"
+                    " trades, isin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    con.executemany("INSERT INTO index_bars(name, date, close) VALUES ('Nifty 50', ?, 100)",
+                    [(d.date().isoformat(),) for d in days])
+    return [d.date() for d in days]
+
+
+@pytest.fixture()
+def small(monkeypatch):
+    c = {"enabled": True, "capital": 1000000, "top": 5, "universe": 30, "halves": 2, "cycle": 21, "offset": 10}
+    monkeypatch.setattr(mb, "cfg", lambda: c)
+    monkeypatch.setattr(mb, "fill_history", lambda con, d, **k: 0)
+    return c
+
+
+def test_picks_are_the_strongest_names(con, small):
+    days = _market(con)
+    got = [p["symbol"] for p in mb.picks(con, days[-1].isoformat())]
+    assert got == ["S29", "S28", "S27", "S26", "S25"]
+
+
+def test_decide_then_fill_at_next_open_and_halves_take_turns(con, small):
+    days = _market(con)
+    start = 270
+    r = mb.run(con, days[start])
+    assert [x["half"] for x in r["decisions"]] == [0] and len(r["decisions"][0]["buy"]) == 5
+    assert con.execute("SELECT COUNT(*) FROM mom_positions").fetchone()[0] == 0      # nothing bought at decision
+    r = mb.run(con, days[start + 1])
+    assert r["fills"]["bought"] == 5
+    o = con.execute("SELECT fill_price, qty, charges FROM mom_orders WHERE symbol='S29'").fetchone()
+    open_px = con.execute("SELECT open FROM daily_bars WHERE symbol='S29' AND date=?",
+                          (days[start + 1].isoformat(),)).fetchone()[0]
+    assert o["fill_price"] > open_px                                  # slippage against us
+    assert o["qty"] * o["fill_price"] == pytest.approx(500000 / 5, rel=0.01)
+    cash = mb._cash(con)
+    assert cash[0] < 2000 and cash[1] == 500000                       # half 1 untouched so far
+    for k in range(start + 2, start + 10):
+        r = mb.run(con, days[k])
+        assert not r["decisions"]
+    r = mb.run(con, days[start + 10])                                 # 10 sessions after half 0's first decision
+    assert [x["half"] for x in r["decisions"]] == [1]
+    nav = con.execute("SELECT SUM(nav) FROM mom_nav WHERE date=?", (days[start + 10].isoformat(),)).fetchone()[0]
+    held = con.execute("SELECT SUM(p.qty * b.close) FROM mom_positions p JOIN daily_bars b ON b.symbol=p.symbol "
+                       "AND b.date=?", (days[start + 10].isoformat(),)).fetchone()[0]
+    assert nav == pytest.approx(sum(mb._cash(con).values()) + held, abs=1)
+    assert 1000000 < nav < 1060000                                    # the five names went up ~0.5% a day
+
+
+def test_split_keeps_the_money_the_same(con, small):
+    days = _market(con)
+    mb.run(con, days[270])
+    mb.run(con, days[271])
+    q0 = con.execute("SELECT qty, avg_price FROM mom_positions WHERE symbol='S29'").fetchone()
+    con.execute("INSERT INTO corp_actions(symbol, ex_date, factor, subject) VALUES ('S29', ?, 0.5, 'split')",
+                (days[272].isoformat(),))
+    mb.run(con, days[272])
+    q1 = con.execute("SELECT qty, avg_price FROM mom_positions WHERE symbol='S29'").fetchone()
+    assert q1["qty"] == 2 * q0["qty"] and q1["avg_price"] == pytest.approx(q0["avg_price"] / 2)
+
+
+def test_sell_fills_after_the_stock_moves_to_another_series(con, small):
+    days = _market(con)
+    mb.run(con, days[270])
+    mb.run(con, days[271])
+    con.execute("INSERT INTO mom_orders(decided_on, half, symbol, side, status) VALUES (?, 0, 'S29', 'SELL', 'pending')",
+                (days[272].isoformat(),))
+    con.execute("UPDATE daily_bars SET series='BE' WHERE symbol='S29' AND date=?", (days[273].isoformat(),))
+    r = mb.run(con, days[273])
+    assert r["fills"]["sold"] == 1
+    assert con.execute("SELECT COUNT(*) FROM mom_positions WHERE symbol='S29'").fetchone()[0] == 0
+
+
+def test_not_enough_history_waits(con, small):
+    days = _market(con, n_days=200)
+    r = mb.run(con, days[-1])
+    assert "not enough price history" in r["warning"]
+    assert con.execute("SELECT COUNT(*) FROM mom_orders").fetchone()[0] == 0
+
+
+def test_research_rule_beats_flat_market_and_counts_all_rules():
+    """research_edge.study on synthetic prices: momentum must favour the trending names; DSR uses all 8 rules."""
+    rng = np.random.default_rng(1)
+    dates = [d.date().isoformat() for d in pd.bdate_range("2019-01-01", periods=900)]
+    syms = [f"S{i}" for i in range(40)]
+    drift = np.linspace(-0.0004, 0.0008, 40)
+    ret = pd.DataFrame(rng.normal(drift, 0.004, (900, 40)), index=dates, columns=syms)
+    cls = 100 * (1 + ret).cumprod()
+    opn = cls.shift(1).fillna(100)
+    turn = pd.DataFrame(1e8, index=dates, columns=syms)
+    nifty = pd.Series(100 * (1 + rng.normal(0.0002, 0.01, 900)).cumprod(), index=dates)
+    res = re_.study(ret, opn, cls, turn, nifty)
+    assert res["rules_tried"] == 8
+    picked = [syms.index(s) for s in res["rules"]["mom12"]["latest_picks"]]
+    assert np.mean(drift[picked]) > np.mean(drift) + 0.0002                # it favours the up-trending names
+    assert {"pbo", "nifty", "rules"} <= set(res)

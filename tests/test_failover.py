@@ -56,3 +56,58 @@ def test_git_timeout_does_not_crash(monkeypatch):
     r = failover._git("push", "-q", check=False)
     assert r.returncode == 124 and "timed out" in r.stderr
     assert failover._commit_push.__name__  # push path uses check=False, so a hung push is a soft failure
+
+
+def test_momentum_book_syncs_and_sold_names_disappear(tmp_path, monkeypatch, con):
+    keyf = tmp_path / "k"
+    keyf.write_text("test-key-123")
+    monkeypatch.setenv("TRADELAB_STATE_KEY", str(keyf))
+    from tradelab import momentum_book as mb
+    from tradelab.db import connect
+    mb._ensure(con)
+    con.execute("INSERT INTO mom_positions VALUES (0, 'TCS', 10, 3000, '2026-12-01')")
+    con.execute("INSERT INTO mom_nav VALUES ('2026-12-01', 0, 970000, 30000, 1000000)")
+    con.commit()
+    monkeypatch.setattr(failover, "cfg", lambda: {"state_dir": tmp_path, "runner": "phone"})
+    failover.export_state(con)
+    other = connect(str(tmp_path / "other.sqlite"))                  # the Mac: holds a name the phone has sold
+    mb._ensure(other)
+    other.execute("INSERT INTO mom_positions VALUES (0, 'OLDNAME', 5, 100, '2026-11-01')")
+    monkeypatch.setattr(failover, "cfg", lambda: {"state_dir": tmp_path, "runner": "laptop"})
+    assert failover.import_state(other) > 0
+    assert [r[0] for r in other.execute("SELECT symbol FROM mom_positions")] == ["TCS"]
+    assert other.execute("SELECT nav FROM mom_nav").fetchone()[0] == 1000000
+    other.close()
+
+
+def test_phone_schedule_reinstalls_only_when_setup_changes(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(failover.shutil, "which", lambda x: "/bin/" + x)
+    monkeypatch.setattr(failover.subprocess, "run",
+                        lambda *a, **k: calls.append(a[0]) or subprocess.CompletedProcess(a[0], 0, "", ""))
+    assert failover.refresh_phone_schedule() == "schedule updated"
+    assert calls[0][-1] == "cron"
+    assert failover.refresh_phone_schedule() == "schedule up to date" and len(calls) == 1
+    monkeypatch.setenv("PREFIX", "/usr")
+    assert failover.refresh_phone_schedule() == "not a phone"
+
+
+def test_eod_runs_once_per_day_across_devices(con, monkeypatch, capsys):
+    import sys
+    from tradelab import __main__ as cli
+    from tradelab import engine
+    from tradelab.db import kv_set
+    ran = []
+    monkeypatch.setattr(engine, "eod", lambda d: ran.append(d))
+    monkeypatch.setattr(failover, "enabled", lambda: False)
+    from tradelab.db import session
+    with session() as c:
+        kv_set(c, "eod_done:2026-12-24", "laptop")
+    monkeypatch.setattr(sys, "argv", ["tradelab", "eod", "--date", "2026-12-24"])
+    cli.main()
+    assert ran == [] and "already done by laptop" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["tradelab", "eod", "--date", "2026-12-24", "--force"])
+    cli.main()
+    assert len(ran) == 1

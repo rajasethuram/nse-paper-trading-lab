@@ -270,6 +270,7 @@
     <a href="#replay" title="Press play and watch the trading day happen again">Replay</a>
     <a href="#intraday" title="Buy and sell on the same day">Day trades</a>
     <a href="#swing" title="Hold for a few days or weeks">Swing trades</a>
+    <a href="#momentum" title="The 20 strongest stocks of the past year: the one method that passed the 7-year test">Momentum</a>
     <a href="#stock" title="Look up any NSE stock">Stock lookup</a>
     <details class="more"><summary id="more-sum">More ▾</summary><div class="menu">
       <a href="#news">News<small>Stocks with good and bad news this morning</small></a>
@@ -523,6 +524,23 @@
   <div class="card c6"><h2>Top 10 by 12-month return now</h2><div id="m-picks"></div></div>
   <div class="card c6"><h2>Variants tried</h2><div id="m-var"></div></div>
   <div class="card c12"><h2>Pair trading (regression + ADF, entry |z| ≥ 2.5)</h2><div class="sub" id="pr-sub"></div><div id="pr-sig"></div><h2 style="margin-top:16px">Watchlist: tradable pairs by |z|</h2><div id="pr-watch"></div></div>
+</main></section>
+
+<section id="momentum" hidden><main>
+  <div class="card c12 hero"><h1 style="font-size:22px">Momentum book · ₹20 lakh paper money</h1>
+    <ul class="say">
+      <li><span class="ic">📈</span><span>Holds the <b>20 strongest stocks of the past year</b> among the 200 most traded. Every 21 trading days each half of the money swaps out names that dropped out of the top 20.</span></li>
+      <li><span class="ic">🧪</span><span id="mo-proof">Loading the 7-year test…</span></li>
+      <li><span class="ic">⚠️</span><span>Evidence, not a promise. In the test it sometimes fell by about a third before recovering. Paper money only.</span></li>
+    </ul></div>
+  <div class="card c3"><h2>Money now</h2><div class="money" id="mo-nav">—</div><div class="sub" id="mo-nav-sub"></div></div>
+  <div class="card c3"><h2>Nifty 50, same days</h2><div class="money" id="mo-nifty">—</div><div class="sub">the benchmark to beat</div></div>
+  <div class="card c3"><h2>Booked profit / loss</h2><div class="money" id="mo-real">—</div><div class="sub">from names already sold</div></div>
+  <div class="card c3"><h2>Next swap</h2><div class="money" id="mo-next">—</div><div class="sub" id="mo-next-sub"></div></div>
+  <div class="card c12"><h2>Holdings</h2><div id="mo-pos"></div></div>
+  <div class="card c12"><h2>Orders (decided at a close, filled at the next open)</h2><div id="mo-ord"></div></div>
+  <div class="card c12"><h2>The 7-year test: every method tried</h2><div class="sub" id="mo-rs-sub"></div><div id="mo-rs"></div>
+    <h2 style="margin-top:16px">Timing luck: the same method decided on every day of the 21-day cycle</h2><div id="mo-tl"></div></div>
 </main></section>
 
 <section id="journal" hidden><main>
@@ -1932,6 +1950,38 @@ addEventListener("keydown", e=>{ if((e.metaKey||e.ctrlKey) && e.key.toLowerCase(
   if(e.key==="/" && ASK.el.hidden && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); askOpen(); }
   if(e.key==="Escape" && !ASK.el.hidden) askClose(); });
 
+async function loadMomentum(){
+  const v = await get("/api/momentum-book"), last = v.nav.length ? v.nav[v.nav.length-1] : null;
+  const pctOf = x => (x>=0?"+":"")+x.toFixed(2)+"%";
+  if(last){ const ch = (last.nav/v.capital-1)*100;
+    document.getElementById("mo-nav").innerHTML = inr(last.nav);
+    document.getElementById("mo-nav-sub").innerHTML = `<span class="${sign(ch)}">${pctOf(ch)}</span> since ${esc(fdate(v.nav[0].date))} · cash ${inr(last.cash)}`; }
+  else document.getElementById("mo-nav").textContent = inr(v.capital);
+  document.getElementById("mo-nifty").innerHTML = v.nifty_same_period_pct==null ? "—" : `<span class="${sign(v.nifty_same_period_pct)}">${pctOf(v.nifty_same_period_pct)}</span>`;
+  document.getElementById("mo-real").innerHTML = `<span class="${sign(v.realised)}">${inr(v.realised)}</span>`;
+  const nx = Object.entries(v.next_in_sessions||{});
+  document.getElementById("mo-next").textContent = nx.length ? Math.max(0, Math.min(...nx.map(x=>x[1])))+" trading days" : "first evening run";
+  document.getElementById("mo-next-sub").textContent = nx.map(([h,n])=>`half ${+h+1}: in ${Math.max(0,n)}`).join(" · ");
+  document.getElementById("mo-pos").innerHTML = v.positions.length ? table([["Stock",p=>`<a href="#chart/${encodeURIComponent(p.symbol)}"><b>${esc(p.symbol)}</b></a>`],["Half",p=>+p.half+1],
+    ["Bought",p=>esc(fdate(p.opened))],["Qty",p=>p.qty],["Buy price",p=>inr(p.avg_price,2)],["Now",p=>inr(p.close,2)],["Value",p=>inr(p.value)],
+    ["Profit / loss",p=>`<span class="${sign(p.pnl)}">${inr(p.pnl)}</span>`]], v.positions) : '<div class="empty">No holdings yet: the first buys are decided at the next evening run and filled at the following open.</div>';
+  document.getElementById("mo-ord").innerHTML = v.orders.length ? table([["Decided",o=>esc(fdate(o.decided_on))],["Half",o=>+o.half+1],["Stock",o=>`<b>${esc(o.symbol)}</b>`],
+    ["Side",o=>o.side==="BUY"?'<span class="up">buy</span>':'<span class="down">sell</span>'],["Filled",o=>o.fill_date?esc(fdate(o.fill_date)):"—"],["Price",o=>o.fill_price?inr(o.fill_price,2):"—"],
+    ["Qty",o=>o.qty??"—"],["Charges",o=>o.charges!=null?inr(o.charges):"—"],["Profit / loss",o=>o.pnl!=null?`<span class="${sign(o.pnl)}">${inr(o.pnl)}</span>`:"—"],["Status",o=>esc(o.status)]], v.orders) : '<div class="empty">No orders yet.</div>';
+  const r = v.research;
+  if(!r || r.error){ document.getElementById("mo-proof").textContent = "The 7-year test has not been run on this computer yet (python -m tradelab edge)."; return; }
+  const m = r.rules.mom12;
+  const tl = (r.timing_luck||[]).find(x=>x.rule==="mom12");
+  document.getElementById("mo-proof").innerHTML = tl
+    ? `7-year test (${esc(r.from)} to ${esc(r.to)}, after charges): <b>about ${tl.cagr_median_pct}% a year</b> (${tl.cagr_min_pct}% on the unluckiest rebalance day) vs Nifty 50 ${tl.nifty_cagr_pct}%; beat Nifty in ${esc(m.beat_nifty_years)} years; Deflated Sharpe ${m.dsr} counting all ${r.rules_tried} methods tried.`
+    : `7-year test (${esc(r.from)} to ${esc(r.to)}, after charges): <b>${m.cagr_pct}% a year</b> vs Nifty 50 ${(+r.nifty.cagr_pct).toFixed(1)}%; beat Nifty in ${esc(m.beat_nifty_years)} years; Deflated Sharpe ${m.dsr} counting all ${r.rules_tried} methods tried.`;
+  document.getElementById("mo-rs-sub").textContent = `Decided at month end, bought next open, charges ${(+r.costs_per_side_pct).toFixed(3)}% a side. "Proven" needs 3+ years, Deflated Sharpe 0.95+ and beating Nifty in most years. Picking among these is itself a risk: PBO ${r.pbo.pbo ?? "—"}.`;
+  const vc = x => x==="proven"?"var(--up)":x==="not proven"?"var(--down)":"var(--mute)";
+  document.getElementById("mo-rs").innerHTML = table([["Method",([k])=>`<b>${esc(k)}</b>`],["Per year",([,x])=>x.cagr_pct+"%"],["Worst drop",([,x])=>x.max_dd_pct+"%"],
+    ["Beat Nifty",([,x])=>esc(x.beat_nifty_years)+" years"],["Sharpe",([,x])=>x.sharpe_annual],["Deflated Sharpe",([,x])=>x.dsr],["Verdict",([,x])=>`<b style="color:${vc(x.verdict)}">${esc(x.verdict)}</b>`]], Object.entries(r.rules));
+  document.getElementById("mo-tl").innerHTML = r.timing_luck ? table([["Method",x=>`<b>${esc(x.rule)}</b>`],["Median per year",x=>x.cagr_median_pct+"%"],["Worst day",x=>x.cagr_min_pct+"%"],
+    ["Best day",x=>x.cagr_max_pct+"%"],["Typical worst drop",x=>x.dd_median_pct+"%"],["Nifty per year",x=>x.nifty_cagr_pct+"%"]], r.timing_luck) : "";
+}
 async function loadJournal(day){
   const r = await get("/api/journal"+(day?"?day="+encodeURIComponent(day):"")), j = r.journal, sel = document.getElementById("jn-day");
   sel.innerHTML = (r.days||[]).map(d=>`<option value="${esc(d)}"${j&&j.date===d?" selected":""}>${esc(fdate(d))}</option>`).join("");
@@ -1968,6 +2018,7 @@ function route(){
   if(id==="chart"){ if(!CH.chart || (arg && decodeURIComponent(arg)!==CH.sym)) openChart(arg).catch(e=>console.log(e)); }
   if(id==="swing") loadSwing(SW.week?.[0]).catch(e=>console.log(e));
   if(id!=="swing" && SW.playing) swPlay(false);
+  if(id==="momentum") loadMomentum().catch(e=>console.log(e));
   if(id==="journal") loadJournal(document.getElementById("jn-day").value||undefined).catch(e=>console.log(e));
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};
   if(lazy[id] && !loaded[id]){ loaded[id] = true; lazy[id]().catch(e=>console.log(e)); }

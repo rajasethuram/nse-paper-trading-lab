@@ -324,6 +324,17 @@ def eod(d: date | None = None) -> None:
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         close_stale_intraday(con, d + timedelta(days=1))   # today's too, if the runner died before the close
         swing_manage(con, d)
+        try:                                   # momentum book: the rule that passed the 7-year test
+            from . import momentum_book
+            mb = momentum_book.run(con, d)
+            if mb.get("enabled", True):
+                f = mb["fills"]
+                log(con, "warning" if mb.get("warning") else "info", "momentum",
+                    f"momentum book: bought {f['bought']}, sold {f['sold']}, "
+                    + "; ".join(f"half {x['half']} re-decided: +{len(x['buy'])} -{len(x['sell'])} ={len(x['keep'])}"
+                                for x in mb["decisions"]) + (f" ({mb['warning']})" if mb.get("warning") else ""))
+        except Exception as exc:  # noqa: BLE001
+            log(con, "warning", "momentum", f"momentum book skipped: {exc!r}")
         _postmortem(con, d)
         try:                                   # big-player footprints: collected daily for future tests
             from .data import big_players
@@ -358,6 +369,8 @@ def eod(d: date | None = None) -> None:
             journal.write(con, d, next_trading_day(d))
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "journal", f"journal skipped: {exc!r}")
+        import os
+        kv_set(con, f"eod_done:{d.isoformat()}", os.environ.get("TRADELAB_RUNNER") or "this device")
 
 
 def _maybe_backtest(con: sqlite3.Connection) -> None:

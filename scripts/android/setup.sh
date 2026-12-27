@@ -60,15 +60,18 @@ finish() {
 cron_install() {
   # schedule (phone clock is IST): 07:00 news; 08:45 + 22:00 copy laptop results; 08:55 failover runner;
   # every 5 min 09:00-15:59 restart the runner if Android killed it (it resumes from the saved state);
-  # 18:30 load the day's Bhavcopy; 03:00 code update
+  # 18:30 load the day's Bhavcopy; 19:20 evening job (swing, momentum book, learning, diary; skipped if the Mac
+  # already did it), 21:40 retry if NSE was late; 03:00 code update (the schedule re-installs itself if it changed)
   cat > "$PREFIX/tmp/tl.cron" <<'CRON'
 0 7 * * 1-5 cd ~/tradelab && python -m tradelab news >> ~/tradelab/logs/news.log 2>&1
 45 8 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
 55 8 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1; termux-wake-unlock
 */5 9-15 * * 1-5 pgrep -f "tradelab [f]ailover" >/dev/null || (termux-wake-lock; cd ~/tradelab && echo "$(date) watchdog restart" >> ~/tradelab/logs/failover.log && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1)
 30 18 * * 1-5 cd ~/tradelab && python -m tradelab backfill --days 5 --fo-days 1 >> ~/tradelab/logs/backfill.log 2>&1
+20 19 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab eod >> ~/tradelab/logs/eod.log 2>&1; termux-wake-unlock
+40 21 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab eod >> ~/tradelab/logs/eod.log 2>&1
 0 22 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
-0 3 * * * cd ~/tradelab && git pull -q
+0 3 * * * cd ~/tradelab && git pull -q && python -c "from tradelab.failover import refresh_phone_schedule as r; print(r())" >> ~/tradelab/logs/sync.log 2>&1
 */15 * * * * python -c "import fastapi" 2>/dev/null && ! pgrep -f "tradelab [s]erve" >/dev/null && cd ~/tradelab && (nohup python -m tradelab serve --port 8765 >> ~/tradelab/logs/web.log 2>&1 &)
 CRON
   crontab "$PREFIX/tmp/tl.cron"

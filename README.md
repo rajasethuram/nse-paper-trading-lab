@@ -34,7 +34,8 @@ Jobs run only while the Mac is awake. To wake it on weekdays: `sudo pmset repeat
 
 ## Rules (config/settings.toml)
 
-Two separate paper books: **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only) and
+Three separate paper books: **momentum ₹20 lakh** (the one method that passed the 7-year test, see
+`research/momentum_2026-12-27.md`), **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only) and
 **swing ₹20 lakh** · 1% risk per trade · stop new entries after a 3% daily loss · max 5 swing entries a day ·
 reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at real traded prices after the trigger.
 
@@ -47,6 +48,10 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
   (`[swing] disabled_setups`). Research uses walk-forward folds, Monte Carlo, Deflated Sharpe and PBO
   (`tradelab/validation.py`).
 - The mistake book blocks day-trade patterns that lost (15+ trades, ≤ 25% won).
+- Portfolio rules are judged on 6+ years with every rule tried counted (`python -m tradelab edge`), on every
+  rebalance day of the cycle (timing luck), and need 3+ full years before they can be called proven.
+- The evening job writes a diary (website: More > Diary): the day's mistakes, mistakes that keep coming back,
+  what the lab changed, and the plan for the next session.
 
 Charges, square-off times and tick sizes can change: each has a source note in the config. Verify against a real
 contract note.
@@ -65,7 +70,10 @@ Uptrend = close > SMA200, SMA50 > SMA200, EMA20 > SMA50. Liquidity: price ≥ �
 
 ## Runners
 
-The Android phone is the main runner (it pulls `main` every night at 03:00); the Mac is the backup (`failover`).
+The Android phone is the main runner (it pulls `main` every night at 03:00 and re-installs its own schedule if
+`scripts/android/setup.sh` changed); the Mac is the backup (`failover`). The evening job runs on whichever device
+gets there first (Mac 19:00, phone 19:20) and only once a day. Website on the phone:
+`bash scripts/android/setup.sh web`, then open http://127.0.0.1:8765 in the phone's browser.
 Without either, `python -m tradelab cloud-run` runs the whole evening job in a fresh cloud session from a
 private store repository (`tradelab/cloud.py`); minute-by-minute day trading needs a machine awake all session.
 

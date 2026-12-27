@@ -1,0 +1,287 @@
+"""Momentum paper book: the one rule that passed the 7-year test (tradelab/research_edge.py).
+
+Rule (research_edge 'mom12', adopted 27 Dec 2026):
+  - universe: the 200 most traded stocks (125-day average turnover), price >= Rs 20, a year of history
+  - score: 12-month return skipping the last month, on split/bonus-adjusted prices
+  - hold the top 20, equal money each; nothing else (no stops: the rule is judged as a whole basket)
+  - the book is two halves; each half re-decides every 21 sessions, the second half 10 sessions after the
+    first, so no single rebalance day decides the result (timing luck)
+  - decided at a session's close (evening job), filled at the NEXT session's open with delivery charges
+    and slippage; names that stay in the top 20 are kept as they are (no extra trading)
+Paper only. Evidence, not a promise: the 7-year test had drops of about a third along the way.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from datetime import date
+
+import pandas as pd
+
+from . import charges as ch
+from .config import settings
+from .db import kv_get, kv_set
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS mom_positions (half INTEGER NOT NULL, symbol TEXT NOT NULL, qty INTEGER NOT NULL,
+  avg_price REAL NOT NULL, opened TEXT, PRIMARY KEY(half, symbol));
+CREATE TABLE IF NOT EXISTS mom_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, decided_on TEXT NOT NULL,
+  half INTEGER NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, target_value REAL, qty INTEGER,
+  status TEXT NOT NULL, fill_date TEXT, fill_price REAL, charges REAL, pnl REAL, note TEXT,
+  UNIQUE(decided_on, half, symbol, side));
+CREATE TABLE IF NOT EXISTS mom_nav (date TEXT NOT NULL, half INTEGER NOT NULL, cash REAL, invested REAL, nav REAL,
+  PRIMARY KEY(date, half));
+"""
+PRODUCT = "equity_delivery"
+EXPIRE_SESSIONS = 5
+
+
+def cfg() -> dict:
+    c = {"enabled": True, "capital": 2000000, "top": 20, "universe": 200, "halves": 2, "cycle": 21, "offset": 10}
+    c.update(settings().get("momentum_book", {}))
+    return c
+
+
+def _ensure(con: sqlite3.Connection) -> None:
+    con.executescript(SCHEMA)
+
+
+def _sessions(con: sqlite3.Connection, after: str, upto: str) -> int:
+    return con.execute("SELECT COUNT(DISTINCT date) FROM daily_bars WHERE date>? AND date<=?",
+                       (after, upto)).fetchone()[0]
+
+
+def _cash(con) -> dict:
+    c = cfg()
+    raw = json.loads(kv_get(con, "mom_cash") or "{}")
+    return {h: float(raw.get(str(h), c["capital"] / c["halves"])) for h in range(c["halves"])}
+
+
+def _set_cash(con, cash: dict) -> None:
+    kv_set(con, "mom_cash", json.dumps({str(k): round(v, 2) for k, v in cash.items()}))
+
+
+def _bar(con, symbol: str, d: str):
+    """The day's bar; a stock moved to another series (BE trade-for-trade, BZ...) still has a price to sell at."""
+    return con.execute("SELECT open, close FROM daily_bars WHERE symbol=? AND date=? ORDER BY series!='EQ', series "
+                       "LIMIT 1", (symbol, d)).fetchone()
+
+
+def _last_close(con, symbol: str, d: str):
+    r = con.execute("SELECT close FROM daily_bars WHERE symbol=? AND date<=? ORDER BY date DESC, series!='EQ' LIMIT 1",
+                    (symbol, d)).fetchone()
+    return r["close"] if r else None
+
+
+def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int | None = None) -> list[dict]:
+    """Today's top momentum names, using only data up to d's close."""
+    from .momentum import _panel, _wide
+    from .research_edge import scores
+    c = cfg()
+    top, universe = top or c["top"], universe or c["universe"]
+    start = con.execute("SELECT date FROM (SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC "
+                        "LIMIT 300) ORDER BY date LIMIT 1", (d,)).fetchone()
+    df = _panel(con, start[0] if start else None)
+    df = df[df["date"] <= d]
+    ret, turn, _, cls = _wide(df)
+    if len(ret) < 260:
+        return []
+    growth = (1 + ret).cumprod()
+    k = len(ret) - 1
+    hist = growth.iloc[k - 252].notna() & growth.iloc[k].notna()
+    liq = turn.iloc[k - 125:k + 1].mean()[hist & (cls.iloc[k] >= 20)].nlargest(universe).index
+    sc = scores("mom12", k, growth, ret, liq).dropna().nlargest(top)
+    return [{"rank": i + 1, "symbol": s, "mom_12_1_pct": round(float(v) * 100, 1), "close": float(cls.iloc[k][s])}
+            for i, (s, v) in enumerate(sc.items())]
+
+
+def _nav(con, half: int, d: str, cash: float) -> tuple[float, float]:
+    inv = 0.0
+    for p in con.execute("SELECT symbol, qty, avg_price FROM mom_positions WHERE half=?", (half,)).fetchall():
+        inv += p["qty"] * (_last_close(con, p["symbol"], d) or p["avg_price"])
+    return inv, cash + inv
+
+
+def _corp_actions(con, d: str) -> list[str]:
+    """Split / bonus on its ex-date: more shares at a lower price, same money."""
+    done = []
+    for r in con.execute("SELECT p.half, p.symbol, p.qty, p.avg_price, c.factor FROM mom_positions p JOIN corp_actions c "
+                         "ON c.symbol=p.symbol AND c.ex_date=?", (d,)).fetchall():
+        if r["factor"] and 0 < r["factor"] < 1:
+            con.execute("UPDATE mom_positions SET qty=?, avg_price=? WHERE half=? AND symbol=?",
+                        (int(round(r["qty"] / r["factor"])), r["avg_price"] * r["factor"], r["half"], r["symbol"]))
+            done.append(r["symbol"])
+    return done
+
+
+def _fill(con, d: str, cash: dict) -> dict:
+    """Fill orders decided before d at d's open: sells first, then buys with the money available."""
+    slip = ch.slippage_pct(PRODUCT) / 100
+    out = {"sold": 0, "bought": 0, "waiting": 0, "expired": 0}
+    pend = con.execute("SELECT * FROM mom_orders WHERE status='pending' AND decided_on<? ORDER BY side DESC, id",
+                       (d,)).fetchall()                       # SELL before BUY
+    buys_left = {}
+    for o in pend:
+        if o["side"] == "BUY":
+            buys_left[o["half"]] = buys_left.get(o["half"], 0) + 1
+    for o in pend:
+        b = _bar(con, o["symbol"], d)
+        if not b or not b["open"]:
+            if o["side"] == "BUY" and _sessions(con, o["decided_on"], d) >= EXPIRE_SESSIONS:   # sells never give up
+                con.execute("UPDATE mom_orders SET status='expired', note='no price for 5 sessions' WHERE id=?", (o["id"],))
+                out["expired"] += 1
+            else:
+                out["waiting"] += 1
+            if o["side"] == "BUY":
+                buys_left[o["half"]] -= 1
+            continue
+        h = o["half"]
+        if o["side"] == "SELL":
+            pos = con.execute("SELECT qty, avg_price FROM mom_positions WHERE half=? AND symbol=?",
+                              (h, o["symbol"])).fetchone()
+            if not pos:
+                con.execute("UPDATE mom_orders SET status='cancelled', note='not held' WHERE id=?", (o["id"],))
+                continue
+            px = b["open"] * (1 - slip)
+            c = ch.fill_charges(PRODUCT, "SELL", px, pos["qty"]).total
+            cash[h] += pos["qty"] * px - c
+            pnl = pos["qty"] * (px - pos["avg_price"]) - c
+            con.execute("DELETE FROM mom_positions WHERE half=? AND symbol=?", (h, o["symbol"]))
+            con.execute("UPDATE mom_orders SET status='filled', fill_date=?, fill_price=?, qty=?, charges=?, pnl=? "
+                        "WHERE id=?", (d, round(px, 2), pos["qty"], c, round(pnl, 2), o["id"]))
+            out["sold"] += 1
+        else:
+            px = b["open"] * (1 + slip)
+            n = max(buys_left.get(h, 1), 1)
+            value = min(o["target_value"], cash[h] / n)
+            qty = math.floor(value / (px * 1.0015))
+            buys_left[h] = n - 1
+            if qty <= 0:
+                con.execute("UPDATE mom_orders SET status='skipped', note='not enough cash' WHERE id=?", (o["id"],))
+                continue
+            c = ch.fill_charges(PRODUCT, "BUY", px, qty).total
+            cash[h] -= qty * px + c
+            con.execute("INSERT INTO mom_positions(half, symbol, qty, avg_price, opened) VALUES (?,?,?,?,?) "
+                        "ON CONFLICT(half, symbol) DO UPDATE SET avg_price=(avg_price*qty+excluded.avg_price*excluded.qty)"
+                        "/(qty+excluded.qty), qty=qty+excluded.qty",
+                        (h, o["symbol"], qty, (qty * px + c) / qty, d))
+            con.execute("UPDATE mom_orders SET status='filled', fill_date=?, fill_price=?, qty=?, charges=? WHERE id=?",
+                        (d, round(px, 2), qty, c, o["id"]))
+            out["bought"] += 1
+    return out
+
+
+def _due(con, half: int, d: str) -> bool:
+    c = cfg()
+    last = json.loads(kv_get(con, "mom_last_decision") or "{}")
+    if str(half) in last:
+        return _sessions(con, last[str(half)], d) >= c["cycle"]
+    if half == 0:
+        return True
+    first = last.get("0")                  # later halves start `offset` sessions after the first half
+    return bool(first) and _sessions(con, first, d) >= c["offset"] * half
+
+
+def _decide(con, half: int, d: str, cash: float, top: list[dict]) -> dict:
+    c = cfg()
+    held = {r["symbol"] for r in con.execute("SELECT symbol FROM mom_positions WHERE half=?", (half,))}
+    want = [p["symbol"] for p in top]
+    _, nav = _nav(con, half, d, cash)
+    sells, buys = sorted(held - set(want)), [s for s in want if s not in held]
+    for s in sells:
+        con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
+                    "VALUES (?,?,?,'SELL','pending','left the top 20')", (d, half, s))
+    for s in buys:
+        con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, target_value, status, note) "
+                    "VALUES (?,?,?,'BUY',?,'pending','entered the top 20')", (d, half, s, round(nav / c["top"], 2)))
+    last = json.loads(kv_get(con, "mom_last_decision") or "{}")
+    last[str(half)] = d
+    kv_set(con, "mom_last_decision", json.dumps(last))
+    return {"half": half, "sell": sells, "buy": buys, "keep": sorted(held & set(want))}
+
+
+def fill_history(con: sqlite3.Connection, d: date, need: int = 262, max_days: int = 40) -> int:
+    """Load older daily prices (cash market + indices only) until `need` sessions exist; at most max_days a night."""
+    from datetime import timedelta
+    from .data import bhavcopy, store
+    from .market import is_trading_day
+    have = set(store.daily_dates(con))
+    if len([x for x in have if x <= d.isoformat()]) >= need:
+        return 0
+    x, loaded, tries = (date.fromisoformat(min(have)) if have else d), 0, 0
+    while loaded < max_days and tries < max_days * 3:
+        x -= timedelta(days=1)
+        tries += 1
+        if not is_trading_day(x) or x.isoformat() in have:
+            continue
+        try:
+            store.save_daily(con, bhavcopy.load_cm(x))
+        except Exception:  # noqa: BLE001  (holiday or not published)
+            continue
+        try:
+            store.save_index(con, bhavcopy.load_index_close(x))
+        except Exception:  # noqa: BLE001
+            pass
+        con.commit()
+        loaded += 1
+    return loaded
+
+
+def run(con: sqlite3.Connection, d: date) -> dict:
+    """Evening step: fill yesterday's decisions at today's open, splits, mark to market, decide if due."""
+    c = cfg()
+    if not c["enabled"]:
+        return {"enabled": False}
+    _ensure(con)
+    ds = d.isoformat()
+    cash = _cash(con)
+    out = {"date": ds, "fills": _fill(con, ds, cash), "splits": _corp_actions(con, ds), "decisions": [],
+           "history_loaded": fill_history(con, d)}
+    top = None
+    for h in range(c["halves"]):
+        if _due(con, h, ds):
+            top = top if top is not None else picks(con, ds)
+            if not top:
+                out["warning"] = "not enough price history yet (needs 260 sessions); more is loaded each evening"
+                break
+            out["decisions"].append(_decide(con, h, ds, cash[h], top))
+    for h in range(c["halves"]):
+        inv, nav = _nav(con, h, ds, cash[h])
+        con.execute("INSERT OR REPLACE INTO mom_nav(date, half, cash, invested, nav) VALUES (?,?,?,?,?)",
+                    (ds, h, round(cash[h], 2), round(inv, 2), round(nav, 2)))
+    _set_cash(con, cash)
+    return out
+
+
+def view(con: sqlite3.Connection) -> dict:
+    """Everything the website shows for the book."""
+    c = cfg()
+    _ensure(con)
+    nav = pd.read_sql_query("SELECT date, SUM(nav) nav, SUM(cash) cash, SUM(invested) invested FROM mom_nav "
+                            "GROUP BY date ORDER BY date", con)
+    pos = [dict(r) for r in con.execute("SELECT half, symbol, qty, avg_price, opened FROM mom_positions ORDER BY symbol")]
+    for p in pos:
+        p["close"] = _last_close(con, p["symbol"], "9999")
+        p["value"] = round(p["qty"] * (p["close"] or p["avg_price"]), 2)
+        p["pnl"] = round(p["qty"] * ((p["close"] or p["avg_price"]) - p["avg_price"]), 2)
+    orders = [dict(r) for r in con.execute("SELECT * FROM mom_orders ORDER BY id DESC LIMIT 120")]
+    bench = None
+    if len(nav):
+        n = con.execute("SELECT close FROM index_bars WHERE name='Nifty 50' AND date>=? ORDER BY date",
+                        (nav["date"].iloc[0],)).fetchall()
+        if len(n) > 1:
+            bench = round((n[-1][0] / n[0][0] - 1) * 100, 2)
+    research = json.loads(kv_get(con, "edge_research") or "null")
+    if not research or "error" in research:          # a device with little history: the saved 7-year result
+        from pathlib import Path
+        f = Path(__file__).resolve().parent.parent / "research" / "edge_research.json"
+        research = json.loads(f.read_text()) if f.exists() else research
+    last = json.loads(kv_get(con, "mom_last_decision") or "{}")
+    latest = con.execute("SELECT MAX(date) FROM daily_bars").fetchone()[0]
+    nxt = {h: (c["cycle"] - _sessions(con, last[h], latest)) if latest else None for h in last}
+    return {"next_in_sessions": nxt, "capital": c["capital"], "top": c["top"], "halves": c["halves"], "cycle": c["cycle"],
+            "nav": nav.round(2).to_dict("records"), "positions": pos, "orders": orders,
+            "realised": round(con.execute("SELECT COALESCE(SUM(pnl),0) FROM mom_orders WHERE status='filled'"
+                                          ).fetchone()[0], 2),
+            "nifty_same_period_pct": bench, "last_decision": last, "research": research}

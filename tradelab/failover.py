@@ -32,7 +32,8 @@ from .config import settings
 from .db import log, session
 from .market import is_trading_day, now, session_state
 
-STATE_TABLES = ("trades", "predictions", "daily_calls", "postmortems", "morning_news")
+STATE_TABLES = ("trades", "predictions", "daily_calls", "postmortems", "morning_news",
+                "mom_positions", "mom_orders", "mom_nav")
 KV_SKIP_PREFIX = ("view_", "momentum_research", "model_info")
 
 
@@ -241,6 +242,11 @@ def import_state(con: sqlite3.Connection, d: date | None = None) -> int:
         if table == "morning_news":
             from .news import SCHEMA as NS
             con.execute(NS)
+        if table.startswith("mom_"):
+            from .momentum_book import SCHEMA as MS
+            con.executescript(MS)
+            if table == "mom_positions":          # holdings are a snapshot: sold names must disappear
+                con.execute("DELETE FROM mom_positions")
         if not _has(con, table) or not blob["rows"]:
             continue
         local = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
@@ -290,6 +296,28 @@ def notify(title: str, text: str) -> None:
             subprocess.run(["osascript", "-e", f'display notification "{t}" with title "{title}"'], timeout=20)
     except Exception:  # noqa: BLE001
         pass
+
+
+# ------------------------------------------------------------------ phone schedule
+
+def refresh_phone_schedule() -> str:
+    """On the phone (Termux): re-install the cron schedule when scripts/android/setup.sh changed in a code update,
+    so new jobs reach the phone without anyone typing a command. Does nothing on other machines."""
+    import hashlib
+    prefix = os.environ.get("PREFIX", "")
+    script = Path(__file__).resolve().parent.parent / "scripts" / "android" / "setup.sh"
+    if "com.termux" not in prefix or not script.exists() or not shutil.which("crontab"):
+        return "not a phone"
+    h = hashlib.sha256(script.read_bytes()).hexdigest()
+    mark = Path.home() / ".tradelab" / "cron.hash"
+    if mark.exists() and mark.read_text().strip() == h:
+        return "schedule up to date"
+    r = subprocess.run(["bash", str(script), "cron"], capture_output=True, text=True, timeout=120)
+    if r.returncode == 0:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(h)
+        return "schedule updated"
+    return "schedule update failed: " + r.stderr.strip()[:200]
 
 
 # ------------------------------------------------------------------ runner

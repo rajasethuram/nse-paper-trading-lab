@@ -506,6 +506,13 @@ def postmortem_view() -> dict:
         return {"summary": postmortem.summary(con), "recent": postmortem.recent(con, 60)}
 
 
+@app.get("/api/momentum-book")
+def api_momentum_book():
+    from . import momentum_book
+    with session() as con:
+        return momentum_book.view(con)
+
+
 @app.get("/api/journal")
 def api_journal(day: str | None = None):
     from . import journal
