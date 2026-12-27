@@ -6,8 +6,12 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, PlainTextResponse
+
+try:
+    from fastapi import FastAPI, Request
+    from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+except ImportError:                              # the phone: same site on the standard library
+    from .lite import FastAPI, FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Request
 
 from .config import DISCLAIMER, path, settings
 from .db import session
@@ -25,9 +29,6 @@ def _rows(cur) -> list[dict]:
 
 import os
 import secrets
-
-from fastapi import Request
-from fastapi.responses import JSONResponse, RedirectResponse
 
 
 def _token() -> str | None:
@@ -334,7 +335,7 @@ def log_tail(limit: int = 50) -> list[dict]:
 @app.get("/api/report", response_class=PlainTextResponse)
 def latest_report(day: str | None = None) -> str:
     rd = path("reports_dir")
-    f = rd / f"{day}.md" if day else max(rd.glob("*.md"), default=None)
+    f = rd / f"{day}.md" if day else max(rd.glob("20*.md"), default=None)   # not journal_*.md
     return f.read_text() if f and f.exists() else "No report yet."
 
 
@@ -511,6 +512,13 @@ def api_momentum_book():
     from . import momentum_book
     with session() as con:
         return momentum_book.view(con)
+
+
+@app.get("/api/story")
+def api_story() -> dict:
+    from . import story
+    with session() as con:
+        return story.build(con)
 
 
 @app.get("/api/journal")

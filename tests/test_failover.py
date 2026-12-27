@@ -111,3 +111,17 @@ def test_eod_runs_once_per_day_across_devices(con, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["tradelab", "eod", "--date", "2026-12-24", "--force"])
     cli.main()
     assert len(ran) == 1
+
+
+def test_restart_checks_do_not_find_their_own_shell():
+    """`pgrep -f "tradelab failover"` inside cron's `sh -c '...'` matches that very shell: nothing ever restarted."""
+    import re
+    from pathlib import Path
+    text = (Path(failover.__file__).parent.parent / "scripts" / "android" / "setup.sh").read_text()
+    jobs = [ln.split(" ", 5)[5] for ln in text.splitlines() if re.match(r"^\*/5 ", ln)]
+    assert len(jobs) == 2
+    for job in jobs:
+        pat = re.search(r'pgrep -f "([^"]+)"', job).group(1)
+        cmd = "failover --role phone" if "failover" in pat else "serve --port 8765"
+        assert not re.search(pat, "/bin/sh -c " + job)
+        assert re.search(pat, "python -m tradelab " + cmd)

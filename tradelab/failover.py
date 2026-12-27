@@ -308,7 +308,7 @@ def refresh_phone_schedule() -> str:
     script = Path(__file__).resolve().parent.parent / "scripts" / "android" / "setup.sh"
     if "com.termux" not in prefix or not script.exists() or not shutil.which("crontab"):
         return "not a phone"
-    h = hashlib.sha256(script.read_bytes()).hexdigest()
+    h = hashlib.sha256(script.read_bytes() + (script.parent / "boot.sh").read_bytes()).hexdigest()
     mark = Path.home() / ".tradelab" / "cron.hash"
     if mark.exists() and mark.read_text().strip() == h:
         return "schedule up to date"
@@ -318,6 +318,35 @@ def refresh_phone_schedule() -> str:
         mark.write_text(h)
         return "schedule updated"
     return "schedule update failed: " + r.stderr.strip()[:200]
+
+
+def phone_upkeep(port: int = 8765) -> None:
+    """Called at the start of every command. On the phone, keeps the schedule current and the website running,
+    so nobody has to type anything there. Never stops the command itself."""
+    if "com.termux" not in os.environ.get("PREFIX", ""):
+        return
+    try:
+        refresh_phone_schedule()
+        ensure_web(port)
+    except Exception as exc:  # noqa: BLE001
+        print(f"phone upkeep skipped: {exc!r}")
+
+
+def ensure_web(port: int = 8765) -> bool:
+    """Start the website in the background if nothing answers on its port. True = started."""
+    import socket
+    import sys
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=2).close()
+        return False
+    except OSError:
+        pass
+    root = Path(__file__).resolve().parent.parent
+    (root / "logs").mkdir(exist_ok=True)
+    with open(root / "logs" / "web.log", "a") as f:
+        subprocess.Popen([sys.executable, "-m", "tradelab", "serve", "--port", str(port)], cwd=root,
+                         stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True)
+    return True
 
 
 # ------------------------------------------------------------------ runner

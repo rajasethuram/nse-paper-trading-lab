@@ -113,6 +113,8 @@ def current_picks(con: sqlite3.Connection, asof: str | None = None, lookback: in
     ret, turn, _, cls = _wide(df)
     asof = asof or ret.index[-1]
     k = list(ret.index).index(asof)
+    if k < lookback:
+        return []                                # not a year of prices on this device yet
     growth = (1 + ret).cumprod()
     liq = turn.iloc[max(0, k - 125):k + 1].mean().nlargest(UNIVERSE).index
     g = (growth.loc[asof, liq] / growth.iloc[k - lookback][liq] - 1).dropna().nlargest(top)

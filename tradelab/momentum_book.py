@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sqlite3
 from datetime import date
 
@@ -201,7 +202,7 @@ def _decide(con, half: int, d: str, cash: float, top: list[dict]) -> dict:
     return {"half": half, "sell": sells, "buy": buys, "keep": sorted(held & set(want))}
 
 
-def fill_history(con: sqlite3.Connection, d: date, need: int = 262, max_days: int = 40) -> int:
+def fill_history(con: sqlite3.Connection, d: date, need: int = 262, max_days: int = 220) -> int:
     """Load older daily prices (cash market + indices only) until `need` sessions exist; at most max_days a night."""
     from datetime import timedelta
     from .data import bhavcopy, store
@@ -228,6 +229,19 @@ def fill_history(con: sqlite3.Connection, d: date, need: int = 262, max_days: in
     return loaded
 
 
+def _year_of_splits(con: sqlite3.Connection, d: date) -> None:
+    """A 12-month return needs 12 months of splits; the evening job itself only refreshes the last 35 days."""
+    from datetime import timedelta
+    from .data import corp_actions
+    if os.environ.get("TRADELAB_OFFLINE"):
+        return
+    try:
+        corp_actions.fetch(con, d - timedelta(days=430), d)
+    except Exception as exc:  # noqa: BLE001
+        from .db import log
+        log(con, "warning", "momentum", f"a year of splits could not be refreshed: {exc!r}")
+
+
 def run(con: sqlite3.Connection, d: date) -> dict:
     """Evening step: fill yesterday's decisions at today's open, splits, mark to market, decide if due."""
     c = cfg()
@@ -241,7 +255,9 @@ def run(con: sqlite3.Connection, d: date) -> dict:
     top = None
     for h in range(c["halves"]):
         if _due(con, h, ds):
-            top = top if top is not None else picks(con, ds)
+            if top is None:
+                _year_of_splits(con, d)
+                top = picks(con, ds)
             if not top:
                 out["warning"] = "not enough price history yet (needs 260 sessions); more is loaded each evening"
                 break

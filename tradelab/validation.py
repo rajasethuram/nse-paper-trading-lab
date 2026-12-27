@@ -16,12 +16,22 @@ from __future__ import annotations
 
 import itertools
 import math
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
-from scipy.stats import kurtosis, norm, skew
 
 EULER = 0.5772156649
+norm = NormalDist()                      # no scipy: the phone does not have it
+
+
+def _skew_kurt(r: np.ndarray) -> tuple[float, float]:
+    """Skewness and (non-excess) kurtosis, population form: the same numbers as scipy.stats' defaults."""
+    d = r - r.mean()
+    m2 = float((d ** 2).mean())
+    if m2 <= 0:
+        return float("nan"), float("nan")
+    return float((d ** 3).mean()) / m2 ** 1.5, float((d ** 4).mean()) / m2 ** 2
 
 
 def sharpe(r: np.ndarray) -> float:
@@ -37,7 +47,7 @@ def psr(r: np.ndarray, sr_star: float = 0.0) -> float:
     if n < 3:
         return float("nan")
     sr = sharpe(r)
-    g3, g4 = skew(r), kurtosis(r, fisher=False)
+    g3, g4 = _skew_kurt(r)
     den = math.sqrt(max(1e-12, 1 - g3 * sr + (g4 - 1) / 4 * sr * sr))
     return float(norm.cdf((sr - sr_star) * math.sqrt(n - 1) / den))
 
@@ -46,8 +56,8 @@ def expected_max_sharpe(n_trials: int, var_sr: float) -> float:
     """Best Sharpe expected from n_trials of zero-edge strategies whose Sharpes have variance var_sr."""
     if n_trials < 2 or var_sr <= 0:
         return 0.0
-    return math.sqrt(var_sr) * ((1 - EULER) * norm.ppf(1 - 1 / n_trials)
-                                + EULER * norm.ppf(1 - 1 / (n_trials * math.e)))
+    return math.sqrt(var_sr) * ((1 - EULER) * norm.inv_cdf(1 - 1 / n_trials)
+                                + EULER * norm.inv_cdf(1 - 1 / (n_trials * math.e)))
 
 
 def dsr(r: np.ndarray, n_trials: int, var_sr: float | None = None) -> dict:

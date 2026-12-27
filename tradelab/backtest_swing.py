@@ -44,7 +44,8 @@ def sector_quadrants(con, start: str) -> tuple[dict, pd.DataFrame]:
     top = [r[0] for r in con.execute(
         "SELECT symbol FROM daily_bars WHERE date>=date(?,'-60 day') AND series='EQ' AND (isin IS NULL OR isin NOT LIKE 'INF%') "
         "GROUP BY symbol ORDER BY AVG(turnover) DESC LIMIT 300", (last,))]
-    sec = {r[0]: r[1] for r in con.execute("SELECT symbol, sector FROM sectors") if r[1]}
+    has = con.execute("SELECT 1 FROM sqlite_master WHERE name='sectors'").fetchone()
+    sec = {r[0]: r[1] for r in con.execute("SELECT symbol, sector FROM sectors") if r[1]} if has else {}
     px = {}
     for s in top:
         if s not in sec:

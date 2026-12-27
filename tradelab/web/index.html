@@ -265,6 +265,7 @@
   <h1>NSE Paper Trading Lab</h1>
   <nav id="nav">
     <a href="#home" class="on" title="Everything important today on one screen">Today</a>
+    <a href="#story" title="What we built, every trade, where we made and lost money, what we learned">Everything</a>
     <a href="#chart" title="Candle chart with every buy and sell drawn on it">Chart</a>
     <a href="#map" title="Every stock as a coloured tile: green up, red down">Market map</a>
     <a href="#replay" title="Press play and watch the trading day happen again">Replay</a>
@@ -524,6 +525,24 @@
   <div class="card c6"><h2>Top 10 by 12-month return now</h2><div id="m-picks"></div></div>
   <div class="card c6"><h2>Variants tried</h2><div id="m-var"></div></div>
   <div class="card c12"><h2>Pair trading (regression + ADF, entry |z| ≥ 2.5)</h2><div class="sub" id="pr-sub"></div><div id="pr-sig"></div><h2 style="margin-top:16px">Watchlist: tradable pairs by |z|</h2><div id="pr-watch"></div></div>
+</main></section>
+
+<section id="story" hidden><main>
+  <div class="card c12 hero"><h1 style="font-size:22px">Everything in one place</h1><ul class="say" id="st-top"></ul></div>
+  <div class="card c12"><h2>Is it running?</h2><div id="st-health"></div></div>
+  <div class="card c12"><h2>Our paper money</h2><div id="st-books"></div></div>
+  <div class="card c6"><h2>Where we made profit</h2><div id="st-best"></div></div>
+  <div class="card c6"><h2>Where we lost</h2><div id="st-worst"></div></div>
+  <div class="card c12"><h2>Profit and loss, day by day</h2><div id="st-days"></div></div>
+  <div class="card c6"><h2>By method</h2><div id="st-methods"></div></div>
+  <div class="card c6"><h2>Why trades lost</h2><div id="st-why"></div></div>
+  <div class="card c12"><h2>What our own trades teach us</h2><div id="st-lessons"></div></div>
+  <div class="card c12"><h2>Lessons already learned, and what we changed</h2><div id="st-learned" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px 28px"></div></div>
+  <div class="card c12"><h2>Quick lesson: tap an answer</h2><div id="st-quiz"></div></div>
+  <div class="card c6"><h2>What we built</h2><div id="st-built"></div></div>
+  <div class="card c6"><h2>What was wrong, and the fix</h2><div id="st-wrong"></div></div>
+  <div class="card c12"><h2>The plan</h2><div id="st-plan"></div></div>
+  <div class="card c12"><h2>Every trade we ever made</h2><div id="st-filter" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"></div><div id="st-trades"></div></div>
 </main></section>
 
 <section id="momentum" hidden><main>
@@ -1950,6 +1969,53 @@ addEventListener("keydown", e=>{ if((e.metaKey||e.ctrlKey) && e.key.toLowerCase(
   if(e.key==="/" && ASK.el.hidden && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); askOpen(); }
   if(e.key==="Escape" && !ASK.el.hidden) askClose(); });
 
+let ST = null, ST_F = "all";
+const ST_KEEP = {all:["All",t=>true], won:["Won",t=>!t.open&&t.net_pnl>0], lost:["Lost",t=>!t.open&&t.net_pnl<=0], open:["Still open",t=>t.open],
+  day:["Day trades",t=>t.book==="day"], swing:["Swing",t=>t.book==="swing"], momentum:["Momentum",t=>t.book==="momentum"]};
+const stMoney = x => x==null ? "—" : `<span class="${sign(x)}" style="white-space:nowrap">${x<0?"−":""}${inr(Math.abs(x))}</span>`;
+function stTrades(){
+  document.getElementById("st-filter").innerHTML = Object.entries(ST_KEEP).map(([k,[n,f]])=>`<button type="button" data-f="${k}" aria-pressed="${k===ST_F}" style="min-height:40px;padding:6px 14px;border-radius:999px;cursor:pointer;font:inherit;font-size:13px;border:1px solid ${k===ST_F?"#7c8cff":"#2b2f37"};background:${k===ST_F?"#7c8cff":"transparent"};color:${k===ST_F?"#0b0c0e":"inherit"}">${n} (${ST.trades.filter(f).length})</button>`).join("");
+  document.querySelectorAll("#st-filter button").forEach(b=>b.onclick=()=>{ ST_F=b.dataset.f; stTrades(); });
+  const rows = ST.trades.filter(ST_KEEP[ST_F][1]);
+  document.getElementById("st-trades").innerHTML = rows.length ? table([["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>${t.direction==="SHORT"?'<div class="sub">sold first</div>':""}`],
+    ["Method",t=>t.setup==="momentum"?"Momentum":nice(t.setup)],["In",t=>t.entry_time?esc(t.entry_time.replace("T"," ")):"—"],["Out",t=>t.open?'<span class="chip">open</span>':esc((t.exit_time||"—").replace("T"," "))],
+    ["Qty",t=>t.qty],["In at",t=>t.entry_price==null?"—":inr(t.entry_price,2)],["Out at",t=>t.exit_price==null?"—":inr(t.exit_price,2)],["Charges",t=>t.charges==null?"—":inr(t.charges)],
+    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Why it lost",t=>esc(t.why||"")]], rows)
+    : `<div class="empty">${ST.trades.length?"No trades match this filter.":"No trades on this device yet. They arrive when it syncs with the other one."}</div>`;
+}
+async function loadStory(){
+  const s = ST = await get("/api/story"), $ = id => document.getElementById(id), t = s.total, down = s.health.filter(h=>!h.ok);
+  const li = (ic,x) => `<li><span class="ic">${ic}</span><span>${x}</span></li>`;
+  const mo = s.books.find(b=>b.name==="Momentum");
+  $("st-top").innerHTML = (t.trades ? li("💰",`So far: <b>${t.trades}</b> closed paper trades, <b>${t.won}</b> won, ${stMoney(t.net)} after ₹${Math.round(t.charges).toLocaleString("en-IN")} charges.`) : li("💰","No closed trades on this device yet."))
+    + li("📈",`Our best chance of profit is the <a href="#momentum">Momentum book</a>${mo.open?`: ${mo.open} holdings, ${stMoney(mo.now-mo.start)} so far.`:". It buys its first stocks after the next evening job."}`)
+    + (down.length ? li("⚠️",`Needs a look: ${down.map(h=>esc(h.job)).join(", ")}.`) : li("✅","Every job has run on time."))
+    + (s.diary ? li("📓",`Latest <a href="#journal">diary</a>: ${esc(fdate(s.diary.date))}. Losing trades explained: ${s.diary.mistakes.length}.`) : "");
+  $("st-health").innerHTML = table([["Job",h=>`<b>${esc(h.job)}</b><div class="sub">${esc(h.note)}</div>`],["When",h=>esc(h.when)],["Last ran",h=>h.last?esc(h.last):"never on this device"],
+    ["State",h=>h.ok?'<span class="up">✓ on time</span>':'<span class="down">✗ missed</span>']], s.health);
+  $("st-books").innerHTML = table([["Book",b=>`<b>${esc(b.name)}</b><div class="sub">${esc(b.note)}</div>`],["Started with",b=>inr(b.start)],["Now",b=>inr(b.now)],["Change",b=>stMoney(Math.round(b.now-b.start))],
+    ["Closed trades",b=>b.trades],["Won",b=>b.won],["Still open",b=>b.open]], s.books);
+  const list = (rows,none) => rows.length ? table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc((r.exit_time||"").slice(0,10))}</div>`],["Method",r=>r.setup==="momentum"?"Momentum":nice(r.setup)],["Result",r=>stMoney(r.net_pnl)]],rows) : `<div class="empty">${none}</div>`;
+  $("st-best").innerHTML = list(s.best,"No winning trade yet."); $("st-worst").innerHTML = list(s.worst,"No losing trade yet.");
+  const mx = Math.max(1,...s.days.map(d=>Math.abs(d.net)));
+  $("st-days").innerHTML = s.days.length ? s.days.map(d=>`<div style="display:grid;grid-template-columns:92px 1fr 96px;gap:10px;align-items:center;padding:5px 0"><span class="sub">${esc(fdate(d.name))}</span>
+    <span style="position:relative;height:14px;background:linear-gradient(#3a3f49,#3a3f49) center/1px 100% no-repeat"><i style="position:absolute;top:0;bottom:0;border-radius:3px;${d.net>=0?"left":"right"}:50%;width:${Math.abs(d.net)/mx*50}%;background:${d.net>=0?"var(--up)":"var(--down)"}"></i></span>
+    <span style="text-align:right">${stMoney(d.net)}<div class="sub">${d.won} of ${d.trades} won</div></span></div>`).join("") : '<div class="empty">No closed trades yet.</div>';
+  const agg = (first,rows) => table([[first,m=>first==="Method"?nice(m.name):esc(m.name)],["Trades",m=>m.trades],...(first==="Method"?[["Won",m=>m.win_pct+"%"]]:[]),["Result",m=>stMoney(m.net)]],rows);
+  $("st-methods").innerHTML = agg("Method",s.methods) + (s.switched_off.length?`<div class="sub" style="margin-top:8px">Switched off by evidence: ${s.switched_off.map(nice).join(", ")}</div>`:"");
+  $("st-why").innerHTML = agg("Reason",s.loss_reasons) + `<div class="sub" style="margin-top:8px">${s.blocked_patterns} losing patterns are now blocked by the mistake book.</div>`;
+  $("st-lessons").innerHTML = s.lessons.length ? s.lessons.map(l=>`<p style="margin:0 0 12px;max-width:70ch"><b>${esc(l.title)}</b><br>${esc(l.text)}</p>`).join("") : '<div class="empty">Lessons appear after the first closed trades.</div>';
+  $("st-quiz").innerHTML = s.quiz.map((q,i)=>`<div style="padding:12px 0;border-top:${i?"1px solid #23262c":"0"}"><div style="margin-bottom:8px;max-width:70ch"><b>${i+1}.</b> ${esc(q.q)}</div><div style="display:flex;flex-wrap:wrap;gap:8px">${q.options.map((o,k)=>`<button type="button" data-q="${i}" data-k="${k}" style="min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid #2b2f37;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer">${esc(o)}</button>`).join("")}</div><div class="sub" id="st-a${i}" role="status" style="margin-top:8px;max-width:70ch"></div></div>`).join("");
+  document.querySelectorAll("#st-quiz button").forEach(b=>b.onclick=()=>{ const q=s.quiz[+b.dataset.q], ok=+b.dataset.k===q.answer;
+    b.parentNode.querySelectorAll("button").forEach((x,k)=>x.style.borderColor = k===q.answer?"var(--up)":x===b?"var(--down)":"#2b2f37");
+    $("st-a"+b.dataset.q).innerHTML = `<b class="${ok?"up":"down"}">${ok?"Right.":"Not quite."}</b> ${esc(q.why)}`; });
+  $("st-built").innerHTML = s.built.map(b=>`<p style="margin:0 0 12px"><span class="sub">${esc(b[0])}</span><br><b>${esc(b[1])}</b><br>${esc(b[2])}</p>`).join("");
+  $("st-learned").innerHTML = s.learned.map(b=>`<div><b>${esc(b[0])}</b><br>${esc(b[1])}<br><span class="up">Now:</span> ${esc(b[2])}</div>`).join("");
+  $("st-wrong").innerHTML = s.found_wrong.map(b=>`<p style="margin:0 0 12px"><b>${esc(b[0])}</b><br>${esc(b[1])}<br><span class="up">Fixed:</span> ${esc(b[2])}</p>`).join("");
+  const W = {done:["✅","Done"],now:["🔄","Now"],next:["⏭️","Next"],later:["⏳","Later"]};
+  $("st-plan").innerHTML = '<ul class="say">'+s.plan.map(p=>`<li><span class="ic">${W[p[0]][0]}</span><span><b>${W[p[0]][1]}:</b> ${esc(p[1])}</span></li>`).join("")+"</ul>";
+  stTrades();
+}
 async function loadMomentum(){
   const v = await get("/api/momentum-book"), last = v.nav.length ? v.nav[v.nav.length-1] : null;
   const pctOf = x => (x>=0?"+":"")+x.toFixed(2)+"%";
@@ -2018,6 +2084,7 @@ function route(){
   if(id==="chart"){ if(!CH.chart || (arg && decodeURIComponent(arg)!==CH.sym)) openChart(arg).catch(e=>console.log(e)); }
   if(id==="swing") loadSwing(SW.week?.[0]).catch(e=>console.log(e));
   if(id!=="swing" && SW.playing) swPlay(false);
+  if(id==="story") loadStory().catch(e=>console.log(e));
   if(id==="momentum") loadMomentum().catch(e=>console.log(e));
   if(id==="journal") loadJournal(document.getElementById("jn-day").value||undefined).catch(e=>console.log(e));
   const lazy = {news: loadNews, calls: loadCalls, fno: loadFno, strategies: loadStrategies};

@@ -20,7 +20,6 @@ keys() {
   pkg install -y tur-repo && pkg update -y           # Termux User Repository: prebuilt pandas
   python -c "import pandas" 2>/dev/null || pandas_build
   pip install httpx
-  web_install
   python -c "import pandas, numpy, httpx; print('python libs ok', pandas.__version__)"
   echo "KEYS-DONE: state key $( [ -f ~/.tradelab/state.key ] && echo ok || echo MISSING)"
 }
@@ -31,12 +30,6 @@ pandas_build() {
   pip install cython meson-python meson versioneer "setuptools>=61" wheel
   pip install --no-build-isolation pandas
   python -c "import pandas; print('pandas ok', pandas.__version__)"
-}
-
-web_install() {
-  # the website on the phone itself (http://127.0.0.1:8765 in the phone's browser). Optional: trading works without it
-  pkg install -y python-pydantic-core 2>/dev/null || pkg install -y rust 2>/dev/null || true
-  pip install fastapi uvicorn || echo "website libs not installed: trading still works"
 }
 
 finish() {
@@ -58,6 +51,8 @@ finish() {
 }
 
 cron_install() {
+  # The checks look for a process that STARTS with python: a plain name also matches cron's own shell, whose
+  # text contains the command, so the check would always find itself and never restart anything.
   # schedule (phone clock is IST): 07:00 news; 08:45 + 22:00 copy laptop results; 08:55 failover runner;
   # every 5 min 09:00-15:59 restart the runner if Android killed it (it resumes from the saved state);
   # 18:30 load the day's Bhavcopy; 19:20 evening job (swing, momentum book, learning, diary; skipped if the Mac
@@ -66,15 +61,16 @@ cron_install() {
 0 7 * * 1-5 cd ~/tradelab && python -m tradelab news >> ~/tradelab/logs/news.log 2>&1
 45 8 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
 55 8 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1; termux-wake-unlock
-*/5 9-15 * * 1-5 pgrep -f "tradelab [f]ailover" >/dev/null || (termux-wake-lock; cd ~/tradelab && echo "$(date) watchdog restart" >> ~/tradelab/logs/failover.log && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1)
+*/5 9-15 * * 1-5 pgrep -f "^[^ ]*python[^ ]* -m tradelab failover" >/dev/null || (termux-wake-lock; cd ~/tradelab && echo "$(date) watchdog restart" >> ~/tradelab/logs/failover.log && TRADELAB_RUNNER=phone python -m tradelab failover --role phone >> ~/tradelab/logs/failover.log 2>&1)
 30 18 * * 1-5 cd ~/tradelab && python -m tradelab backfill --days 5 --fo-days 1 >> ~/tradelab/logs/backfill.log 2>&1
 20 19 * * 1-5 termux-wake-lock; cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab eod >> ~/tradelab/logs/eod.log 2>&1; termux-wake-unlock
 40 21 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab eod >> ~/tradelab/logs/eod.log 2>&1
 0 22 * * 1-5 cd ~/tradelab && TRADELAB_RUNNER=phone python -m tradelab sync-in >> ~/tradelab/logs/sync.log 2>&1
-0 3 * * * cd ~/tradelab && git pull -q && python -c "from tradelab.failover import refresh_phone_schedule as r; print(r())" >> ~/tradelab/logs/sync.log 2>&1
-*/15 * * * * python -c "import fastapi" 2>/dev/null && ! pgrep -f "tradelab [s]erve" >/dev/null && cd ~/tradelab && (nohup python -m tradelab serve --port 8765 >> ~/tradelab/logs/web.log 2>&1 &)
+0 3 * * * cd ~/tradelab && git pull -q; pkill -f "^[^ ]*python[^ ]* -m tradelab serve"; python -m tradelab status >> ~/tradelab/logs/sync.log 2>&1
+*/5 * * * * pgrep -f "^[^ ]*python[^ ]* -m tradelab serve" >/dev/null || (cd ~/tradelab && nohup python -m tradelab serve --port 8765 >> ~/tradelab/logs/web.log 2>&1 &)
 CRON
   crontab "$PREFIX/tmp/tl.cron"
+  mkdir -p ~/.termux/boot && cp ~/tradelab/scripts/android/boot.sh ~/.termux/boot/start-tradelab && chmod +x ~/.termux/boot/start-tradelab
 }
 
 case "${1:-}" in
@@ -82,6 +78,6 @@ case "${1:-}" in
   finish) finish ;;
   cron) cron_install; echo "CRON-DONE" ;;
   pandas) pandas_build; pip install httpx ;;
-  web) web_install; cron_install; mkdir -p ~/.termux/boot; cp ~/tradelab/scripts/android/boot.sh ~/.termux/boot/start-tradelab; echo "WEB-DONE: restart the phone or run: sh ~/.termux/boot/start-tradelab" ;;
+  web) cron_install; cd ~/tradelab && python -m tradelab status >/dev/null; echo "WEB-DONE: open http://127.0.0.1:8765" ;;
   *) echo "usage: bash setup.sh keys | finish | cron | web"; exit 1 ;;
 esac

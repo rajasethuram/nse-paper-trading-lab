@@ -56,6 +56,10 @@ def main() -> None:
     ap.add_argument("--lan", action="store_true", help="serve on your Wi-Fi for the phone (token protected)")
     a = ap.parse_args()
 
+    if a.cmd != "serve":
+        from . import failover
+        failover.phone_upkeep(a.port)           # phone only: current schedule, website running
+
     if a.cmd == "init":
         with session():
             pass
@@ -66,7 +70,6 @@ def main() -> None:
         engine.backfill_extras(a.days)
     elif a.cmd == "failover":
         from . import failover
-        failover.refresh_phone_schedule()
         print(failover.run(a.role, _d(a.date)))
     elif a.cmd == "state-key":
         from . import failover
@@ -128,7 +131,6 @@ def main() -> None:
                   f"{(r['headlines'][0]['title'][:80] if r['headlines'] else (r['filings'][0]['subject'] if r['filings'] else ''))}")
     elif a.cmd == "brief":
         from . import brief
-        from .market import now
         with session() as con:
             f = brief.write(con, now().date())
         print(open(f).read())
@@ -217,7 +219,16 @@ def main() -> None:
         import os
         import secrets
         import socket
-        import uvicorn
+        try:
+            import fastapi  # noqa: F401
+            import uvicorn
+        except ImportError:                      # the phone: nothing to install
+            if a.lan:
+                ap.error("--lan needs fastapi and uvicorn (the Wi-Fi token check)")
+            from . import lite
+            from .api import app
+            lite.run(app, a.port)
+            return
         from .config import path
         host = "127.0.0.1"
         if a.lan:

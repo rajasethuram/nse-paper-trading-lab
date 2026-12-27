@@ -50,6 +50,8 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
 - The mistake book blocks day-trade patterns that lost (15+ trades, ≤ 25% won).
 - Portfolio rules are judged on 6+ years with every rule tried counted (`python -m tradelab edge`), on every
   rebalance day of the cycle (timing luck), and need 3+ full years before they can be called proven.
+- **Everything** page: what was built, every trade, where money was made and lost, lessons, a quiz, the plan, and
+  whether each job ran on time. All numbers come from the device's own records.
 - The evening job writes a diary (website: More > Diary): the day's mistakes, mistakes that keep coming back,
   what the lab changed, and the plan for the next session.
 
@@ -72,8 +74,10 @@ Uptrend = close > SMA200, SMA50 > SMA200, EMA20 > SMA50. Liquidity: price ≥ �
 
 The Android phone is the main runner (it pulls `main` every night at 03:00 and re-installs its own schedule if
 `scripts/android/setup.sh` changed); the Mac is the backup (`failover`). The evening job runs on whichever device
-gets there first (Mac 19:00, phone 19:20) and only once a day. Website on the phone:
-`bash scripts/android/setup.sh web`, then open http://127.0.0.1:8765 in the phone's browser.
+gets there first (Mac 19:00, phone 19:20) and only once a day. The website
+runs on the phone by itself, with nothing extra to install: open http://127.0.0.1:8765 in the phone's browser.
+Cron restarts it within 5 minutes if Android closes it. Next-day guesses, smart predictors and pair tests need
+libraries the phone does not have, so they run on the Mac only.
 Without either, `python -m tradelab cloud-run` runs the whole evening job in a fresh cloud session from a
 private store repository (`tradelab/cloud.py`); minute-by-minute day trading needs a machine awake all session.
 

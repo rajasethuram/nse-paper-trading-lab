@@ -1,0 +1,225 @@
+"""The "Everything" page: one place that answers what we built, what we trade, where we made and lost money,
+what we learned, what comes next, and whether the machine is running.
+
+Every number is read from this device's own records. The fixed text (built, plan, quiz) lives at the bottom.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from . import momentum_book
+from .config import settings
+from .db import kv_get
+from .journal import CAUSE_WORDS
+from .market import is_trading_day, now, previous_trading_day
+
+
+def _money(rows: list[dict]) -> dict:
+    p = [r["net_pnl"] or 0 for r in rows]
+    win, loss = [x for x in p if x > 0], [x for x in p if x <= 0]
+    aw, al = (sum(win) / len(win) if win else 0), (-sum(loss) / len(loss) if loss else 0)
+    return {"trades": len(p), "won": len(win), "net": round(sum(p), 2),
+            "charges": round(sum(r["charges"] or 0 for r in rows), 2),
+            "win_pct": round(len(win) / len(p) * 100, 1) if p else None, "avg_win": round(aw), "avg_loss": round(al),
+            "need_win_pct": round(al / (aw + al) * 100, 1) if win and loss else None}
+
+
+def _rs(x: float) -> str:
+    return f"{'−' if x < 0 else ''}₹{abs(x):,.0f}"
+
+
+def _by(rows: list[dict], key) -> list[dict]:
+    g: dict = {}
+    for r in rows:
+        g.setdefault(key(r), []).append(r)
+    return [{"name": k, **_money(v)} for k, v in g.items()]
+
+
+def trades(con: sqlite3.Connection) -> list[dict]:
+    """Every paper trade ever made (day, swing, momentum), newest first; open ones valued at the last close."""
+    out = []
+    causes = {}
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name='postmortems'").fetchone():
+        causes = {r[0]: r[1] for r in con.execute("SELECT ref_id, cause FROM postmortems WHERE kind='trade'")}
+    for t in con.execute("SELECT * FROM trades ORDER BY entry_time DESC, id DESC").fetchall():
+        t, is_open = dict(t), t["status"] == "open"
+        day = t["style"] == "intraday"
+        last = momentum_book._last_close(con, t["symbol"], "9999") if is_open and not day else None
+        side = -1 if t["direction"] == "SHORT" else 1
+        why = CAUSE_WORDS.get(causes.get(t["id"]), "") if (t["net_pnl"] or 0) <= 0 else ""
+        out.append({"book": "day" if day else "swing", "symbol": t["symbol"], "setup": t["setup"],
+                    "direction": t["direction"], "qty": t["qty"], "entry_time": t["entry_time"][:16],
+                    "entry_price": t["entry_price"], "exit_time": (t["exit_time"] or "")[:16] or None,
+                    "exit_price": t["exit_price"], "exit_reason": t["exit_reason"], "charges": t["charges"],
+                    "net_pnl": t["net_pnl"], "open": is_open, "why": why,
+                    "paper_pnl": round(side * (last - t["entry_price"]) * t["qty"], 2) if last else None})
+    for o in con.execute("SELECT * FROM mom_orders WHERE status='filled' AND side='SELL' ORDER BY id DESC").fetchall():
+        out.append({"book": "momentum", "symbol": o["symbol"], "setup": "momentum", "direction": "LONG", "qty": o["qty"],
+                    "entry_time": "", "entry_price": None, "exit_time": o["fill_date"], "exit_price": o["fill_price"],
+                    "exit_reason": "left the top 20", "charges": o["charges"], "net_pnl": o["pnl"], "open": False,
+                    "why": "", "paper_pnl": None})
+    return out
+
+
+def health(con: sqlite3.Connection) -> list[dict]:
+    """Did each job do its work the last time it should have? ok = True / False / None (not due yet)."""
+    t = now()
+    today = t.date()
+
+    def due(hhmm: str):
+        """The latest trading day whose run time has passed."""
+        d = today if is_trading_day(today) and t.strftime("%H:%M") >= hhmm else previous_trading_day(today)
+        return d.isoformat()
+
+    def last(sql: str, *p) -> str | None:
+        r = con.execute(sql, p).fetchone()
+        return r[0] if r and r[0] else None
+
+    rows = [{"job": "Website", "when": "always", "last": t.strftime("%Y-%m-%d %H:%M"), "ok": True,
+             "note": "you are looking at it"}]
+    x = last("SELECT MAX(substr(k,12)) FROM kv WHERE k LIKE 'news_stats_%'")
+    rows.append({"job": "Morning news", "when": "7:00 am", "last": x, "ok": bool(x and x[:10] >= due("07:20")),
+                 "note": "reads headlines before the market opens"})
+    x = last("SELECT MAX(ts) FROM log WHERE kind='live' AND message LIKE 'live loop started%'")
+    rows.append({"job": "Live day trading", "when": "9:15 am to 3:30 pm", "last": (x or "")[:16].replace("T", " ") or None,
+                 "ok": bool(x and x[:10] >= due("09:30")), "note": "checks prices every minute"})
+    x = last("SELECT MAX(date) FROM daily_bars")
+    rows.append({"job": "Official NSE prices", "when": "6:30 pm", "last": x, "ok": bool(x and x >= due("19:30")),
+                 "note": "the day's official closing file"})
+    x = last("SELECT MAX(substr(k,10)) FROM kv WHERE k LIKE 'eod_done:%'")
+    rows.append({"job": "Evening job", "when": "7:00 pm Mac, 7:20 pm phone", "last": x,
+                 "ok": bool(x and x >= due("20:00")), "note": "swing, momentum, learning, diary"})
+    return rows
+
+
+def lessons(day: list[dict], swing: list[dict], all_closed: list[dict]) -> list[dict]:
+    """What the owner's own trades teach; each one appears only when the records support it."""
+    out = []
+    for name, rows in (("Day trades", day), ("Swing trades", swing)):
+        m = _money(rows)
+        if m["need_win_pct"] is not None:
+            good = m["win_pct"] > m["need_win_pct"]
+            out.append({"title": f"{name}: how often do we need to win?",
+                        "text": f"An average win made ₹{m['avg_win']:,} and an average loss cost ₹{m['avg_loss']:,}. "
+                                f"With those sizes we need to win {m['need_win_pct']}% of the time just to break even. "
+                                f"We won {m['win_pct']}% of {m['trades']}. "
+                                + ("That is enough to make money." if good else "That is why this book lost money.")})
+    m = _money(all_closed)
+    if m["trades"]:
+        before = m["net"] + m["charges"]
+        out.append({"title": "Charges are a real opponent",
+                    "text": f"Before charges the result was {_rs(before)}. Brokerage, taxes and fees took "
+                            f"{_rs(m['charges'])}, leaving {_rs(m['net'])}. Fewer, better trades pay less of this."})
+    if 0 < m["trades"] < 100:
+        out.append({"title": "Too few trades to be sure",
+                    "text": f"{m['trades']} closed trades can still be luck, good or bad. A method is judged after 30 of "
+                            "its own trades, and a rule is changed only when enough trades agree."})
+    return out
+
+
+def build(con: sqlite3.Connection) -> dict:
+    momentum_book._ensure(con)
+    every = trades(con)
+    closed = [t for t in every if not t["open"]]
+    a = settings()["account"]
+    since = str(a.get("intraday_since") or "")
+    day = [t for t in closed if t["book"] == "day"]
+    swing = [t for t in closed if t["book"] == "swing"]
+    new_day = [t for t in day if t["entry_time"][:10] >= since]
+    old_day = [t for t in day if t["entry_time"][:10] < since]
+    mom = momentum_book.view(con)
+    mom_now = mom["nav"][-1]["nav"] if mom["nav"] else mom["capital"]
+    open_swing = [t for t in every if t["open"] and t["book"] == "swing"]
+    books = [
+        {"name": "Momentum", "start": mom["capital"], "booked": mom["realised"], "now": round(mom_now, 2),
+         "open": len(mom["positions"]), **{k: v for k, v in _money([t for t in closed if t["book"] == "momentum"]).items()
+                                           if k in ("trades", "won")}, "note": "the method that passed the 7-year test"},
+        {"name": "Swing trades", "start": a["swing_capital"], "booked": _money(swing)["net"],
+         "now": round(a["swing_capital"] + _money(swing)["net"] + sum(t["paper_pnl"] or 0 for t in open_swing), 2),
+         "open": len(open_swing), "trades": len(swing), "won": _money(swing)["won"], "note": "breaks even in tests"},
+        {"name": "Day trades (new)", "start": a["intraday_capital"], "booked": _money(new_day)["net"],
+         "now": round(a["intraday_capital"] + _money(new_day)["net"], 2),
+         "open": sum(1 for t in every if t["open"] and t["book"] == "day"), "trades": len(new_day),
+         "won": _money(new_day)["won"], "note": f"fresh start on {since}" if since else ""}]
+    if old_day:
+        m = _money(old_day)
+        books.append({"name": "Day trades (old ₹10 lakh book)", "start": 1000000, "booked": m["net"],
+                      "now": round(1000000 + m["net"], 2), "open": 0, "trades": m["trades"], "won": m["won"],
+                      "note": f"closed history before {since}"})
+    days = sorted(_by(closed, lambda t: (t["exit_time"] or "")[:10]), key=lambda x: x["name"])
+    methods = sorted(_by([t for t in closed if t["book"] != "momentum"], lambda t: t["setup"]), key=lambda x: x["net"])
+    lost = [t for t in closed if (t["net_pnl"] or 0) <= 0 and t["why"]]
+    reasons = sorted(_by(lost, lambda t: t["why"]), key=lambda x: x["net"])
+    ranked = sorted(closed, key=lambda t: t["net_pnl"] or 0)
+    guesses = [dict(r) for r in con.execute(
+        "SELECT session_date day, COUNT(*) calls, SUM(hit) hits FROM daily_calls WHERE hit IS NOT NULL "
+        "GROUP BY session_date ORDER BY session_date DESC LIMIT 20")]
+    status = json.loads(kv_get(con, "setup_status") or "{}")
+    book = json.loads(kv_get(con, "mistake_book") or "{}")
+    return {"as_of": now().isoformat(timespec="minutes"), "books": books, "total": _money(closed),
+            "days": days, "methods": methods, "loss_reasons": reasons,
+            "best": [t for t in ranked[::-1][:5] if (t["net_pnl"] or 0) > 0],
+            "worst": [t for t in ranked[:5] if (t["net_pnl"] or 0) < 0], "trades": every, "guesses": guesses,
+            "diary": json.loads(kv_get(con, "journal") or "null"), "blocked_patterns": len(book.get("mistakes", [])),
+            "switched_off": sorted(set(settings().get("swing", {}).get("disabled_setups", []))
+                                   | {k for k, v in status.items() if v == "disabled"}),
+            "health": health(con), "lessons": lessons(day, swing, closed),
+            "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "plan": PLAN, "quiz": QUIZ}
+
+
+BUILT = [
+    ["6 Dec", "The lab starts", "Predict, paper trade at real prices, score after charges, learn. No real orders."],
+    ["7 Dec", "First paper trades", "Day trades and swing trades, every one written down."],
+    ["12 to 15 Dec", "Phone runner and beginner website", "The phone trades; the Mac takes over if it stops. Charts, replay, market map."],
+    ["14 Dec", "AI news reading", "Claude reads full news articles at 8:15 am and scores the stocks."],
+    ["24 Dec", "Proof tools", "Checks that tell a real result from a lucky one."],
+    ["26 Dec", "No room for luck", "A day-trade method that failed its past-data test may only watch, not trade."],
+    ["27 Dec", "Momentum book, diary, this page", "Seven years of NSE data tested; the one method that passed got its own ₹20 lakh paper book."],
+]
+FOUND_WRONG = [
+    ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
+    ["The phone never restarted trading after a stop", "Its check always found itself and thought trading was running.", "The check now looks only for the real program."],
+    ["The phone never ran the evening job", "Swing trades and learning needed the Mac to be awake.", "The phone runs it at 7:20 pm if the Mac has not."],
+    ["The swing '4 rules' result was luck", "It was tested on every third day. On every day it only broke even.", "Tests now use every day, and every possible start day."],
+]
+LEARNED = [                               # general lessons only: this file is public, the owner's own numbers come from the device
+    ["Size matters most", "One oversized trade can lose more than many normal trades earn.", "At most ₹1 lakh in a stock, no borrowed money"],
+    ["Charges beat small moves", "On small day-trade moves, charges can cost more than the move earns.", "A target must be 1% or more away"],
+    ["Half the losses were wrong entries", "Many losing trades never moved our way at all.", "Quality score of 60 or more, and a check on Nifty's direction"],
+    ["Stops were too tight", "Normal wobbles hit the stop, and then the price reached the target.", "Stops set at twice the usual 5-minute move"],
+    ["Weak stocks on weak days", "Buying a stock weaker than Nifty on a falling day won only 19% of 171 past trades.", "The mistake book blocks it and relearns every evening"],
+    ["A high win rate can still lose", "A predictor that won 59% made less money, because it skipped the big winners.", "Judge by profit divided by loss, not by win rate"],
+    ["Speed is not the problem", "Decisions take milliseconds. The losses came from charges and wrong entries.", "Better methods, not faster ones"],
+    ["Systems fail quietly", "Jobs stopped and nobody noticed for days.", "This page shows every job and when it last ran"],
+]
+PLAN = [
+    ["done", "Paper trading with real prices and full charges"],
+    ["done", "Test methods on 7 years of data and keep only what passes"],
+    ["done", "Diary of mistakes and this page"],
+    ["now", "Collect live proof: momentum against Nifty, month after month"],
+    ["now", "Collect 30+ trades for each day-trade and swing method"],
+    ["next", "Look for a second proven method that earns when momentum falls"],
+    ["next", "Limit how much sits in one sector"],
+    ["later", "Real money: only after months of live paper proof, and only you place orders"],
+]
+QUIZ = [
+    {"q": "Method A won 8 of 10 trades. Method B made a little per trade over 300 trades. Which is stronger proof?",
+     "options": ["A, it wins more often", "B, it has far more trades"], "answer": 1,
+     "why": "Ten trades can easily be luck. Three hundred trades leave much less room for it."},
+    {"q": "You try 200 methods and show me the best one. Can I trust its result?",
+     "options": ["Yes, it was the best", "Not yet: the best of 200 can be luck"], "answer": 1,
+     "why": "Try enough methods and one will look great by chance. That is why we count every method we tried."},
+    {"q": "A backtest buys at today's closing price, using a signal worked out from that same close. What is wrong?",
+     "options": ["Nothing", "You only know the signal after the close, so you could not have bought there"], "answer": 1,
+     "why": "The first price you can really get is the next morning's open. Our tests buy there."},
+    {"q": "We risk 1% of ₹20 lakh on a trade. The buy price is ₹100 and the stop-loss is ₹95. How many shares at most?",
+     "options": ["200", "4,000", "20,000"], "answer": 1,
+     "why": "1% of ₹20 lakh is ₹20,000. Each share can lose ₹5. 20,000 ÷ 5 = 4,000 shares. Other limits can make it smaller."},
+    {"q": "Average win ₹200, average loss ₹100. How often must you win to break even, before charges?",
+     "options": ["1 in 3 times", "Half the time", "2 in 3 times"], "answer": 0,
+     "why": "One win of ₹200 pays for two losses of ₹100. Charges push the needed number a bit higher."},
+    {"q": "Momentum made about 26% a year in tests. What else must you know before trusting it with money?",
+     "options": ["Nothing, 26% is great", "How far it fell on the way: about a third"], "answer": 1,
+     "why": "A fall of a third turns ₹20 lakh into about ₹13 lakh for a while. Most people sell at that point."},
+]

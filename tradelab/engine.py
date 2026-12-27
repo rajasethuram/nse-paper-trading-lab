@@ -405,6 +405,8 @@ def _maybe_backtest(con: sqlite3.Connection) -> None:
             sm = smart.run_swing(con)
             log(con, "info", "backtest", f"smart swing predictor: test PF {sm.get('kept', {}).get('pf')} vs all "
                                          f"{sm.get('all', {}).get('pf')}, {'ON' if sm.get('passes') else 'off'}")
+    except ImportError as exc:
+        log(con, "info", "backtest", f"smart swing predictor runs on the Mac only ({exc.name} is not on this device)")
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "backtest", f"smart swing predictor skipped: {exc!r}")
     try:                                               # mistake book: fresh past-data trades weekly
@@ -444,6 +446,8 @@ def model_daily(con: sqlite3.Connection, d: date) -> None:
         if n:
             log(con, "info", "model", f"scored {n} calls for {d}")
         model.make_calls(con, d)
+    except ImportError as e:
+        log(con, "info", "model", f"next-day guesses run on the Mac only ({e.name} is not on this device)")
     except Exception as e:  # noqa: BLE001
         log(con, "error", "model", f"model step failed: {e!r}")
 

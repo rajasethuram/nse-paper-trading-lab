@@ -89,6 +89,10 @@ def lots(con: sqlite3.Connection, y: str, x: str, beta: float) -> dict | None:
 
 def scan(con: sqlite3.Connection, max_pairs: int = 400) -> dict:
     """All same-sub-sector F&O pairs plus Varsity's named pairs. Uses cached sectors (no network here)."""
+    try:
+        import statsmodels  # noqa: F401
+    except ImportError:
+        return {"error": "Pair testing runs on the Mac only: it needs a library the phone does not have."}
     fo = sorted(store.fo_underlyings(con))
     sec = {r["symbol"]: r["sub_sector"] for r in con.execute(
         "SELECT symbol, sub_sector FROM sectors WHERE sub_sector IS NOT NULL")} if _has_sectors(con) else {}
