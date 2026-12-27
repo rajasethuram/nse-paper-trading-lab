@@ -357,6 +357,7 @@ def eod(d: date | None = None) -> None:
             log(con, "info", "learning", f"{k}: {old} -> {new}")
         swing_scan(con, d)
         model_daily(con, d)
+        _brain_picks(con, next_trading_day(d))
         report_mod.build(con, d)
         _maybe_backtest(con)
         try:                                   # daily intraday review (+ weekly swing review on Fridays)
@@ -658,29 +659,82 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
             paper.close_trade(con, t, f"{ds}T15:30:00", t["entry_price"], "no_data", flags=["no_data"])
 
 
-def _gap_fade_names(con: sqlite3.Connection, d: date) -> list[str]:
-    from . import news
-    from .setups import gap_fade
-    if not settings().get("intraday", {}).get("gap_fade", False) or not _setup_on(con, gap_fade.SETUP):
-        return []
+def _brain_picks(con: sqlite3.Connection, d: date) -> dict:
+    """Day-trade brain: tomorrow's (or today's) shorts, chosen from prices before d only. {} = off or not possible."""
+    from . import day_brain
+    if not settings().get("intraday", {}).get("day_brain", False) or not _setup_on(con, day_brain.SETUP):
+        return {}
     try:
-        names = gap_fade.candidates(con, d, news.preopen("ALL"))
-        log(con, "info", "gap_fade", f"opening jumps to watch: {', '.join(names) or 'none'}")
-        return names
+        fresh = not kv_get(con, f"day_brain:{d.isoformat()}")
+        r = day_brain.pick(con, d)
+        if r.get("error"):
+            log(con, "warning", "day_brain", f"no picks for {d}: {r['error']}")
+            return {}
+        if fresh:
+            log(con, "info", "day_brain", f"picks for {d}: " + ", ".join(s for s, _ in r["picks"][:day_brain.NAMES])
+                + f" ({r['formulas']} formulas)")
+        return r
     except Exception as exc:  # noqa: BLE001
-        log(con, "warning", "gap_fade", f"opening jumps skipped: {exc!r}")
-        return []
+        log(con, "warning", "day_brain", f"picks skipped: {exc!r}")
+        return {}
 
 
-def _gap_fade(con: sqlite3.Connection, d: date, names: list[str]) -> None:
-    """Once a day, right after the open. The orders are filled by intraday_step at the next minute's price."""
-    from .setups import gap_fade
-    ds = d.isoformat()
-    if not names or con.execute("SELECT 1 FROM predictions WHERE setup=? AND session_date=?",
-                                (gap_fade.SETUP, ds)).fetchone():
-        return
-    for s in gap_fade.choose(con, d, {n: _bars_df(con, n, d) for n in names}):
-        paper.record_prediction(con, s, ds, ds, "nse_chart 1m")
+def brain_prepare(d: date) -> dict:
+    """07:00 job: make sure the prices the brain needs are here (a new phone needs about 13 months), then pick."""
+    from . import day_brain
+    if not is_trading_day(d) or not settings().get("intraday", {}).get("day_brain", False):
+        return {}
+    with session() as con:
+        have = [x for x in store.daily_dates(con) if x < d.isoformat()]
+    if len(have) < day_brain.WINDOW or max(have) < previous_trading_day(d).isoformat():
+        backfill(day_brain.WINDOW, 1)
+    with session() as con:
+        return _brain_picks(con, d)
+
+
+def _brain_open(con: sqlite3.Connection, d: date, picks: dict) -> bool:
+    """Sell the picks at NSE's opening price (published about 09:08). True = finished for today.
+
+    In real life the sell order goes in before 09:08, so every pick is taken whatever its opening price is. The spare
+    picks are used only when a risk limit refuses one of the first four."""
+    from . import day_brain, news
+    if not picks or con.execute("SELECT 1 FROM predictions WHERE setup=? AND session_date=?",
+                                (day_brain.SETUP, d.isoformat())).fetchone():
+        return True
+    if now().strftime("%H:%M") >= "09:20":              # started late: that price was not available to us
+        log(con, "warning", "day_brain", "started after 09:20: the opening price is gone, no brain trades today")
+        return True
+    pre = news.preopen("ALL")
+    opens = {s: pre[s] for s, _ in picks["picks"] if s in pre and pre[s].get("iep")}
+    if len(opens) < len(picks["picks"]) / 2:
+        return False                                    # not published yet: asked again in a minute
+    ds, n = d.isoformat(), 0
+    for sig in day_brain.signals(d, picks["picks"], opens, "NSE opening auction"):
+        if n >= day_brain.NAMES:
+            break
+        pid = paper.record_prediction(con, sig, ds, ds, "NSE opening auction")
+        row = con.execute("SELECT * FROM predictions WHERE id=?", (pid,)).fetchone() if pid else None
+        if row and paper.open_trade(con, row, f"{ds}T09:15:00", float(sig.ref_price), ds, data_source="NSE opening auction"):
+            n += 1
+    log(con, "info", "day_brain", f"sold {n} stocks at the opening price")
+    return True
+
+
+def _brain_fill_check(con: sqlite3.Connection, d: date) -> None:
+    """How far the first market minutes were from our fill: the thing that decides if this method works for real."""
+    from . import day_brain
+    out = []
+    for t in con.execute("SELECT symbol, entry_price FROM trades WHERE setup=? AND session_date=?",
+                         (day_brain.SETUP, d.isoformat())).fetchall():
+        b = _bars_df(con, t["symbol"], d)
+        r = {"symbol": t["symbol"], "ours": t["entry_price"]}
+        for hm in ("09:15", "09:16", "09:20"):
+            x = b[b["dt"] == pd.Timestamp(f"{d.isoformat()} {hm}")] if not b.empty else b
+            if len(x):
+                r[hm] = float(x["open"].iloc[0])
+        out.append(r)
+    if out:
+        kv_set(con, f"brain_fills:{d.isoformat()}", json.dumps(out))
 
 
 def _manage_intraday_exits(con: sqlite3.Connection, sym: str, bars: pd.DataFrame, d: date, cas,
@@ -771,7 +825,10 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
             log(con, "warning", "news", f"news watchlist skipped: {exc!r}")
         if close_stale_intraday(con, d):
             con.commit()
-        jumpers: list[str] | None = None
+        brain = _brain_picks(con, d)                    # normally chosen last evening
+        brain_done = not brain
+        syms += [s for s, _ in brain.get("picks", []) if s not in syms]
+        con.commit()
         log(con, "info", "live", f"live loop started for {len(syms)} symbols")
         try:
             from . import guards
@@ -785,13 +842,11 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
         bad, paused = 0, False
         while session_state() in ("pre_open", "open"):
             t0 = _time.monotonic()
-            if jumpers is None and now().strftime("%H:%M") >= "09:09":
-                jumpers = _gap_fade_names(con, d)
-                syms += [s for s in jumpers if s not in syms]
+            if not brain_done and now().strftime("%H:%M") >= "09:08":
+                brain_done = _brain_open(con, d, brain)
+                con.commit()
             if session_state() == "open":
                 ok = fetch_bars(con, d, INDEXES + syms)
-                if not paused:
-                    _gap_fade(con, d, jumpers or [])
                 bad = bad + 1 if ok < float(g.get("feed_fail_ratio", 0.5)) * len(INDEXES + syms) else 0
                 if bad >= int(g.get("feed_fail_loops", 3)) and not paused:
                     paused = True
@@ -813,6 +868,7 @@ def live(d: date | None = None, poll_seconds: int = 60, tick=None) -> bool:
             _time.sleep(max(5, poll_seconds - (_time.monotonic() - t0)))
         fetch_bars(con, d, INDEXES + syms)
         intraday_step(con, d, syms, session_complete=True)
+        _brain_fill_check(con, d)
         _postmortem(con, d)
         log(con, "info", "live", "live loop finished")
         report_mod.build(con, d)

@@ -1,5 +1,8 @@
 # Can ₹1 lakh of day trades make ₹100 to ₹500 every day? (27 Dec 2026)
 
+**Replaced the same day by `day_brain_2026-12-27.md`.** With stocks locked at their upper limit counted, the opening-jump rule below lost
+about ₹30 a day in 2022–26, so it was never started.
+
 **Short answer: not every day. One rule averaged that in most years, but it stopped paying in 2026. It runs as a paper trial.**
 
 - NSE daily prices 2021-01-05 to 2026-12-24, 100 most traded stocks, 4 trades a day of ₹25,000, no borrowed money.

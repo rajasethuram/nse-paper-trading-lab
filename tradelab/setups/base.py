@@ -11,7 +11,7 @@ class Signal:
     setup: str                 # e.g. swing_breakout20
     direction: str             # LONG | SHORT
     product: str               # equity_delivery | equity_intraday | futures | options
-    trigger_type: str          # next_open | next_bar_open
+    trigger_type: str          # next_open | next_bar_open | market_open
     stop: float
     target: float
     ref_price: float           # price the plan was built on (signal bar close)

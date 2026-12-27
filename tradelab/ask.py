@@ -14,7 +14,7 @@ from .viz import skip_group
 PAGES = {"chart": "#chart", "map": "#map", "heat": "#map", "replay": "#replay", "bubble": "#home", "swing": "#swing",
          "day trade": "#intraday", "intraday": "#intraday", "news": "#news", "lab": "#lab", "test": "#lab",
          "f&o": "#fno", "option": "#fno", "report": "#journal", "history": "#trades", "guess": "#calls"}
-SETUP_NAMES = {"intra_gap_fade": "Sell the opening jump", "intra_orb15": "Opening-range breakout", "intra_vwap_pb": "Bounce off day's average price",
+SETUP_NAMES = {"intra_brain_short": "Day-trade brain (sell first)", "intra_orb15": "Opening-range breakout", "intra_vwap_pb": "Bounce off day's average price",
                "intra_candle_sr": "Candle at support", "swing_breakout20": "20-day high breakout",
                "swing_ema20_pullback": "Dip to 20-day average", "swing_rsi2_dip": "Short dip in uptrend",
                "swing_rsi_regime": "RSI trend filter", "swing_ma_cross_5_20": "5/20-day average cross",

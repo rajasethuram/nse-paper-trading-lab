@@ -173,10 +173,9 @@ def goal(con: sqlite3.Connection, new_day: list[dict]) -> dict:
     d = sorted(_by(new_day, lambda t: (t["exit_time"] or "")[:10]), key=lambda x: x["name"])
     net = [x["net"] for x in d]
     g = float(settings().get("intraday", {}).get("daily_goal", 100))
-    fills = con.execute("SELECT p.trigger_price o, t.entry_price e, t.net_pnl n, t.status s FROM trades t JOIN predictions p "
-                        "ON p.id=t.prediction_id WHERE t.setup='intra_gap_fade'").fetchall()
-    slip = [(r["o"] - r["e"]) / r["o"] * 100 for r in fills if r["o"]]
-    done = [r["n"] or 0 for r in fills if r["s"] == "closed"]
+    done = [r[0] or 0 for r in con.execute("SELECT net_pnl FROM trades WHERE setup='intra_brain_short' AND status='closed'")]
+    slip = [(x["ours"] / x["09:16"] - 1) * 100 for r in con.execute("SELECT v FROM kv WHERE k LIKE 'brain_fills:%'")
+            for x in json.loads(r[0]) if x.get("09:16")]          # + = one minute later we would have sold lower
     return {"goal": g, "days": len(net), "avg_day": round(sum(net) / len(net)) if net else None,
             "reached": sum(x >= g for x in net), "reached_500": sum(x >= 500 for x in net),
             "last_day": {"date": d[-1]["name"], "net": d[-1]["net"]} if d else None,
@@ -184,12 +183,14 @@ def goal(con: sqlite3.Connection, new_day: list[dict]) -> dict:
                       "fill_worse_pct": round(sum(slip) / len(slip), 3) if slip else None}}
 
 
-DAY_TEST = {                               # research/day_trading_2026-12-27.md
-    "text": "We tested 29 ways to day trade ₹1 lakh on 7 years of NSE prices, after all charges. Almost all lost money. "
-            "One kept paying: sell short the stocks that jump most at the open, and buy them back the same day.",
-    "years": [["2020", 575], ["2021", 209], ["2022", 287], ["2023", 240], ["2024", 342], ["2025", 366], ["2026", -14]],
-    "after": "Average ₹ a day, with a 3% stop-loss. In 2026 it stopped paying, so it runs as a trial on paper. "
-             "Even in its good years it made ₹100 or more on only about half of the days, and its worst day was about −₹4,100."}
+DAY_TEST = {                               # research/day_brain_2026-12-27.md
+    "text": "We tested 603 ideas on 7 years of NSE prices, after all charges: 457 published formulas, 61 candle patterns and "
+            "85 classic chart strategies. No candle pattern or chart strategy was good enough alone. But 452 formulas scored together by one brain, which picks 4 stocks to "
+            "sell in the morning and buy back the same day, made money in every year the brain had not seen.",
+    "years": [["2022", 278], ["2023", 240], ["2024", 355], ["2025", 239], ["2026", 328]],
+    "after": "Average ₹ a day on ₹1 lakh, with a 3% stop-loss. 57% of trades won. Only about half of the days made ₹100 or more, "
+             "the worst day was about −₹16,400 and the worst fall about ₹17,000. It needs the exact opening price: 0.2% worse "
+             "takes most of the profit away. That is why it runs on paper first."}
 
 
 BUILT = [
@@ -200,7 +201,7 @@ BUILT = [
     ["24 Dec", "Proof tools", "Checks that tell a real result from a lucky one."],
     ["26 Dec", "No room for luck", "A day-trade method that failed its past-data test may only watch, not trade."],
     ["27 Dec", "Momentum book, diary, this page", "Seven years of NSE data tested; the one method that passed got its own ₹20 lakh paper book."],
-    ["27 Dec", "Day-trade test and trial", "29 ways to day trade tested. The best one starts a paper trial with a 3% stop-loss."],
+    ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
@@ -223,7 +224,7 @@ PLAN = [
     ["done", "Test methods on 7 years of data and keep only what passes"],
     ["done", "Diary of mistakes and this page"],
     ["now", "Collect live proof: momentum against Nifty, month after month"],
-    ["now", "Day trades: trial of selling the opening jump, 3% stop-loss, 30+ trades before we judge it"],
+    ["now", "Day trades: paper trial of the 452-formula brain, 3% stop-loss. Judge it after 100 trades and on the real opening prices"],
     ["now", "Swing trades: collect 30+ trades for each method"],
     ["next", "Look for a second proven method that earns when momentum falls"],
     ["next", "Limit how much sits in one sector"],

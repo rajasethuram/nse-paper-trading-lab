@@ -1,0 +1,141 @@
+"""Day-trade brain: 452 published formulas scored together, then short the 4 weakest-looking stocks for one day.
+
+Evening: every formula (tradelab/formulas) ranks the 300 most traded stocks from daily prices. The learned weights
+(tradelab/day_brain_weights.json, made by tradelab/research_brain.py) turn those ranks into one score: how likely the
+stock is to fall between tomorrow's open and close. Picks are fixed before the market opens.
+Morning: the 4 highest scores among the 200 most traded are sold in NSE's opening auction (order sent before 9:08, so
+the fill is the opening price), with a 3% stop-loss, and bought back the same day.
+
+Evidence and its limits: research/day_brain_2026-12-27.md. The profit sits in the exact opening price: a fill
+0.1% worse roughly halves it and 0.2% worse removes it. Paper only.
+"""
+from __future__ import annotations
+
+import importlib
+import json
+import pkgutil
+import sqlite3
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .db import kv_get, kv_set
+from .market import previous_trading_day, round_to_tick
+from .setups.base import Signal
+
+SETUP = "intra_brain_short"
+NAMES, SPARES, TRADE_UNIVERSE, RANK_UNIVERSE = 4, 4, 200, 300
+STOP_PCT, FAR_TARGET_PCT, MAX_GAP = 3.0, 12.0, 18.0
+WINDOW, MIN_WINDOW = 281, 270          # sessions; 270+ gives the same scores as the full 7-year history
+ZOOS = ("academic", "alpha101", "gtja191", "qlib158")
+# results depend on how much history is loaded (4), needs outside data (1), slow with no benefit (1)
+SKIP = {"alpha101.alpha_045", "gtja191.alpha_113", "gtja191.alpha_143", "gtja191.alpha_149",
+        "gtja191.alpha_030", "academic.corr_rewire"}
+WEIGHTS = Path(__file__).with_name("day_brain_weights.json")
+
+
+@lru_cache(1)
+def weights() -> dict:
+    return json.loads(WEIGHTS.read_text())
+
+
+def formula_names() -> list[str]:
+    base = Path(__file__).with_name("formulas")
+    names = [f"{z}.{m.name}" for z in ZOOS for m in pkgutil.iter_modules([str(base / z)])]
+    return sorted(n for n in names if n not in SKIP)
+
+
+def compute(name: str, panel: dict) -> pd.DataFrame:
+    return importlib.import_module(f"tradelab.formulas.{name}").compute(dict(panel))
+
+
+def panel(con: sqlite3.Connection, before: date | None = None, sessions: int | None = None,
+          anchor: dict | None = None, keep: set | None = None) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
+    """(split-adjusted price panel, traded-value rank per day, growth index of every stock).
+
+    anchor {"date", "level"}: puts the adjusted prices on the same scale as in training, because some formulas
+    compare price levels between stocks."""
+    from .momentum import _panel
+    start = None
+    if sessions:
+        d = [r[0] for r in con.execute("SELECT DISTINCT date FROM daily_bars WHERE date<? ORDER BY date DESC LIMIT ?",
+                                       ((before or date.max).isoformat(), sessions))]
+        start = d[-1] if d else None
+    df = _panel(con, start)
+    hl = pd.read_sql_query("SELECT symbol, date, high, low FROM daily_bars WHERE series='EQ' AND date>=?", con,
+                           params=[start or "0"])
+    df = df.merge(hl, on=["symbol", "date"])
+    df = df[(df["open"] > 0) & (df["close"] > 0)]
+    if before:
+        df = df[df["date"] < before.isoformat()]
+    w = {k: df.pivot(index="date", columns="symbol", values=k).astype(float)
+         for k in ("open", "high", "low", "close", "turnover", "ret")}
+    rank = w["turnover"].fillna(0).rolling(60, min_periods=40).mean().rank(axis=1, ascending=False)
+    ever = set(rank.columns[(rank <= RANK_UNIVERSE).any()])
+    cols = sorted((ever | keep) & set(rank.columns)) if keep else sorted(ever)
+    has = w["close"].notna()
+    growth = (1 + w["ret"].fillna(0)).cumprod().where(has)
+    if anchor:
+        lvl = pd.Series(anchor["level"], dtype=float).reindex(growth.columns)
+        at = growth.ffill().loc[:anchor["date"]]
+        if at.empty:
+            raise ValueError("the weights are older than the price window: retrain with `python -m tradelab brain-train`")
+        growth = growth * (lvl / at.iloc[-1]).fillna(1.0)
+    k = (growth / w["close"])[cols]
+    o, h, l, c, t = (w[x][cols] for x in ("open", "high", "low", "close", "turnover"))
+    tp = (h + l + c) / 3 * k
+    p = {"open": o * k, "high": h * k, "low": l * k, "close": growth[cols], "volume": t / tp, "amount": t, "vwap": tp}
+    return p, rank[cols], growth
+
+
+def pick(con: sqlite3.Connection, d: date) -> dict:
+    """Ranked picks for trading day d, from prices before d only. Saved, so it is worked out once."""
+    done = kv_get(con, f"day_brain:{d.isoformat()}")
+    if done:
+        return json.loads(done)
+    w = weights()
+    p, rank, _ = panel(con, d, WINDOW, w["anchor"], keep=set(w["columns"]))
+    last = p["close"].index[-1]
+    if last != previous_trading_day(d).isoformat():
+        return {"error": f"newest prices are {last}, not the last session before {d}"}
+    if len(p["close"]) < MIN_WINDOW:
+        return {"error": f"only {len(p['close'])} sessions of prices, {MIN_WINDOW} needed"}
+    live = (rank.iloc[-1] <= RANK_UNIVERSE).to_numpy()
+    score, used, failed = np.zeros(live.sum()), 0, []
+    for name, wt in w["weights"].items():
+        try:
+            x = compute(name, p).reindex(columns=rank.columns).iloc[-1].astype(float).replace([np.inf, -np.inf], np.nan)
+            score += wt * np.nan_to_num(x[live].rank(pct=True).to_numpy(dtype=float) - 0.5)       # no value = neutral
+            used += 1
+        except Exception as exc:  # noqa: BLE001
+            failed.append(f"{name}: {exc!r}"[:120])
+    if used < 0.98 * len(w["weights"]):
+        return {"error": f"{len(failed)} formulas failed, e.g. {failed[:2]}"}
+    s = pd.Series(score, index=rank.columns[live])
+    s = s[rank.iloc[-1][s.index] <= TRADE_UNIVERSE].sort_values(ascending=False)
+    out = {"day": d.isoformat(), "prices_to": last, "formulas": used, "failed": failed,
+           "picks": [[k, round(float(v) * 100, 3)] for k, v in s.head(NAMES + SPARES).items()]}
+    kv_set(con, f"day_brain:{d.isoformat()}", json.dumps(out))
+    return out
+
+
+def signals(d: date, picks: list, opens: dict[str, dict], source: str) -> list[Signal]:
+    """Short orders at the opening price. opens = {symbol: {"iep": price, "gap_pct": %}}."""
+    out = []
+    for i, (s, score) in enumerate(picks):
+        q = opens.get(s) or {}
+        o = float(q.get("iep") or 0)
+        if o <= 0 or abs(float(q.get("gap_pct") or 0)) >= MAX_GAP:       # no opening price, or a split/bonus
+            continue
+        out.append(Signal(s, "intraday", SETUP, "SHORT", "equity_intraday", "market_open",
+                          stop=round_to_tick(o * (1 + STOP_PCT / 100), "up"),
+                          target=round_to_tick(o * (1 - FAR_TARGET_PCT / 100), "down"), ref_price=o, score=score,
+                          reasons=[f"number {i + 1} of {TRADE_UNIVERSE}: {len(weights()['weights'])} formulas together expect it "
+                                   "to slip between the open and the close",
+                                   "picked the evening before, sold at the opening price (paper trial)"],
+                          plan={"exit": "intraday", "signal_bar_end": f"{d.isoformat()}T09:15:00", "open_source": source,
+                                "stop_rule": f"{STOP_PCT:g}% above the open", "target_rule": "none: closed at day end"}))
+    return out

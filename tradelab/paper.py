@@ -75,6 +75,8 @@ def open_trade(con: sqlite3.Connection, pred: sqlite3.Row, entry_time: str, raw_
         log(con, "info", "blocked", f"{sig.symbol} {sig.setup}: open {raw_price} already through stop {sig.stop}")
         return None
     acct = risk.account_state(con, session_date, "intraday" if sig.style == "intraday" else "swing")
+    if sig.setup == "intra_brain_short":
+        acct.exposure_ceiling = 1.0            # market mood limits BUYING on weak days; these are sells, tested on all days
     qty = risk.size(sig, price, acct, lot)
     blocks = risk.gate(sig, price, qty, acct, datetime.fromisoformat(entry_time), upper_circuit, series)
     if not blocks and qty > 0:

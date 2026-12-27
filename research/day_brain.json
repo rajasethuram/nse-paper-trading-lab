@@ -1,0 +1,126 @@
+{
+ "from": "2020-01-01",
+ "to": "2026-12-24",
+ "formulas": 452,
+ "formula_errors": {},
+ "learned_from": "earlier years only",
+ "tried": 100,
+ "runs": {
+  "as traded": {
+   "days": 1228,
+   "avg_day": 287.8,
+   "green_days_pct": 55.8,
+   "days_100_pct": 52.5,
+   "days_500_pct": 41.2,
+   "worst_day": -16412,
+   "worst_fall": -16898,
+   "green_months_pct": 78.3,
+   "t": 5.76,
+   "by_year": {
+    "2021": 33.8,
+    "2022": 278.2,
+    "2023": 239.9,
+    "2024": 355.4,
+    "2025": 238.9,
+    "2026": 328.0
+   },
+   "trades": 4912,
+   "won_pct": 56.6,
+   "avg_trade_pct": 0.288,
+   "profit_factor": 1.34,
+   "dsr": 0.9994
+  },
+  "fills 0.1% worse": {
+   "days": 1228,
+   "avg_day": 187.8,
+   "green_days_pct": 52.5,
+   "days_100_pct": 49.8,
+   "days_500_pct": 38.8,
+   "worst_day": -16512,
+   "worst_fall": -17198,
+   "green_months_pct": 73.3,
+   "t": 3.76,
+   "by_year": {
+    "2021": -66.2,
+    "2022": 178.2,
+    "2023": 139.9,
+    "2024": 255.4,
+    "2025": 138.9,
+    "2026": 228.0
+   },
+   "trades": 4912,
+   "won_pct": 54.9,
+   "avg_trade_pct": 0.188,
+   "profit_factor": 1.21
+  },
+  "fills 0.2% worse": {
+   "days": 1228,
+   "avg_day": 87.8,
+   "green_days_pct": 49.8,
+   "days_100_pct": 46.6,
+   "days_500_pct": 35.4,
+   "worst_day": -16612,
+   "worst_fall": -22825,
+   "green_months_pct": 63.3,
+   "t": 1.76,
+   "by_year": {
+    "2021": -166.2,
+    "2022": 78.2,
+    "2023": 39.9,
+    "2024": 155.4,
+    "2025": 38.9,
+    "2026": 128.0
+   },
+   "trades": 4912,
+   "won_pct": 53.2,
+   "avg_trade_pct": 0.088,
+   "profit_factor": 1.09
+  },
+  "100 most traded only": {
+   "days": 1228,
+   "avg_day": 273.6,
+   "green_days_pct": 53.5,
+   "days_100_pct": 50.8,
+   "days_500_pct": 39.7,
+   "worst_day": -9968,
+   "worst_fall": -20094,
+   "green_months_pct": 75.0,
+   "t": 5.83,
+   "by_year": {
+    "2021": 101.9,
+    "2022": 349.1,
+    "2023": 301.0,
+    "2024": 352.1,
+    "2025": 217.4,
+    "2026": 145.7
+   },
+   "trades": 4912,
+   "won_pct": 56.4,
+   "avg_trade_pct": 0.274,
+   "profit_factor": 1.34
+  },
+  "300 most traded": {
+   "days": 1228,
+   "avg_day": 245.7,
+   "green_days_pct": 54.3,
+   "days_100_pct": 51.5,
+   "days_500_pct": 40.6,
+   "worst_day": -16412,
+   "worst_fall": -17147,
+   "green_months_pct": 80.0,
+   "t": 4.74,
+   "by_year": {
+    "2021": 201.8,
+    "2022": 228.1,
+    "2023": 219.2,
+    "2024": 273.1,
+    "2025": 252.3,
+    "2026": 256.0
+   },
+   "trades": 4912,
+   "won_pct": 56.7,
+   "avg_trade_pct": 0.246,
+   "profit_factor": 1.27
+  }
+ }
+}

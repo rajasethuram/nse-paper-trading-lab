@@ -117,6 +117,17 @@ def main() -> None:
             res = bt.run(con, progress=lambda k, n, s: print(f"  {k + 1}/{n} {s}", flush=True))
             con.commit()
         print(bt.write_report(res) if "error" not in res else res["error"])
+    elif a.cmd == "brain":                       # tomorrow's day-trade picks (normally made by the evening job)
+        from . import day_brain
+        from .market import next_trading_day
+        d = _d(a.date) or now().date()
+        with session() as con:
+            print(json.dumps(day_brain.pick(con, d if a.date or (is_trading_day(d) and now().hour < 15)
+                                            else next_trading_day(d)), indent=1))
+    elif a.cmd == "brain-train":
+        from . import research_brain
+        with session() as con:
+            print(json.dumps(research_brain.train(con)["runs"], indent=1))
     elif a.cmd == "news":
         from . import brief, news
         from .market import next_trading_day
@@ -129,6 +140,7 @@ def main() -> None:
         for r in rows[:15]:
             print(f"{r['symbol']:<12} {r['score']:+.0f}  {r['mentions']} mentions  "
                   f"{(r['headlines'][0]['title'][:80] if r['headlines'] else (r['filings'][0]['subject'] if r['filings'] else ''))}")
+        engine.brain_prepare(d)
     elif a.cmd == "brief":
         from . import brief
         with session() as con:
