@@ -3,8 +3,8 @@
 Evening: every formula (tradelab/formulas) ranks the 300 most traded stocks from daily prices. The learned weights
 (tradelab/day_brain_weights.json, made by tradelab/research_brain.py) turn those ranks into one score: how likely the
 stock is to fall between tomorrow's open and close. Picks are fixed before the market opens.
-Morning: the 4 highest scores among the 200 most traded are sold in NSE's opening auction (order sent before 9:08, so
-the fill is the opening price), with a 3% stop-loss, and bought back the same day.
+Morning: the 4 highest scores among the 200 most traded are sold in NSE's opening auction (a market order between
+9:00 and 9:05, so the fill is the opening price: research/opening_price_2026-12-28.md), with a 3% stop-loss, and bought back the same day.
 
 Evidence and its limits: research/day_brain_2026-12-27.md. The profit sits in the exact opening price: a fill
 0.1% worse roughly halves it and 0.2% worse removes it. Paper only.
