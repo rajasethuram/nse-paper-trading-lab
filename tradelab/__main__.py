@@ -17,6 +17,7 @@
   state-key                create/show the key that encrypts results on the public repo's state branch
   sync-in / sync-out       import / push shared state (private state repo)
   cloud-seed               write the private state store from this database (once; see cloud.py)
+  cloud-day [--old F] [--sessions D,D]  the paper day worked out from NSE prices in an empty folder: no phone or laptop needed
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
   archive [--date]         save 1-minute bars for the watchlist
@@ -50,6 +51,8 @@ def main() -> None:
     ap.add_argument("cmd")
     ap.add_argument("--date")
     ap.add_argument("--days", type=int, default=300)
+    ap.add_argument("--old", help="cloud-day: private file with the old open swing trades")
+    ap.add_argument("--sessions", help="cloud-day: day trades of these dates only, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
     ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
@@ -80,6 +83,9 @@ def main() -> None:
         from . import failover
         print(failover.make_key())
         print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
+    elif a.cmd == "cloud-day":
+        from . import cloud_day
+        cloud_day.main(a.old, a.sessions)
     elif a.cmd in ("cloud-seed", "cloud-run"):
         from . import cloud
         res = cloud.seed() if a.cmd == "cloud-seed" else cloud.run(_d(a.date) if a.date else None)

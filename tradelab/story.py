@@ -219,6 +219,7 @@ BUILT = [
     ["28 Dec", "Calm momentum trial", "Same method without the wildest third of stocks, and half in cash while Nifty is weak. In tests it fell 23% instead of 39%. Runs beside the main book."],
     ["28 Dec", "Break-it simulator", "Past years replayed through the real code while phones die, prices are wrong and markets crash. Found and fixed six faults."],
     ["28 Dec", "Neural brain tested", "On the same data it made no more than our brain and fell twice as far, so our brain stays."],
+    ["28 Dec", "Runs without phone or laptop", "The paper day is worked out in the cloud every evening from NSE's own prices, with the same rules."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]

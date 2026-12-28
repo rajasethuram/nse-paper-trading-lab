@@ -1,0 +1,145 @@
+"""The paper day without a phone or laptop: everything is worked out again from NSE's own prices, after the close.
+
+  python -m tradelab cloud-day --old swing.json --sessions 2026-12-29   (momentum: every day since START)
+
+Day trades: the brain's picks use only prices from before that day, so choosing them in the evening gives the same four stocks.
+They are sold at NSE's official opening price and followed on NSE's 1-minute prices (kept for about 20 sessions).
+Momentum: both books are rebuilt from START, so nothing has to be stored. Old swing trades come from a private file (--old),
+because the repository is public. Paper trading only: nothing here places an order.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import date, timedelta
+
+from . import day_brain, engine, momentum_book, paper
+from .data import store
+from .db import kv_get, kv_set, log
+from .market import is_trading_day, next_trading_day, now, previous_trading_day
+
+START = date(2026, 12, 28)
+HISTORY = day_brain.WINDOW + 5
+MARK = "cloud_day_root"
+
+
+def start_clean(con: sqlite3.Connection) -> None:
+    """Keep the downloaded prices, forget the last cloud run's trades. Refuses a database that belongs to a phone or laptop."""
+    momentum_book._ensure(con)
+    if not kv_get(con, MARK) and any(con.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("trades", "mom_orders", "mom_nav")):
+        raise SystemExit("this database holds a real paper book: the cloud day needs its own empty TRADELAB_ROOT")
+    for t in ("trades", "predictions", "mom_positions", "mom_orders", "mom_nav"):
+        con.execute(f"DELETE FROM {t}")
+    con.execute("DELETE FROM kv WHERE k LIKE 'mom_%' OR k LIKE 'day_brain:%'")
+    kv_set(con, MARK, "1")
+    con.commit()
+
+
+def sessions(upto: date) -> list[date]:
+    return [d for d in (START + timedelta(days=i) for i in range((upto - START).days + 1)) if is_trading_day(d)]
+
+
+def load_prices(con: sqlite3.Connection, days: list[date]) -> list[str]:
+    """History before START, then each session. Returns sessions NSE has not published."""
+    have = set(store.daily_dates(con))
+    missing = []
+    for d in days:
+        if d.isoformat() not in have and not engine.load_eod(con, d, with_fo=False):
+            missing.append(d.isoformat())
+        con.commit()
+    momentum_book.fill_history(con, START, need=HISTORY, max_days=HISTORY + 20)
+    return missing
+
+
+def day_trades(con: sqlite3.Connection, d: date) -> dict:
+    ds = d.isoformat()
+    got = day_brain.pick(con, d)
+    if got.get("error"):
+        return {"day": ds, "error": got["error"], "trades": []}
+    prev = previous_trading_day(d).isoformat()
+    opens = {}
+    for s, _ in got["picks"]:
+        r = con.execute("SELECT a.open, b.close FROM daily_bars a JOIN daily_bars b ON b.symbol=a.symbol AND b.series='EQ' AND b.date=? "
+                        "WHERE a.symbol=? AND a.series='EQ' AND a.date=?", (prev, s, ds)).fetchone()
+        if r and r[0] and r[1]:
+            opens[s] = {"iep": r[0], "gap_pct": (r[0] / r[1] - 1) * 100}
+    n = 0
+    for sig in day_brain.signals(d, got["picks"], opens, "NSE official open"):
+        if n >= day_brain.NAMES:
+            break
+        pid = paper.record_prediction(con, sig, ds, ds, "NSE official open")
+        row = con.execute("SELECT * FROM predictions WHERE id=?", (pid,)).fetchone() if pid else None
+        if row and paper.open_trade(con, row, f"{ds}T09:15:00", float(sig.ref_price), ds, data_source="NSE official open"):
+            n += 1
+    syms = [r[0] for r in con.execute("SELECT symbol FROM trades WHERE setup=? AND session_date=?", (day_brain.SETUP, ds))]
+    engine.fetch_bars(con, d, syms)
+    cas = store.fo_underlyings(con)
+    for s in syms:
+        bars = engine._bars_df(con, s, d)
+        if not bars.empty:
+            engine._manage_intraday_exits(con, s, bars, d, cas, True)
+    engine.close_stale_intraday(con, d + timedelta(days=1))          # no minute prices: that day's official close
+    out = []
+    for t in con.execute("SELECT * FROM trades WHERE setup=? AND session_date=? ORDER BY id", (day_brain.SETUP, ds)).fetchall():
+        b = engine._bars_df(con, t["symbol"], d)
+        late = b[b["dt"].dt.strftime("%H:%M") == "09:16"] if not b.empty else b
+        out.append({"symbol": t["symbol"], "qty": t["qty"], "sold": t["entry_price"], "bought": t["exit_price"],
+                    "time": (t["exit_time"] or "")[11:16], "why": t["exit_reason"], "net": t["net_pnl"],
+                    "price_0916": float(late["open"].iloc[0]) if len(late) else None})
+    return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2)}
+
+
+def old_swing(con: sqlite3.Connection, rows: list[dict], d: date) -> list[dict]:
+    """Finish the open swing trades by their own rules. rows: symbol, setup, qty, bought, entry, stop, target, plan."""
+    for r in rows:
+        con.execute("INSERT INTO trades(symbol,setup,style,product,direction,qty,entry_time,entry_price,stop,target,risk_per_unit,plan,"
+                    "session_date) VALUES (?,?,'swing','equity_delivery','LONG',?,?,?,?,?,?,?,?)",
+                    (r["symbol"], r["setup"], r["qty"], r["bought"] + "T09:15:00", r["entry"], r["stop"], r["target"],
+                     r["entry"] - r["stop"], json.dumps(r["plan"]), r["bought"]))
+    engine.swing_manage(con, d)
+    out = []
+    for t in con.execute("SELECT * FROM trades WHERE style='swing' ORDER BY id").fetchall():
+        last = con.execute("SELECT close FROM daily_bars WHERE symbol=? AND series='EQ' AND date<=? ORDER BY date DESC LIMIT 1",
+                           (t["symbol"], d.isoformat())).fetchone()
+        px = t["exit_price"] if t["status"] == "closed" else (last[0] if last else t["entry_price"])
+        out.append({"symbol": t["symbol"], "qty": t["qty"], "bought": t["session_date"], "entry": t["entry_price"], "status": t["status"],
+                    "price": px, "sold_on": (t["exit_time"] or "")[:10], "why": t["exit_reason"],
+                    "pnl": t["net_pnl"] if t["status"] == "closed" else round((px - t["entry_price"]) * t["qty"], 2)})
+    return out
+
+
+def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old: list[dict] | None = None) -> dict:
+    all_days = sessions(upto)
+    out: dict = {"upto": upto.isoformat(), "not_published": load_prices(con, all_days), "day_trades": [], "momentum": {}}
+    good = [d for d in all_days if d.isoformat() not in out["not_published"]]
+    if not good:
+        return out | {"error": "NSE has not published any session yet"}
+    for d in good:
+        if days is None or d in days:
+            out["day_trades"].append(day_trades(con, d))
+        momentum_book.run(con, d)
+        con.commit()
+    for b in ("main", "calm"):
+        v = momentum_book.view(con, b)
+        out["momentum"][b] = {"nav": v["nav"][-1] if v["nav"] else None, "holding": len(v["positions"]), "realised": v["realised"],
+                              "positions": v["positions"], "orders": [{k: o[k] for k in ("decided_on", "symbol", "side", "status", "qty", "fill_date", "fill_price", "pnl", "note")}
+                                         for o in v["orders"] if o["decided_on"] >= good[-1].isoformat()
+                                                                      or o["fill_date"] == good[-1].isoformat()]}
+    if old:
+        out["old_swing"] = old_swing(con, old, good[-1])
+    nxt = next_trading_day(good[-1])
+    out["next_picks"] = day_brain.pick(con, nxt)
+    log(con, "info", "cloud", f"cloud day finished up to {good[-1]}")
+    con.commit()
+    return out
+
+
+def main(old_file: str | None, days: str | None) -> None:
+    from .db import session
+    engine.refresh_holidays()                    # without the list, 25 December would count as a trading day
+    t = now()
+    upto = t.date() if t.strftime("%H:%M") >= "18:30" else previous_trading_day(t.date())
+    old = json.loads(open(old_file).read()) if old_file else None
+    with session() as con:
+        start_clean(con)
+        print(json.dumps(run(con, upto, [date.fromisoformat(x) for x in days.split(",")] if days else None, old), indent=1, default=str))
