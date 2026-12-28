@@ -154,3 +154,12 @@ def test_at_most_two_stocks_that_can_lock():
     out = {"open": np.ones((2, 8)), "gap": np.zeros((2, 8))}
     assert [s for s, x in zip(ranked, trades(score, out, np.ones((2, 8)), fo=fo)[0]) if x] == ["X1", "X2", "F1", "F2"]
     assert trades(score, out, np.ones((2, 8)))[0].tolist() == [True] * 4 + [False] * 4
+
+
+def test_strong_days_are_told_from_weak_ones():
+    from tradelab.research_brain import strength
+    n = 400
+    power = np.where(np.arange(n) % 5 < 2, 0.5, 1.5)                                  # 40% weak days, which lose
+    score, picked, yr = np.tile(power[:, None], (1, 4)), np.ones((n, 4), bool), np.where(np.arange(n) < 100, 2021, 2022)
+    r = strength(score, picked, np.where(power > 1, 100.0, -50.0), yr)
+    assert r["strong"] == {"days": 180, "avg_day": 100, "won_pct": 100} and r["weak"] == {"days": 120, "avg_day": -50, "won_pct": 0}

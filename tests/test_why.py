@@ -60,3 +60,12 @@ def test_facts_beyond_prices_come_first_and_only_when_they_stand_out(con):
 def test_every_worded_fact_exists():
     from tradelab import day_facts
     assert set(why.WORDS) <= set(day_facts.NAMES)
+
+
+def test_a_rise_without_news_is_named_first(con, monkeypatch):
+    monkeypatch.setattr(why, "_from_prices", lambda *a: {"X": "swings a lot (about 3.0% a day); rose 3.9% the day before", "Y": "rose 2.0% the day before"})
+    found = [["put money share", 0.4, -0.45, 0.23], [why.QUIET, 0.3, 0.45, None], ["pcr", 0.2, -0.4, 0.5], ["premium change", 0.1, -0.4, -0.01]]
+    r = why.reasons(con, D, ["X", "Y"], facts={"X": found})
+    assert r["X"] == ("Rose 3.9% the day before without any company news; option traders mostly buy calls: the crowd bets on a rise "
+                      "(23% of option money is in puts); futures weakened against the stock")
+    assert r["Y"] == "Rose 2.0% the day before"

@@ -193,6 +193,21 @@
    "profit_factor": 1.44
   }
  },
+ "strength": {
+  "strong_from": 0.948,
+  "strong": {
+   "days": 737,
+   "avg_day": 481,
+   "won_pct": 61
+  },
+  "weak": {
+   "days": 492,
+   "avg_day": 237,
+   "won_pct": 55
+  },
+  "rank_correlation": 0.076,
+  "middle": 0.0041134
+ },
  "calls": {
   "as made": {
    "right_of_20": 11.15,

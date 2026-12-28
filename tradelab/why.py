@@ -7,6 +7,7 @@ that open high and slide during the day, swing a lot, trade heavily and closed w
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date
 
@@ -34,6 +35,8 @@ WORDS = {
     "deliv%": ("only {v:.0f}% of the shares were kept, the rest was day trading", "{v:.0f}% of the shares were kept"),
     "deliv% 20d": ("for weeks only {v:.0f}% of the shares are kept, the rest is day trading", "for weeks {v:.0f}% of the shares are kept"),
     "deliv% vs 20d": ("fewer shares kept than usual", "more shares kept than usual"),
+    "deliv flow 5": ("this week most shares were really sold, on falling days", "this week most shares were really bought, on rising days"),
+    "deliv flow 20": ("for weeks more shares were really sold than bought", "for weeks more shares were really bought than sold"),
     "close vs vwap": ("closed below the day's average price", "closed above the day's average price"),
     "own minus alike 1d": ("did worse than similar stocks", "rose more than similar stocks"),
     "own minus alike 5d": ("did worse than similar stocks this week", "rose more than similar stocks this week"),
@@ -45,6 +48,9 @@ WORDS = {
     "night payout": ("", "dividend, bonus or buyback news after the close"), "night people": ("", "a change in its management"),
     "night query": ("", "the exchange asked about its price"), "day results": ("", "published results the day before"),
     "day orders": ("", "announced an order the day before"), "night meets": ("", "meets analysts"), "night count": ("", "much news since the close")}
+QUIET = "yesterday's move without news"          # the strongest single fact: such a rise tends to fade the next day
+FAMILIES = {"news": ("night", "day ", "news"), "options": ("put", "pcr", "calls", "iv", "options", "skew"), "futures": ("premium", "oi", "futures", "roll", "build"),
+            "delivery": ("deliv", "not deliv", "signed delivery"), "others": ("own minus", "industry", "alike"), "size": ("trade", "size", "signed size")}
 WORTH_SAYING = {"rose": 1.0, "swing": 2.0, "gap": 0.4, "night": 0.1, "volume": 1.2}          # smaller than this is not a reason
 
 
@@ -72,10 +78,10 @@ def _words(fact: str, x: pd.Series) -> str:
 
 
 def beyond_prices(found: list, most: int = 2) -> list[str]:
-    """Words for the strongest facts of one pick. found: rows of [fact, share, rank, value] from day_brain.pick, strongest first."""
+    """Words for the strongest facts of one pick, one per family. found: rows of [fact, share, rank, value] from day_brain.pick, strongest first."""
     out, seen = [], set()
     for name, share, r, v in found or []:
-        family = "news" if name.startswith(("night", "day ")) else name.split()[0]
+        family = next((k for k, starts in FAMILIES.items() if name.startswith(starts)), name)
         if name not in WORDS or family in seen or abs(r) < STANDS_OUT or share <= 0:
             continue
         text = WORDS[name][r > 0]
@@ -90,12 +96,15 @@ def beyond_prices(found: list, most: int = 2) -> list[str]:
 
 def reasons(con: sqlite3.Connection, d: date, symbols: list[str], most: int = 3, facts: dict | None = None) -> dict[str, str]:
     """facts: the brain's own strongest facts per stock (day_brain.pick), if it used them."""
-    first = {s: beyond_prices((facts or {}).get(s)) for s in symbols}
     prices = _from_prices(con, d, symbols, most)
     out = {}
     for s in symbols:
-        rest = [] if first[s] and prices[s].startswith(NOTHING) else prices[s].split("; ")[:max(most - len(first[s]), 1)]
-        text = "; ".join([*first[s], *rest])
+        found, rest = (facts or {}).get(s) or [], prices[s].split("; ")
+        first, rose = beyond_prices(found), [x for x in rest if x.startswith("rose ")]
+        if rose and any(n == QUIET and r >= STANDS_OUT for n, _, r, _ in found):
+            first, rest = [re.sub("the day before$", "the day before without any company news", rose[0]), *first], [x for x in rest if x not in rose]
+        rest = [] if first and rest[:1] and rest[0].startswith(NOTHING) else rest[:max(most - len(first), 0 if first else 1)]
+        text = "; ".join([*first[:most], *rest])
         out[s] = text[:1].upper() + text[1:]
     return out
 

@@ -91,6 +91,21 @@ def right_calls(score: np.ndarray, p: dict, rank: np.ndarray, yr: np.ndarray, n:
             "by_year": {str(Y): round(float(hit[yr == Y].mean()), 2) for Y in np.unique(yr[use])}}
 
 
+WEAK_SHARE = 0.4                                    # the days with the lowest scores: 40%
+
+
+def strength(score: np.ndarray, picked: np.ndarray, day_net: np.ndarray, yr: np.ndarray) -> dict:
+    """Do the brain's own scores tell good days from bad ones? The average score of a day's picks against its own middle of the 250 days before."""
+    with np.errstate(invalid="ignore"):
+        top = pd.Series(np.nansum(np.where(picked, score, 0), 1) / np.maximum(picked.sum(1), 1)).where(picked.any(1))
+    rel = (top / top.rolling(250, min_periods=60).median().shift(1)).to_numpy()
+    use = (yr > FIRST_TEST) & np.isfinite(rel)
+    cut = float(np.quantile(rel[use], WEAK_SHARE))
+    say = lambda m: {"days": int(m.sum()), "avg_day": round(float(day_net[m].mean())), "won_pct": round(float((day_net[m] > 0).mean() * 100))}  # noqa: E731
+    return {"strong_from": round(cut, 3), "strong": say(use & (rel >= cut)), "weak": say(use & (rel < cut)),
+            "rank_correlation": round(float(pd.Series(rel[use]).rank().corr(pd.Series(day_net[use]).rank())), 3)}
+
+
 def study(con: sqlite3.Connection, jobs: int = 4, before: date | None = None) -> tuple[dict, dict]:
     """before: learn only from days before this date."""
     p, rank, growth = b.panel(con, before)
@@ -156,15 +171,21 @@ def study(con: sqlite3.Connection, jobs: int = 4, before: date | None = None) ->
                     "profit_factor": round(t[t > 0].sum() / -t[t < 0].sum(), 2)}
         if nm == "as traded":
             runs[nm]["dsr"] = v.dsr(r.to_numpy(), n_trials=TRIED)["dsr"]
+            power = strength(S, m, every.reindex(days).fillna(0).to_numpy(), yr)
     final, calls, full, full_calls = solve(years, B), solve(years, N), solve_full(years, B), solve_full(years, N)
     every_name = [*names, *("fact:" + k for k in day_facts.NAMES)]
+    last = np.arange(len(days)) >= len(days) - 250                 # the same scores with the final weights: what is a normal day now?
+    f = F[:, last]
+    now_ = np.where(base[last], np.tensordot(full[0].astype("float32"), f, 1) + fo[last] * np.tensordot(full[1].astype("float32"), f, 1), np.nan)
+    m = trades(now_, {k: x[last] for k, x in out.items()}, rk[last], fo=fo[last])
+    power["middle"] = round(float(np.median(np.where(m, now_, 0).sum(1) / np.maximum(m.sum(1), 1))), 7)
     lvl = growth.ffill().iloc[-1].dropna()
     wts = {"trained_to": days[-1], "anchor": {"date": days[-1], "level": {k: round(float(x), 5) for k, x in lvl.items()}},
            "columns": list(rank.columns), "weights": {k: round(float(w), 7) for k, w in zip(names, final)},
            "next_day": {k: round(float(w), 7) for k, w in zip(names, calls)},
-           "full": {k: [round(float(w), 7) for w in ws] for k, *ws in zip(every_name, *full, *full_calls)}}
+           "full": {k: [round(float(w), 7) for w in ws] for k, *ws in zip(every_name, *full, *full_calls)}, "strength": power}
     return {"from": days[0], "to": days[-1], "formulas": n, "facts": len(day_facts.NAMES), "formula_errors": bad,
-            "learned_from": "earlier years only", "tried": TRIED, "runs": runs,
+            "learned_from": "earlier years only", "tried": TRIED, "runs": runs, "strength": power,
             "calls": {"as made": right_calls(up, p, rk, yr), "prices only": right_calls(up_old, p, rk, yr)}}, wts
 
 

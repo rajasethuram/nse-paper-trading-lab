@@ -175,6 +175,10 @@ def pick(con: sqlite3.Connection, d: date, refresh: bool = False) -> dict:
     out["with_futures"] = [k for k, _ in out["picks"] if k in futures]
     if "why" in extra:
         out["facts"] = {k: extra["why"][k] for k, _ in out["picks"]}
+        if w.get("strength"):                                      # does the brain see a strong day? Won_pct and avg_day come from the 5-year test
+            g = w["strength"]
+            r = float(np.mean([s[k] for k, _ in out["picks"][:NAMES]])) / g["middle"]
+            out["strength"] = {"against_normal": round(r, 2), **({"day": "strong", **g["strong"]} if r >= g["strong_from"] else {"day": "weak", **g["weak"]})}
     if nxt:
         u = pd.Series(up, index=rank.columns[live]).reindex(s.index).sort_values(ascending=False)
         out["calls"] = {"up": list(u.index[:CALLS]), "down": list(u.index[::-1][:CALLS])}

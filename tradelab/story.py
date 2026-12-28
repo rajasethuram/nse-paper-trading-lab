@@ -228,6 +228,7 @@ BUILT = [
     ["29 Dec", "The brain learns more than prices", "80 new facts from futures, options, delivery and one million company announcements. In the 5-year test ₹383 a day instead of ₹289, better in every year."],
     ["29 Dec", "Safety rule: at most 2 of 4", "Stocks without futures can lock at their price limit, and then a sold stock cannot be bought back. At most 2 of the 4 day trades may be such stocks. It cost nothing in the test."],
     ["29 Dec", "How many trades a day?", "From 2 to 40 tested. More trades mean weaker picks: with 40 a day only 51% of days won, with 4 it was 58%. Four stays."],
+    ["29 Dec", "Strong and weak days", "When the brain is surer than usual, the day was better in the test: 61% of days in profit against 55%. The morning plan says which kind of day it is."],
     ["29 Dec", "Live day", "Each trading day: news and plan before the open, a check of the entries just after 9:15, and the result right after the close."],
     ["29 Dec", "What a minute costs", "Entering one minute late cost almost half the profit. A minute late at the stop or the exit cost little."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],

@@ -135,6 +135,10 @@ def test_the_brain_uses_the_new_facts_and_falls_back_to_prices(market, monkeypat
     low = [x[0] for x in con.execute("SELECT symbol FROM fo_facts WHERE date=? ORDER BY pval/(pval+cval) LIMIT 4", (days[-1],))]
     assert r["brain"].startswith("prices, futures") and set(low) <= {s for s, _ in r["picks"]} and r["facts"][low[0]][0][0] == "put money share"
     assert json.dumps(r) and len(r["calls"]["up"]) == b.CALLS
+    assert "strength" not in r
+    con.execute("DELETE FROM kv")
+    w["strength"] = {"middle": 1e-9, "strong_from": 1.0, "strong": {"won_pct": 61}, "weak": {"won_pct": 53}}
+    assert b.pick(con, D)["strength"]["day"] == "strong"
     con.execute("DELETE FROM kv")
     con.execute("DELETE FROM fo_facts WHERE date=?", (days[-1],))
     r = b.pick(con, D)
