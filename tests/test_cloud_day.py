@@ -59,3 +59,9 @@ def test_old_swing_trades_end_by_their_own_rules(lab):
     row = {"symbol": "AAA", "setup": "old", "qty": 10, "bought": PREV, "entry": 100, "stop": 96, "target": 120, "plan": {"max_days": 20}}
     a = c.old_swing(lab, [row], date.fromisoformat(D))[0]
     assert a["status"] == "closed" and a["sold_on"] == D and a["pnl"] < -39
+
+
+def test_calls_are_scored_on_official_closes(lab, monkeypatch):
+    monkeypatch.setattr(day_brain, "pick", lambda con, d: {"calls": {"up": ["AAA"], "down": ["BBB", "GONE"]}})
+    r = c.score_calls(lab, date.fromisoformat(D))
+    assert r["hits"] == {"UP": "0/1", "DOWN": "1/1"} and r["calls"][0]["move_pct"] == -2

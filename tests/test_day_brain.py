@@ -132,3 +132,13 @@ def test_morning_job_fetches_missing_history(monkeypatch, sessions, calls):
     monkeypatch.setattr(engine, "backfill", lambda n, fo: done.append(n))
     monkeypatch.setattr(engine, "_brain_picks", lambda c, d: {"picks": [1]})
     assert engine.brain_prepare(D) == {"picks": [1]} and done == [b.WINDOW] * calls
+
+
+def test_next_day_calls_are_separate_from_the_trades(con, small):
+    _prices(con, names=25)
+    before = b.pick(con, D)
+    con.execute("DELETE FROM kv")
+    small["next_day"] = {n: 1.0 for n in small["weights"]}
+    after = b.pick(con, D)
+    assert after["picks"] == before["picks"] and "calls" not in before
+    assert len(after["calls"]["up"]) == len(after["calls"]["down"]) == b.CALLS and not set(after["calls"]["up"]) & set(after["calls"]["down"])

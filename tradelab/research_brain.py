@@ -49,6 +49,14 @@ def outcome(p: dict, stop: float = b.STOP_PCT / 100) -> dict:
     return {"ret": r, "learn": y, "gap": gap, "open": o}
 
 
+def next_day_target(p: dict, base: np.ndarray) -> np.ndarray:
+    """Close to close, against the average stock that day, in that day's own spread. For the UP and DOWN calls."""
+    c = p["close"]
+    x = (c / c.ffill().shift(1) - 1).to_numpy()
+    x = np.where(base & (np.abs(x) < .21), x, np.nan)
+    return np.clip((x - np.nanmean(x, 1, keepdims=True)) / np.nanstd(x, 1, keepdims=True), -3, 3)
+
+
 def trades(score: np.ndarray, out: dict, rank: np.ndarray, universe: int = b.TRADE_UNIVERSE, k: int = b.NAMES):
     ok = np.isfinite(score) & (rank <= universe) & np.isfinite(out["open"]) & (np.abs(out["gap"]) < b.MAX_GAP / 100)
     s = np.where(ok, score, -np.inf)
@@ -73,11 +81,12 @@ def study(con: sqlite3.Connection, jobs: int = 4) -> dict:
     y = np.where(base, out["learn"], np.nan)
     y = np.clip(y - np.nanmean(y, 1, keepdims=True), -.08, .08)
     yr = np.array([int(d[:4]) for d in days])
-    A, B = {}, {}
+    A, B, N = {}, {}, {}
+    n1 = next_day_target(p, base)
     for Y in np.unique(yr):
         m = np.isfinite(y) & (yr == Y)[:, None]
         Z = F[:, m]
-        A[Y], B[Y] = Z @ Z.T, Z @ y[m].astype("float32")
+        A[Y], B[Y], N[Y] = Z @ Z.T, Z @ y[m].astype("float32"), Z @ np.nan_to_num(n1[m]).astype("float32")
     solve = lambda yy: np.linalg.solve(sum(A[q] for q in yy) + RIDGE * np.eye(len(names)), sum(B[q] for q in yy))  # noqa: E731
     score = np.full(base.shape, np.nan)
     for Y in range(FIRST_TEST, yr.max() + 1):
@@ -97,9 +106,11 @@ def study(con: sqlite3.Connection, jobs: int = 4) -> dict:
         if nm == "as traded":
             runs[nm]["dsr"] = v.dsr(r.to_numpy(), n_trials=TRIED)["dsr"]
     final = solve(list(A))
+    calls = np.linalg.solve(sum(A.values()) + RIDGE * np.eye(len(names)), sum(N.values()))
     lvl = growth.ffill().iloc[-1].dropna()
     wts = {"trained_to": days[-1], "anchor": {"date": days[-1], "level": {k: round(float(x), 5) for k, x in lvl.items()}},
-           "columns": list(rank.columns), "weights": {n: round(float(w), 7) for n, w in zip(names, final)}}
+           "columns": list(rank.columns), "weights": {n: round(float(w), 7) for n, w in zip(names, final)},
+           "next_day": {n: round(float(w), 7) for n, w in zip(names, calls)}}
     return {"from": days[0], "to": days[-1], "formulas": len(names), "formula_errors": bad, "learned_from": "earlier years only",
             "tried": TRIED, "runs": runs}, wts
 

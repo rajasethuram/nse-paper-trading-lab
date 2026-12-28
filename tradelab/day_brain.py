@@ -27,6 +27,7 @@ from .market import previous_trading_day, round_to_tick
 from .setups.base import Signal
 
 SETUP = "intra_brain_short"
+CALLS = 10                             # next-day UP and DOWN calls, for learning only
 NAMES, SPARES, TRADE_UNIVERSE, RANK_UNIVERSE = 4, 4, 200, 300
 STOP_PCT, FAR_TARGET_PCT, MAX_GAP = 3.0, 12.0, 18.0
 WINDOW, MIN_WINDOW = 281, 270          # sessions; 270+ gives the same scores as the full 7-year history
@@ -105,10 +106,13 @@ def pick(con: sqlite3.Connection, d: date) -> dict:
         return {"error": f"only {len(p['close'])} sessions of prices, {MIN_WINDOW} needed"}
     live = (rank.iloc[-1] <= RANK_UNIVERSE).to_numpy()
     score, used, failed = np.zeros(live.sum()), 0, []
+    nxt, up = w.get("next_day") or {}, np.zeros(live.sum())        # up: next close against today's close
     for name, wt in w["weights"].items():
         try:
             x = compute(name, p).reindex(columns=rank.columns).iloc[-1].astype(float).replace([np.inf, -np.inf], np.nan)
-            score += wt * np.nan_to_num(x[live].rank(pct=True).to_numpy(dtype=float) - 0.5)       # no value = neutral
+            v = np.nan_to_num(x[live].rank(pct=True).to_numpy(dtype=float) - 0.5)       # no value = neutral
+            score += wt * v
+            up += nxt.get(name, 0.0) * v
             used += 1
         except Exception as exc:  # noqa: BLE001
             failed.append(f"{name}: {exc!r}"[:120])
@@ -118,6 +122,9 @@ def pick(con: sqlite3.Connection, d: date) -> dict:
     s = s[rank.iloc[-1][s.index] <= TRADE_UNIVERSE].sort_values(ascending=False)
     out = {"day": d.isoformat(), "prices_to": last, "formulas": used, "failed": failed,
            "picks": [[k, round(float(v) * 100, 3)] for k, v in s.head(NAMES + SPARES).items()]}
+    if nxt:
+        u = pd.Series(up, index=rank.columns[live]).reindex(s.index).sort_values(ascending=False)
+        out["calls"] = {"up": list(u.index[:CALLS]), "down": list(u.index[::-1][:CALLS])}
     kv_set(con, f"day_brain:{d.isoformat()}", json.dumps(out))
     return out
 

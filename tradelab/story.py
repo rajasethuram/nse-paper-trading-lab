@@ -220,6 +220,8 @@ BUILT = [
     ["28 Dec", "Break-it simulator", "Past years replayed through the real code while phones die, prices are wrong and markets crash. Found and fixed six faults."],
     ["28 Dec", "Neural brain tested", "On the same data it made no more than our brain and fell twice as far, so our brain stays."],
     ["28 Dec", "Runs without phone or laptop", "The paper day is worked out in the cloud every evening from NSE's own prices, with the same rules."],
+    ["28 Dec", "Our own system: two engines", "Half day-trade brain, half momentum swing. They tend to win at different times: in tests 65 to 88% of months ended in profit, depending on the opening prices we get."],
+    ["28 Dec", "Mistake brain tested", "A second brain that learned from 29,520 of our own past calls made less than the first one, so it does not trade."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
@@ -227,7 +229,7 @@ FOUND_WRONG = [
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
     ["The phone never restarted trading after a stop", "Its check always found itself and thought trading was running.", "The check now looks only for the real program."],
     ["The phone never ran the evening job", "Swing trades and learning needed the Mac to be awake.", "The phone runs it at 7:20 pm if the Mac has not."],
-    ["Next-day UP and DOWN calls are a coin toss", "Tested on 368,000 past cases: 49% and 51% right, and both lose after costs.", "They stay for learning only and never become trades."],
+    ["Next-day UP and DOWN calls are a coin toss", "Tested on 368,000 past cases: 49% and 51% right, and both lose after costs.", "The chart rules chased stocks that had already jumped or fallen. The 452-formula brain now makes our own calls (52% UP, 53% DOWN in unseen years). They are for learning; only the day-trade brain sells."],
     ["Taking small profits early", "Selling at +3% wins 7 of 10 trades but loses money, because the few big winners pay for all the losers.", "Let winners run. Limit the loss with a stop and a small size."],
     ["Swing trades were twice the planned size", "₹2 lakh went into one stock instead of ₹1 lakh, so one bad stock hurt twice as much.", "The limit is now 5% of the swing book: ₹1 lakh."],
     ["The swing '4 rules' result was luck", "It was tested on every third day. On every day it only broke even.", "Tests now use every day, and every possible start day."],

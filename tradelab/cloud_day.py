@@ -89,6 +89,22 @@ def day_trades(con: sqlite3.Connection, d: date) -> dict:
     return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2)}
 
 
+def score_calls(con: sqlite3.Connection, d: date) -> dict:
+    """The brain's UP and DOWN calls for d against the official closes. For learning: these calls are never traded."""
+    calls = day_brain.pick(con, d).get("calls")
+    if not calls:
+        return {"day": d.isoformat(), "calls": []}
+    prev, out = previous_trading_day(d).isoformat(), []
+    move = {r[0]: (r[1] / r[2] - 1) * 100 for r in con.execute(
+        "SELECT a.symbol, a.close, b.close FROM daily_bars a JOIN daily_bars b ON b.symbol=a.symbol AND b.series='EQ' AND b.date=? "
+        "WHERE a.series='EQ' AND a.date=? AND b.close>0", (prev, d.isoformat()))}
+    for side, names in calls.items():
+        out += [{"symbol": s, "call": side.upper(), "move_pct": round(move[s], 2), "hit": move[s] > 0 if side == "up" else move[s] < 0}
+                for s in names if s in move and abs(move[s]) < 21]
+    return {"day": d.isoformat(), "all_stocks_up_pct": round(100 * sum(m > 0 for m in move.values()) / max(len(move), 1), 1), "calls": out,
+            "hits": {k: f"{sum(c['hit'] for c in out if c['call'] == k)}/{sum(c['call'] == k for c in out)}" for k in ("UP", "DOWN")}}
+
+
 def old_swing(con: sqlite3.Connection, rows: list[dict], d: date) -> list[dict]:
     """Finish the open swing trades by their own rules. rows: symbol, setup, qty, bought, entry, stop, target, plan."""
     for r in rows:
@@ -110,13 +126,14 @@ def old_swing(con: sqlite3.Connection, rows: list[dict], d: date) -> list[dict]:
 
 def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old: list[dict] | None = None) -> dict:
     all_days = sessions(upto)
-    out: dict = {"upto": upto.isoformat(), "not_published": load_prices(con, all_days), "day_trades": [], "momentum": {}}
+    out: dict = {"upto": upto.isoformat(), "not_published": load_prices(con, all_days), "day_trades": [], "calls": [], "momentum": {}}
     good = [d for d in all_days if d.isoformat() not in out["not_published"]]
     if not good:
         return out | {"error": "NSE has not published any session yet"}
     for d in good:
         if days is None or d in days:
             out["day_trades"].append(day_trades(con, d))
+            out["calls"].append(score_calls(con, d))
         momentum_book.run(con, d)
         con.commit()
     for b in ("main", "calm"):
