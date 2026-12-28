@@ -1,0 +1,57 @@
+{
+ "date": "2026-12-28",
+ "generated_at": "2026-12-28T08:25:00+05:30",
+ "articles_read_full": 4,
+ "articles_headline_only": 3,
+ "stocks": [
+  {
+   "symbol": "CYIENTDLM",
+   "score": -3,
+   "new": true,
+   "reason": "Guidance cut on both growth and margin; Q3 flagged as trough, supply shortage hurts near-term earnings.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-yes-bank-rvnl-ireda-shares-in-focus-on-monday-dec-28-full-list-here-11798421352980.html"
+  },
+  {
+   "symbol": "YESBANK",
+   "score": -1,
+   "new": true,
+   "reason": "Board to consider equity raise via preferential allotment; size and price unknown, dilution risk after recent rally.",
+   "link": "https://www.livemint.com/market/stock-market-news/yes-bank-fundraising-plan-board-to-meet-soon-to-explore-preferential-allotment-other-routes-to-raise-funds-11798380224632.html"
+  },
+  {
+   "symbol": "OLECTRA",
+   "score": 1,
+   "new": true,
+   "reason": "Rs 800 crore bus contract is sizeable versus annual sales, but stock already jumped 15% last session.",
+   "link": "https://www.livemint.com/market/stock-market-news/olectra-greentech-shares-in-focus-as-company-bags-rs-800-crore-order-for-700-electric-buses-stock-down-19-in-2026-11798365428142.html"
+  },
+  {
+   "symbol": "STLTECH",
+   "score": 1,
+   "new": true,
+   "reason": "Roughly Rs 970 crore hyperscaler orders add to large supply deal; meaningful but partly priced after Thursday gain.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-yes-bank-rvnl-ireda-shares-in-focus-on-monday-dec-28-full-list-here-11798421352980.html"
+  },
+  {
+   "symbol": "BHARATFORG",
+   "score": 1,
+   "new": false,
+   "reason": "Consortium formally confirmed lowest bidder for fighter prototype programme; long-known since early December, contract not final.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-yes-bank-rvnl-ireda-shares-in-focus-on-monday-dec-28-full-list-here-11798421352980.html"
+  },
+  {
+   "symbol": "BEML",
+   "score": 1,
+   "new": false,
+   "reason": "Consortium partner on fighter prototype programme; formal L1 confirmation, mostly known already.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-yes-bank-rvnl-ireda-shares-in-focus-on-monday-dec-28-full-list-here-11798421352980.html"
+  },
+  {
+   "symbol": "DATAPATTNS",
+   "score": 1,
+   "new": false,
+   "reason": "Consortium partner on fighter prototype programme; formal L1 confirmation, mostly known already.",
+   "link": "https://www.livemint.com/market/stock-market-news/top-stocks-to-watch-today-yes-bank-rvnl-ireda-shares-in-focus-on-monday-dec-28-full-list-here-11798421352980.html"
+  }
+ ]
+}
