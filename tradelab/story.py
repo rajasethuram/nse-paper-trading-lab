@@ -226,6 +226,8 @@ FOUND_WRONG = [
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
     ["The phone never restarted trading after a stop", "Its check always found itself and thought trading was running.", "The check now looks only for the real program."],
     ["The phone never ran the evening job", "Swing trades and learning needed the Mac to be awake.", "The phone runs it at 7:20 pm if the Mac has not."],
+    ["Next-day UP and DOWN calls are a coin toss", "Tested on 368,000 past cases: 49% and 51% right, and both lose after costs.", "They stay for learning only and never become trades."],
+    ["Taking small profits early", "Selling at +3% wins 7 of 10 trades but loses money, because the few big winners pay for all the losers.", "Let winners run. Limit the loss with a stop and a small size."],
     ["Swing trades were twice the planned size", "₹2 lakh went into one stock instead of ₹1 lakh, so one bad stock hurt twice as much.", "The limit is now 5% of the swing book: ₹1 lakh."],
     ["The swing '4 rules' result was luck", "It was tested on every third day. On every day it only broke even.", "Tests now use every day, and every possible start day."],
 ]
