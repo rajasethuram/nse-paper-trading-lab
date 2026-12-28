@@ -72,8 +72,9 @@ no_buys_when_nifty_below_pct = -0.1
 # is weaker than Nifty by 0.75+ points with a 1%+ target; no new entries after 11:30; max 5 entries a day.
 # Older part PF 1.05 (+Rs112/day), newer part PF 1.79 (+Rs1,517/day). The newer part was a falling market.
 shorts_enabled = true
-day_brain = true                   # PAPER TRIAL from 28 Dec 2026: 452 formulas scored together pick 4 stocks the evening before; sold at
-                                   # the opening price, 3% stop-loss, bought back the same day (research/day_brain_2026-12-27.md)
+day_brain = true                   # PAPER TRIAL from 28 Dec 2026: 452 formulas and, from 29 Dec, 80 facts from futures, options, delivery and
+                                   # news pick 4 stocks before the open; sold at the opening price, 3% stop-loss, bought back the same day
+                                   # (research/day_brain_2026-12-27.md, research/new_facts_2026-12-29.md)
 daily_goal = 100                   # Rs net a day the owner wants from the Rs 1 lakh book (100 to 500): measured, never forced
 entry_until = "11:30"              # no NEW intraday entries after this time (open trades still run to flat-by)
 

@@ -17,6 +17,7 @@
   state-key                create/show the key that encrypts results on the public repo's state branch
   sync-in / sync-out       import / push shared state (private state repo)
   cloud-seed               write the private state store from this database (once; see cloud.py)
+  cloud-picks [--date D]   before the open: the day trades and calls with reasons (prices, futures, delivery, news)
   cloud-day [--old F] [--sessions D,D]  the paper day worked out from NSE prices in an empty folder: no phone or laptop needed
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
@@ -53,17 +54,18 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=300)
     ap.add_argument("--old", help="cloud-day: private file with the old open swing trades")
     ap.add_argument("--sessions", help="cloud-day: day trades of these dates only, comma separated")
-    ap.add_argument("--short", default="", help="paper-now: today's day trades, comma separated")
+    ap.add_argument("--short", default="", help="paper-now, cloud-day: the day trades written down before the open, comma separated")
     ap.add_argument("--long", default="", help="paper-now: today's swing buys, comma separated")
     ap.add_argument("--hold", default="", help="paper-now: stocks already held as SYMBOL:SHARES:YESTERDAY'S CLOSE, comma separated")
-    ap.add_argument("--up", default="", help="paper-now: today's UP calls, comma separated")
-    ap.add_argument("--down", default="", help="paper-now: today's DOWN calls, comma separated")
+    ap.add_argument("--up", default="", help="paper-now, cloud-day: the UP calls, comma separated")
+    ap.add_argument("--down", default="", help="paper-now, cloud-day: the DOWN calls, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
     ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
     ap.add_argument("--fo-days", type=int, default=5)
     ap.add_argument("--lan", action="store_true", help="serve on your Wi-Fi for the phone (token protected)")
     a = ap.parse_args()
+    names = lambda x: [s.strip().upper() for s in x.split(",") if s.strip()]  # noqa: E731
 
     if a.cmd != "serve":
         from . import failover
@@ -90,13 +92,15 @@ def main() -> None:
         print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
     elif a.cmd == "paper-now":
         from . import live_day
-        names = lambda x: [s.strip().upper() for s in x.split(",") if s.strip()]  # noqa: E731
         hold = [(s, int(q), float(p)) for s, q, p in (x.split(":") for x in names(a.hold))]
         print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None, hold, names(a.up), names(a.down)),
                          indent=1, default=str))
     elif a.cmd == "cloud-day":
         from . import cloud_day
-        cloud_day.main(a.old, a.sessions)
+        cloud_day.main(a.old, a.sessions, {"short": names(a.short), "up": names(a.up), "down": names(a.down)})
+    elif a.cmd == "cloud-picks":
+        from . import cloud_day
+        cloud_day.main_picks(_d(a.date) if a.date else None)
     elif a.cmd in ("cloud-seed", "cloud-run"):
         from . import cloud
         res = cloud.seed() if a.cmd == "cloud-seed" else cloud.run(_d(a.date) if a.date else None)
@@ -149,7 +153,7 @@ def main() -> None:
     elif a.cmd == "brain-train":
         from . import research_brain
         with session() as con:
-            print(json.dumps(research_brain.train(con)["runs"], indent=1))
+            print(json.dumps(research_brain.train(con, _d(a.date) if a.date else None)["runs"], indent=1))
     elif a.cmd == "news":
         from . import brief, news
         from .market import next_trading_day

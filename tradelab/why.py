@@ -1,8 +1,9 @@
 """The reason for each day trade in plain words.
 
-The brain adds up 452 formulas, so there is no single reason. These six facts explain about a third of its choice (measured on
-2022-2026): it likes stocks that open high and slide during the day, swing a lot, trade heavily and closed weak. For each pick the
-strongest facts are named, with their numbers. If none stands out, that is said too.
+The brain adds up 452 price formulas and 80 other facts, so there is no single reason. For each pick the strongest facts are named: first
+those from futures, options, delivery and news, with the share they really had in this pick's score (day_brain.pick), then what the
+prices show. Seven simple price facts explain about a third of the choice made by the formulas (measured on 2022-2026): it likes stocks
+that open high and slide during the day, swing a lot, trade heavily and closed weak. If nothing stands out, that is said too.
 """
 from __future__ import annotations
 
@@ -16,6 +17,34 @@ import pandas as pd
 WEIGHT = {"rose": 0.325, "close": -0.298, "swing": 0.271, "gap": 0.178, "night": 0.175, "volume": 0.164, "day": -0.091}
 STANDS_OUT = 0.2                       # rank at least this far from the middle (0.5 = the most extreme of the 200)
 DAYS = 60
+# fact: (words when it is low, words when it is high). {v} is its value. News facts are yes or no.
+WORDS = {
+    "put money share": ("option traders mostly buy calls: the crowd bets on a rise ({v:.0%} of option money is in puts)", "a lot of option money is in puts ({v:.0%})"),
+    "pcr": ("few puts are open against calls", "many puts are open against calls"),
+    "calls added": ("few new call options", "many new call options were opened"), "puts added": ("few new put options", "many new put options were opened"),
+    "puts minus calls added": ("more new calls than puts", "more new puts than calls"),
+    "premium change": ("futures weakened against the stock", "futures rose faster than the stock"),
+    "premium": ("futures are cheap against the stock", "futures are dear against the stock"),
+    "premium vs 20d": ("futures are cheaper than usual against the stock", "futures are dearer than usual against the stock"),
+    "oi change": ("futures positions were closed", "many new futures positions"), "oi vs 20d": ("fewer open futures than usual", "more open futures than usual"),
+    "oi 5d": ("futures positions fell this week", "futures positions grew this week"), "iv": ("options expect a quiet day", "options expect a big move"),
+    "iv vs 20d": ("options are cheaper than usual", "options are dearer than usual"),
+    "futures money vs 20d": ("little futures trading", "unusually heavy futures trading"),
+    "options vs futures": ("little option trading", "very heavy option trading"), "skew": ("little demand for protection", "high demand for protection"),
+    "deliv%": ("only {v:.0f}% of the shares were kept, the rest was day trading", "{v:.0f}% of the shares were kept"),
+    "deliv% 20d": ("for weeks only {v:.0f}% of the shares are kept, the rest is day trading", "for weeks {v:.0f}% of the shares are kept"),
+    "deliv% vs 20d": ("fewer shares kept than usual", "more shares kept than usual"),
+    "close vs vwap": ("closed below the day's average price", "closed above the day's average price"),
+    "own minus alike 1d": ("did worse than similar stocks", "rose more than similar stocks"),
+    "own minus alike 5d": ("did worse than similar stocks this week", "rose more than similar stocks this week"),
+    "own minus industry 1d": ("did worse than its industry", "rose more than its industry"),
+    "own minus industry 5d": ("did worse than its industry this week", "rose more than its industry this week"),
+    "trade size": ("many small trades: mostly private traders", "large trades"), "trade size vs 20d": ("smaller trades than usual", "larger trades than usual"),
+    "night results": ("", "published results after the close"), "night orders": ("", "announced an order after the close"),
+    "night press": ("", "press release after the close"), "night deal": ("", "announced a deal after the close"),
+    "night payout": ("", "dividend, bonus or buyback news after the close"), "night people": ("", "a change in its management"),
+    "night query": ("", "the exchange asked about its price"), "day results": ("", "published results the day before"),
+    "day orders": ("", "announced an order the day before"), "night meets": ("", "meets analysts"), "night count": ("", "much news since the close")}
 WORTH_SAYING = {"rose": 1.0, "swing": 2.0, "gap": 0.4, "night": 0.1, "volume": 1.2}          # smaller than this is not a reason
 
 
@@ -42,12 +71,44 @@ def _words(fact: str, x: pd.Series) -> str:
             "volume": f"trading was {x['volume']:.1f} times normal", "day": f"slid after the open on {int(x['slid'])} of {int(x['seen'])} days"}[fact]
 
 
-def reasons(con: sqlite3.Connection, d: date, symbols: list[str], most: int = 3) -> dict[str, str]:
+def beyond_prices(found: list, most: int = 2) -> list[str]:
+    """Words for the strongest facts of one pick. found: rows of [fact, share, rank, value] from day_brain.pick, strongest first."""
+    out, seen = [], set()
+    for name, share, r, v in found or []:
+        family = "news" if name.startswith(("night", "day ")) else name.split()[0]
+        if name not in WORDS or family in seen or abs(r) < STANDS_OUT or share <= 0:
+            continue
+        text = WORDS[name][r > 0]
+        if not text or ("{v" in text and v is None):
+            continue
+        out.append(text.format(v=v))
+        seen.add(family)
+        if len(out) == most:
+            break
+    return out
+
+
+def reasons(con: sqlite3.Connection, d: date, symbols: list[str], most: int = 3, facts: dict | None = None) -> dict[str, str]:
+    """facts: the brain's own strongest facts per stock (day_brain.pick), if it used them."""
+    first = {s: beyond_prices((facts or {}).get(s)) for s in symbols}
+    prices = _from_prices(con, d, symbols, most)
+    out = {}
+    for s in symbols:
+        rest = [] if first[s] and prices[s].startswith(NOTHING) else prices[s].split("; ")[:max(most - len(first[s]), 1)]
+        text = "; ".join([*first[s], *rest])
+        out[s] = text[:1].upper() + text[1:]
+    return out
+
+
+NOTHING = "many small signals together"
+
+
+def _from_prices(con: sqlite3.Connection, d: date, symbols: list[str], most: int) -> dict[str, str]:
     f = facts(con, d)
     out = {}
     for s in symbols:
         if f.empty or s not in f.index:
-            out[s] = "many small signals together"
+            out[s] = NOTHING
             continue
         r = (f[list(WEIGHT)].rank(pct=True) - 0.5).loc[s]
         x = f.loc[s]
@@ -55,5 +116,5 @@ def reasons(con: sqlite3.Connection, d: date, symbols: list[str], most: int = 3)
         good = {k: v for k, v in good.items() if x[k] >= WORTH_SAYING.get(k, -99) and not (k == "close" and x[k] > 0.35)
                 and not (k == "day" and x[k] >= -0.05)}
         best = sorted(good, key=lambda k: -good[k])[:most]
-        out[s] = "; ".join(_words(k, x) for k in best) if best else "many small signals together, none stands out"
+        out[s] = "; ".join(_words(k, x) for k in best) if best else NOTHING + ", none stands out"
     return out

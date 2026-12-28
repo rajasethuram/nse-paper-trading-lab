@@ -1,9 +1,10 @@
 """The paper day without a phone or laptop: everything is worked out again from NSE's own prices, after the close.
 
-  python -m tradelab cloud-day --old swing.json --sessions 2026-12-29   (momentum: every day since START)
+  python -m tradelab cloud-picks                                        (before the open: today's day trades and calls, with reasons)
+  python -m tradelab cloud-day --old swing.json --sessions 2026-12-29 --short A,B,C,D --up E,F --down G,H     (after 16:35)
 
-Day trades: the brain's picks use only prices from before that day, so choosing them in the evening gives the same four stocks.
-They are sold at NSE's official opening price and followed on NSE's 1-minute prices (kept for about 20 sessions).
+Day trades: the picks written down before the open (--short, --up, --down; without them they are worked out again from what was known
+then). They are sold at NSE's official opening price and followed on NSE's 1-minute prices (kept for about 20 sessions).
 Momentum: both books are rebuilt from START, so nothing has to be stored. Old swing trades come from a private file (--old),
 because the repository is public. Paper trading only: nothing here places an order.
 """
@@ -13,7 +14,7 @@ import json
 import sqlite3
 from datetime import date, timedelta
 
-from . import day_brain, engine, momentum_book, news, paper, why
+from . import day_brain, day_facts, engine, momentum_book, news, paper, why
 from .data import nse_chart, store
 from .db import kv_get, kv_set, log
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -84,9 +85,16 @@ def trap_net(trades: list[dict]) -> float:
     return round(sum((t["net"] or 0) * x for t, x in zip(trades, w)) * len(w) / max(sum(w), 1), 2)
 
 
-def day_trades(con: sqlite3.Connection, d: date) -> dict:
+def choose(con: sqlite3.Connection, d: date) -> dict:
+    """The brain's picks for d, after getting NSE's futures, delivery and news data of the days before."""
+    if day_brain.weights().get("full"):
+        day_facts.prepare(con, [x for x in store.daily_dates(con) if x < d.isoformat()], d)
+    return day_brain.pick(con, d, refresh=True)
+
+
+def day_trades(con: sqlite3.Connection, d: date, planned: list[str] | None = None) -> dict:
     ds = d.isoformat()
-    got = day_brain.pick(con, d)
+    got = {"picks": [[s, 0.0] for s in planned]} if planned else choose(con, d)
     if got.get("error"):
         return {"day": ds, "error": got["error"], "trades": []}
     prev = previous_trading_day(d).isoformat()
@@ -122,9 +130,9 @@ def day_trades(con: sqlite3.Connection, d: date) -> dict:
     return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2), "crowd_trap_net": trap_net(out)}
 
 
-def score_calls(con: sqlite3.Connection, d: date) -> dict:
+def score_calls(con: sqlite3.Connection, d: date, planned: dict | None = None) -> dict:
     """The brain's UP and DOWN calls for d against the official closes. For learning: these calls are never traded."""
-    calls = day_brain.pick(con, d).get("calls")
+    calls = planned or choose(con, d).get("calls")
     if not calls:
         return {"day": d.isoformat(), "calls": []}
     prev, out = previous_trading_day(d).isoformat(), []
@@ -157,7 +165,27 @@ def old_swing(con: sqlite3.Connection, rows: list[dict], d: date) -> list[dict]:
     return out
 
 
-def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old: list[dict] | None = None) -> dict:
+def picks(con: sqlite3.Connection, d: date) -> dict:
+    """Before the open of d: the day trades and calls, each with its reasons, and what the companies said since the last close."""
+    have, last = set(store.daily_dates(con)), previous_trading_day(d)
+    if last.isoformat() not in have and not engine.load_eod(con, last, with_fo=False):
+        return {"day": d.isoformat(), "error": f"NSE has not published {last}"}
+    con.commit()
+    momentum_book.fill_history(con, d, need=HISTORY, max_days=HISTORY + 20)
+    con.execute("DELETE FROM kv WHERE k=?", (f"day_brain:{d.isoformat()}",))
+    got = choose(con, d)
+    if got.get("error"):
+        return got
+    names = [s for s, _ in got["picks"]]
+    got["rise5"] = {s: rise5(con, s, d) for s in names}
+    got["why"] = why.reasons(con, d, names, facts=got.get("facts"))
+    con.commit()
+    return got
+
+
+def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old: list[dict] | None = None, plan: dict | None = None) -> dict:
+    """plan: {"short": [...], "up": [...], "down": [...]} as written down before the open of the newest day in `days`."""
+    plan = plan or {}
     all_days = sessions(upto)
     out: dict = {"upto": upto.isoformat(), "not_published": load_prices(con, all_days), "day_trades": [], "calls": [], "momentum": {}}
     good = [d for d in all_days if d.isoformat() not in out["not_published"]]
@@ -165,8 +193,9 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
         return out | {"error": "NSE has not published any session yet"}
     for d in good:
         if days is None or d in days:
-            out["day_trades"].append(day_trades(con, d))
-            out["calls"].append(score_calls(con, d))
+            now_ = plan if days and d == max(days) else {}
+            out["day_trades"].append(day_trades(con, d, now_.get("short")))
+            out["calls"].append(score_calls(con, d, {k: now_.get(k) or [] for k in ("up", "down")} if now_.get("up") or now_.get("down") else None))
         momentum_book.run(con, d)
         con.commit()
     for b in ("main", "calm"):
@@ -177,16 +206,22 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
                                                                       or o["fill_date"] == good[-1].isoformat()]}
     if old:
         out["old_swing"] = old_swing(con, old, good[-1])
-    nxt = next_trading_day(good[-1])
-    out["next_picks"] = day_brain.pick(con, nxt)
-    out["next_picks"]["rise5"] = {s: rise5(con, s, nxt) for s, _ in out["next_picks"].get("picks", [])}
-    out["next_picks"]["why"] = why.reasons(con, nxt, [s for s, _ in out["next_picks"].get("picks", [])])
+    out["next_day"] = next_trading_day(good[-1]).isoformat()          # its day trades are chosen in the morning: `cloud-picks`
     log(con, "info", "cloud", f"cloud day finished up to {good[-1]}")
     con.commit()
     return out
 
 
-def main(old_file: str | None, days: str | None) -> None:
+def main_picks(day: date | None = None) -> None:
+    from .db import session
+    engine.refresh_holidays()
+    t = now()
+    d = day or (t.date() if is_trading_day(t.date()) and t.strftime("%H:%M") < "15:30" else next_trading_day(t.date()))
+    with session() as con:
+        print(json.dumps(picks(con, d), indent=1, default=str))
+
+
+def main(old_file: str | None, days: str | None, plan: dict | None = None) -> None:
     from .db import session
     engine.refresh_holidays()                    # without the list, 25 December would count as a trading day
     t = now()
@@ -194,4 +229,5 @@ def main(old_file: str | None, days: str | None) -> None:
     old = json.loads(open(old_file).read()) if old_file else None
     with session() as con:
         start_clean(con)
-        print(json.dumps(run(con, upto, [date.fromisoformat(x) for x in days.split(",")] if days else None, old), indent=1, default=str))
+        print(json.dumps(run(con, upto, [date.fromisoformat(x) for x in days.split(",")] if days else None, old, plan),
+                         indent=1, default=str))

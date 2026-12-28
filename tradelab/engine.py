@@ -701,20 +701,21 @@ def intraday_step(con: sqlite3.Connection, d: date, symbols: list[str], session_
             paper.close_trade(con, t, f"{ds}T15:30:00", t["entry_price"], "no_data", flags=["no_data"])
 
 
-def _brain_picks(con: sqlite3.Connection, d: date) -> dict:
-    """Day-trade brain: tomorrow's (or today's) shorts, chosen from prices before d only. {} = off or not possible."""
+def _brain_picks(con: sqlite3.Connection, d: date, refresh: bool = False) -> dict:
+    """Day-trade brain: tomorrow's (or today's) shorts, chosen from what was known before the open. {} = off or not possible."""
     from . import day_brain
     if not settings().get("intraday", {}).get("day_brain", False) or not _setup_on(con, day_brain.SETUP):
         return {}
     try:
-        fresh = not kv_get(con, f"day_brain:{d.isoformat()}")
-        r = day_brain.pick(con, d)
+        before = kv_get(con, f"day_brain:{d.isoformat()}")
+        r = day_brain.pick(con, d, refresh)
+        fresh = kv_get(con, f"day_brain:{d.isoformat()}") != before
         if r.get("error"):
             log(con, "warning", "day_brain", f"no picks for {d}: {r['error']}")
             return {}
         if fresh:
             log(con, "info", "day_brain", f"picks for {d}: " + ", ".join(s for s, _ in r["picks"][:day_brain.NAMES])
-                + f" ({r['formulas']} formulas)")
+                + f" ({r['formulas']} formulas, {r.get('brain', 'prices only')})")
         return r
     except Exception as exc:  # noqa: BLE001
         log(con, "warning", "day_brain", f"picks skipped: {exc!r}")
@@ -722,8 +723,9 @@ def _brain_picks(con: sqlite3.Connection, d: date) -> dict:
 
 
 def brain_prepare(d: date) -> dict:
-    """07:00 job: make sure the prices the brain needs are here (a new phone needs about 13 months), then pick."""
-    from . import day_brain
+    """07:00 job: make sure everything the brain needs is here (a new phone needs about 13 months of prices), then pick.
+    The evening job may have picked before NSE's futures and delivery files were out: then the picks are worked out again."""
+    from . import day_brain, day_facts
     if not is_trading_day(d) or not settings().get("intraday", {}).get("day_brain", False):
         return {}
     with session() as con:
@@ -731,7 +733,10 @@ def brain_prepare(d: date) -> dict:
     if len(have) < day_brain.WINDOW or max(have) < previous_trading_day(d).isoformat():
         backfill(day_brain.WINDOW, 1)
     with session() as con:
-        return _brain_picks(con, d)
+        if day_brain.weights().get("full"):
+            day_facts.prepare(con, [x for x in store.daily_dates(con) if x < d.isoformat()], d)
+            con.commit()
+        return _brain_picks(con, d, refresh=True)
 
 
 def _brain_open(con: sqlite3.Connection, d: date, picks: dict) -> bool:

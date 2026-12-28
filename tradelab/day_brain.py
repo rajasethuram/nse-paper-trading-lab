@@ -1,12 +1,15 @@
-"""Day-trade brain: 452 published formulas scored together, then short the 4 weakest-looking stocks for one day.
+"""Day-trade brain: 452 published formulas and our own 80 facts scored together, then short the 4 weakest-looking stocks for one day.
 
-Evening: every formula (tradelab/formulas) ranks the 300 most traded stocks from daily prices. The learned weights
-(tradelab/day_brain_weights.json, made by tradelab/research_brain.py) turn those ranks into one score: how likely the
-stock is to fall between tomorrow's open and close. Picks are fixed before the market opens.
+Before the open: every formula (tradelab/formulas) ranks the 300 most traded stocks from daily prices, and day_facts.py adds what
+prices do not show (futures and options, delivery, trade sizes, industry, look-alike stocks, company news). The learned weights
+(tradelab/day_brain_weights.json, made by tradelab/research_brain.py) turn all ranks into one score: how likely the stock is to fall
+between the open and the close. Stocks with futures and options have their own weights. If NSE's futures or delivery file is missing, the
+older weights for prices only are used and the answer says so. Picks are fixed before the market opens.
 Morning: the 4 highest scores among the 200 most traded are sold in NSE's opening auction (a market order between
 9:00 and 9:05, so the fill is the opening price: research/opening_price_2026-12-28.md), with a 3% stop-loss, and bought back the same day.
+Safety: at most 2 of the picks are stocks without futures. Those have a daily price limit, and a stock locked at its upper limit cannot be bought back.
 
-Evidence and its limits: research/day_brain_2026-12-27.md. The profit sits in the exact opening price: a fill
+Evidence and its limits: research/day_brain_2026-12-27.md and research/new_facts_2026-12-29.md. The profit sits in the exact opening price: a fill
 0.1% worse roughly halves it and 0.2% worse removes it. Paper only.
 """
 from __future__ import annotations
@@ -29,6 +32,7 @@ from .setups.base import Signal
 SETUP = "intra_brain_short"
 CALLS = 10                             # next-day UP and DOWN calls, for learning only
 NAMES, SPARES, TRADE_UNIVERSE, RANK_UNIVERSE = 4, 4, 200, 300
+LOCKABLE = 2                           # at most so many picks in stocks without futures
 STOP_PCT, FAR_TARGET_PCT, MAX_GAP = 3.0, 12.0, 18.0
 WINDOW, MIN_WINDOW = 281, 270          # sessions; 270+ gives the same scores as the full 7-year history
 ZOOS = ("academic", "alpha101", "gtja191", "qlib158")
@@ -92,11 +96,53 @@ def panel(con: sqlite3.Connection, before: date | None = None, sessions: int | N
     return p, rank[cols], growth
 
 
-def pick(con: sqlite3.Connection, d: date) -> dict:
-    """Ranked picks for trading day d, from prices before d only. Saved, so it is worked out once."""
-    done = kv_get(con, f"day_brain:{d.isoformat()}")
-    if done:
-        return json.loads(done)
+def _with_facts(con: sqlite3.Connection, d: date, w: dict, p: dict, rank: pd.DataFrame, live: np.ndarray, v: np.ndarray,
+                names: list[str]) -> tuple[np.ndarray, np.ndarray, dict] | dict:
+    """(score, next-day score, reasons per stock) with the 80 facts, or what is missing."""
+    from . import day_facts as f
+    missing = f.prepare(con, list(rank.index), d, fetch=False)
+    if "futures and options" in missing or "delivery" in missing:
+        return missing
+    t, fo, plain = f.table(con, p, rank, upcoming=d.isoformat(), last_only=True)
+    m = np.hstack([v, np.column_stack([t[n][-1][live] for n in f.NAMES])])
+    a = np.array([w["full"].get(n, [0, 0, 0, 0]) for n in [*names, *("fact:" + n for n in f.NAMES)]], dtype=float)
+    own = fo[-1][live][:, None]                                    # stocks with futures and options: own weights on top
+    parts = m * (a[:, 0] + own * a[:, 1])
+    syms, facts = rank.columns[live], parts[:, len(names):]
+    r = m[:, len(names):]                                          # [fact, share of the score, its rank (-0.5 lowest .. 0.5 highest), its value]
+    why = {s: [[f.NAMES[j], round(float(facts[i, j]) * 100, 3), round(float(r[i, j]), 2), f.number(plain[f.NAMES[j]].get(s)) if f.NAMES[j] in plain else None]
+               for j in np.argsort(-facts[i])[:12] if facts[i, j] > 0] for i, s in enumerate(syms)}
+    return parts.sum(1), (m * (a[:, 2] + own * a[:, 3])).sum(1), {"why": why, "missing": missing}
+
+
+def futures_stocks(con: sqlite3.Connection, d: date) -> set[str]:
+    """Stocks in NSE's newest futures file before d. Empty if there is none."""
+    try:
+        return {r[0] for r in con.execute("SELECT symbol FROM fo_facts WHERE foi>0 AND date=(SELECT MAX(date) FROM fo_facts WHERE date<?)", (d.isoformat(),))}
+    except sqlite3.OperationalError:                               # table not there yet
+        return set()
+
+
+def safest(ranked: list[str], futures: set[str], n: int) -> list[str]:
+    """The first n of the ranking with at most LOCKABLE stocks without futures."""
+    out, others = [], 0
+    for s in ranked:
+        if futures and s not in futures:
+            others += 1
+            if others > LOCKABLE:
+                continue
+        out.append(s)
+        if len(out) == n:
+            break
+    return out
+
+
+def pick(con: sqlite3.Connection, d: date, refresh: bool = False) -> dict:
+    """Ranked picks for trading day d, from what was known before its open. Saved, so it is worked out once.
+    refresh: work it out again if the saved picks came before NSE's futures and delivery files (the morning job)."""
+    done = json.loads(kv_get(con, f"day_brain:{d.isoformat()}") or "null")
+    if done and not (refresh and done.get("brain") == "prices only"):
+        return done
     w = weights()
     p, rank, _ = panel(con, d, WINDOW, w["anchor"], keep=set(w["columns"]))
     last = p["close"].index[-1]
@@ -105,23 +151,30 @@ def pick(con: sqlite3.Connection, d: date) -> dict:
     if len(p["close"]) < MIN_WINDOW:
         return {"error": f"only {len(p['close'])} sessions of prices, {MIN_WINDOW} needed"}
     live = (rank.iloc[-1] <= RANK_UNIVERSE).to_numpy()
-    score, used, failed = np.zeros(live.sum()), 0, []
-    nxt, up = w.get("next_day") or {}, np.zeros(live.sum())        # up: next close against today's close
-    for name, wt in w["weights"].items():
+    names, failed = list(w["weights"]), []
+    v = np.zeros((live.sum(), len(names)))
+    for i, name in enumerate(names):
         try:
             x = compute(name, p).reindex(columns=rank.columns).iloc[-1].astype(float).replace([np.inf, -np.inf], np.nan)
-            v = np.nan_to_num(x[live].rank(pct=True).to_numpy(dtype=float) - 0.5)       # no value = neutral
-            score += wt * v
-            up += nxt.get(name, 0.0) * v
-            used += 1
+            v[:, i] = np.nan_to_num(x[live].rank(pct=True).to_numpy(dtype=float) - 0.5)       # no value = neutral
         except Exception as exc:  # noqa: BLE001
             failed.append(f"{name}: {exc!r}"[:120])
-    if used < 0.98 * len(w["weights"]):
+    used, nxt = len(names) - len(failed), w.get("next_day") or {}
+    if used < 0.98 * len(names):
         return {"error": f"{len(failed)} formulas failed, e.g. {failed[:2]}"}
+    score, up = v @ np.array(list(w["weights"].values())), v @ np.array([nxt.get(n, 0.0) for n in names])   # up: next close against today's
+    more = _with_facts(con, d, w, p, rank, live, v, names) if w.get("full") else {"weights": "trained on prices only"}
+    extra = {"brain": "prices only", "missing": more}
+    if isinstance(more, tuple):
+        score, up, extra = more[0], more[1], {"brain": "prices, futures and options, delivery and news", **more[2]}
     s = pd.Series(score, index=rank.columns[live])
     s = s[rank.iloc[-1][s.index] <= TRADE_UNIVERSE].sort_values(ascending=False)
-    out = {"day": d.isoformat(), "prices_to": last, "formulas": used, "failed": failed,
-           "picks": [[k, round(float(v) * 100, 3)] for k, v in s.head(NAMES + SPARES).items()]}
+    futures = futures_stocks(con, d)
+    out = {"day": d.isoformat(), "prices_to": last, "formulas": used, "failed": failed, "brain": extra["brain"], "missing": extra["missing"],
+           "picks": [[k, round(float(s[k]) * 100, 3)] for k in safest(list(s.index), futures, NAMES + SPARES)]}
+    out["with_futures"] = [k for k, _ in out["picks"] if k in futures]
+    if "why" in extra:
+        out["facts"] = {k: extra["why"][k] for k, _ in out["picks"]}
     if nxt:
         u = pd.Series(up, index=rank.columns[live]).reindex(s.index).sort_values(ascending=False)
         out["calls"] = {"up": list(u.index[:CALLS]), "down": list(u.index[::-1][:CALLS])}
@@ -140,9 +193,9 @@ def signals(d: date, picks: list, opens: dict[str, dict], source: str) -> list[S
         out.append(Signal(s, "intraday", SETUP, "SHORT", "equity_intraday", "market_open",
                           stop=round_to_tick(o * (1 + STOP_PCT / 100), "up"),
                           target=round_to_tick(o * (1 - FAR_TARGET_PCT / 100), "down"), ref_price=o, score=score,
-                          reasons=[f"number {i + 1} of {TRADE_UNIVERSE}: {len(weights()['weights'])} formulas together expect it "
+                          reasons=[f"number {i + 1} of {TRADE_UNIVERSE}: {len(weights()['weights'])} formulas and the market's other facts together expect it "
                                    "to slip between the open and the close",
-                                   "picked the evening before, sold at the opening price (paper trial)"],
+                                   "picked before the market opened, sold at the opening price (paper trial)"],
                           plan={"exit": "intraday", "signal_bar_end": f"{d.isoformat()}T09:15:00", "open_source": source,
                                 "stop_rule": f"{STOP_PCT:g}% above the open", "target_rule": "none: closed at day end"}))
     return out

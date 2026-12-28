@@ -130,8 +130,9 @@ def test_morning_job_fetches_missing_history(monkeypatch, sessions, calls):
     done = []
     monkeypatch.setattr(store, "daily_dates", lambda c: sorted(days))
     monkeypatch.setattr(engine, "backfill", lambda n, fo: done.append(n))
-    monkeypatch.setattr(engine, "_brain_picks", lambda c, d: {"picks": [1]})
-    assert engine.brain_prepare(D) == {"picks": [1]} and done == [b.WINDOW] * calls
+    monkeypatch.setattr(engine, "_brain_picks", lambda c, d, refresh: {"picks": [1], "again": refresh})
+    monkeypatch.setattr("tradelab.day_facts.prepare", lambda c, ds, d: {})
+    assert engine.brain_prepare(D) == {"picks": [1], "again": True} and done == [b.WINDOW] * calls
 
 
 def test_next_day_calls_are_separate_from_the_trades(con, small):
@@ -142,3 +143,14 @@ def test_next_day_calls_are_separate_from_the_trades(con, small):
     after = b.pick(con, D)
     assert after["picks"] == before["picks"] and "calls" not in before
     assert len(after["calls"]["up"]) == len(after["calls"]["down"]) == b.CALLS and not set(after["calls"]["up"]) & set(after["calls"]["down"])
+
+
+def test_at_most_two_stocks_that_can_lock():
+    ranked = ["X1", "X2", "F1", "X3", "X4", "F2", "F3", "F4"]
+    assert b.safest(ranked, {"F1", "F2", "F3", "F4"}, 4) == ["X1", "X2", "F1", "F2"]
+    assert b.safest(ranked, set(), 4) == ranked[:4]                                  # no futures file: nothing is left out
+    from tradelab.research_brain import trades
+    score, fo = np.array([[8., 7, 6, 5, 4, 3, 2, 1]] * 2), np.array([[s[0] == "F" for s in ranked]] * 2)
+    out = {"open": np.ones((2, 8)), "gap": np.zeros((2, 8))}
+    assert [s for s, x in zip(ranked, trades(score, out, np.ones((2, 8)), fo=fo)[0]) if x] == ["X1", "X2", "F1", "F2"]
+    assert trades(score, out, np.ones((2, 8)))[0].tolist() == [True] * 4 + [False] * 4

@@ -18,7 +18,8 @@ def lab(con, monkeypatch):
                         [(s, PREV, 100, 101, 99, 100), (s, D, 100, 105, 95, 98)])
     monkeypatch.setattr(c.news, "preopen", lambda key="FO": {})
     monkeypatch.setattr(c, "previous_trading_day", lambda d: date.fromisoformat(PREV))
-    monkeypatch.setattr(day_brain, "pick", lambda con, d: {"picks": [[s, 1.0] for s in names]})
+    monkeypatch.setattr(day_brain, "pick", lambda con, d, refresh=False: {"picks": [[s, 1.0] for s in names]})
+    monkeypatch.setattr(c.day_facts, "prepare", lambda con, days, d: {})
     return con
 
 
@@ -63,9 +64,28 @@ def test_old_swing_trades_end_by_their_own_rules(lab):
 
 
 def test_calls_are_scored_on_official_closes(lab, monkeypatch):
-    monkeypatch.setattr(day_brain, "pick", lambda con, d: {"calls": {"up": ["AAA"], "down": ["BBB", "GONE"]}})
+    monkeypatch.setattr(day_brain, "pick", lambda con, d, refresh=False: {"calls": {"up": ["AAA"], "down": ["BBB", "GONE"]}})
     r = c.score_calls(lab, date.fromisoformat(D))
     assert r["hits"] == {"UP": "0/1", "DOWN": "1/1"} and r["calls"][0]["move_pct"] == -2
+    r = c.score_calls(lab, date.fromisoformat(D), {"up": [], "down": ["CCC", "DDD"]})
+    assert r["hits"] == {"UP": "0/0", "DOWN": "2/2"}
+
+
+def test_the_evening_trades_what_was_written_down_in_the_morning(lab, monkeypatch):
+    monkeypatch.setattr(nse_chart, "candles", candles(98))
+    monkeypatch.setattr(c, "choose", lambda *a: 1 / 0)                              # not chosen a second time
+    r = c.day_trades(lab, date.fromisoformat(D), ["EEE", "DDD", "CCC", "BBB"])
+    assert [t["symbol"] for t in r["trades"]] == ["EEE", "DDD", "CCC", "BBB"]
+
+
+def test_picks_before_the_open_come_with_reasons(lab, monkeypatch):
+    monkeypatch.setattr(c.momentum_book, "fill_history", lambda *a, **k: None)
+    monkeypatch.setattr(day_brain, "pick", lambda con, d, refresh=False: {"picks": [["AAA", 1.0]], "facts": {"AAA": [["put money share", 1, -.4, .1]]}})
+    r = c.picks(lab, date.fromisoformat(D))
+    assert r["why"]["AAA"].startswith("Option traders mostly buy calls") and r["rise5"] == {"AAA": None}
+    monkeypatch.setattr(c, "previous_trading_day", lambda d: date(2026, 12, 23))
+    monkeypatch.setattr(engine, "load_eod", lambda *a, **k: False)
+    assert "not published" in c.picks(lab, date.fromisoformat(D))["error"]
 
 
 def test_crowd_trap_keeps_the_same_total_money():
@@ -99,7 +119,7 @@ def test_the_day_is_counted_from_the_time_nse_publishes_it(monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(engine, "refresh_holidays", lambda: True)
     monkeypatch.setattr(c, "start_clean", lambda con: None)
-    monkeypatch.setattr(c, "run", lambda con, upto, days, old: asked.append(upto.isoformat()) or {})
+    monkeypatch.setattr(c, "run", lambda con, upto, days, old, plan: asked.append(upto.isoformat()) or {})
     for t in ("16:20", "16:40"):
         monkeypatch.setattr(c, "now", lambda: datetime.fromisoformat(f"2026-12-29T{t}:00+05:30"))
         c.main(None, None)

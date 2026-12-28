@@ -197,14 +197,14 @@ def goal(con: sqlite3.Connection, new_day: list[dict]) -> dict:
                       "fill_worse_pct": round(sum(slip) / len(slip), 3) if slip else None}}
 
 
-DAY_TEST = {                               # research/day_brain_2026-12-27.md
+DAY_TEST = {                               # research/new_facts_2026-12-29.md
     "text": "We tested 603 ideas on 7 years of NSE prices, after all charges: 457 published formulas, 61 candle patterns and "
-            "85 classic chart strategies. No candle pattern or chart strategy was good enough alone. But 452 formulas scored together by one brain, which picks 4 stocks to "
-            "sell in the morning and buy back the same day, made money in every year the brain had not seen.",
-    "years": [["2022", 278], ["2023", 240], ["2024", 355], ["2025", 239], ["2026", 328]],
-    "after": "Average ₹ a day on ₹1 lakh, with a 3% stop-loss. 57% of trades won. Only about half of the days made ₹100 or more, "
-             "the worst day was about −₹16,400 and the worst fall about ₹17,000. It needs the exact opening price: 0.2% worse "
-             "takes most of the profit away. That is why it runs on paper first."}
+            "85 classic chart strategies. No candle pattern or chart strategy was good enough alone. But 452 formulas scored together by one brain, with 80 facts from futures, "
+            "options, delivery and company news, made money in every year the brain had not seen. It picks 4 stocks to sell in the morning and buy back the same day.",
+    "years": [["2022", 375], ["2023", 316], ["2024", 442], ["2025", 417], ["2026", 365]],
+    "after": "Average ₹ a day on ₹1 lakh, with a 3% stop-loss. 58% of trades won. Only about half of the days made ₹100 or more, "
+             "the worst day was about −₹9,400 and the worst fall about ₹12,400. It needs the exact opening price: 0.2% worse "
+             "takes half of the profit away. That is why it runs on paper first."}
 
 
 BUILT = [
@@ -225,12 +225,16 @@ BUILT = [
     ["28 Dec", "Crowd trap: our own rule, on trial", "When the brain sells a stock that the crowd pushed up 8% in five days, it earned about twice as much per trade. Double money on those is recorded beside the normal trades."],
     ["28 Dec", "Get out at once, or turn the trade round?", "Tested minute by minute and on six years of prices: both made less than holding with a 3% stop."],
     ["28 Dec", "How to get the opening price", "Selling late loses almost half the profit, and waiting for a better price did not clearly help. The order has to go in before the open, between 9:00 and 9:05."],
+    ["29 Dec", "The brain learns more than prices", "80 new facts from futures, options, delivery and one million company announcements. In the 5-year test ₹383 a day instead of ₹289, better in every year."],
+    ["29 Dec", "Safety rule: at most 2 of 4", "Stocks without futures can lock at their price limit, and then a sold stock cannot be bought back. At most 2 of the 4 day trades may be such stocks. It cost nothing in the test."],
+    ["29 Dec", "How many trades a day?", "From 2 to 40 tested. More trades mean weaker picks: with 40 a day only 51% of days won, with 4 it was 58%. Four stays."],
     ["29 Dec", "Live day", "Each trading day: news and plan before the open, a check of the entries just after 9:15, and the result right after the close."],
     ["29 Dec", "What a minute costs", "Entering one minute late cost almost half the profit. A minute late at the stop or the exit cost little."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
+    ["A test that knew the future", "Some new facts mixed the day's prices with prices corrected for later splits, so the test could know that a split was coming.", "Everything is now compared on the day's own scale, and a check deletes all later data and compares."],
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
     ["The phone never restarted trading after a stop", "Its check always found itself and thought trading was running.", "The check now looks only for the real program."],
     ["The phone never ran the evening job", "Swing trades and learning needed the Mac to be awake.", "The phone runs it at 7:20 pm if the Mac has not."],
@@ -254,7 +258,7 @@ PLAN = [
     ["done", "Test methods on 7 years of data and keep only what passes"],
     ["done", "Diary of mistakes and this page"],
     ["now", "6-month test, 28 December to 30 June: day trades, momentum and swing against rules fixed before the start"],
-    ["now", "Day trades: paper trial of the 452-formula brain, 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
+    ["now", "Day trades: paper trial of our brain (452 formulas, 80 other facts), 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
     ["now", "Swing trades: collect 30+ trades for each method"],
     ["next", "Look for a second proven method that earns when momentum falls"],
     ["now", "Save 1-minute prices of 200 stocks every day. After about 250 days, test a minute-by-minute brain"],

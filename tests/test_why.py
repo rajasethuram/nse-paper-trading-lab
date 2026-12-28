@@ -42,6 +42,21 @@ def test_only_earlier_prices(con):
 
 
 def test_unknown_stock_or_no_history(con):
-    assert why.reasons(con, D, ["NEW"]) == {"NEW": "many small signals together"}
+    assert why.reasons(con, D, ["NEW"]) == {"NEW": "Many small signals together"}
     _fill(con)
-    assert why.reasons(con, D, ["NEW"])["NEW"] == "many small signals together"
+    assert why.reasons(con, D, ["NEW"])["NEW"] == "Many small signals together"
+
+
+def test_facts_beyond_prices_come_first_and_only_when_they_stand_out(con):
+    found = [["put money share", 0.4, -0.45, 0.12], ["pcr", 0.3, 0.05, 0.8], ["night results", 0.2, 0.9, None], ["day results", 0.1, 0.9, None],
+             ["deliv%", 0.1, -0.4, 21.4]]
+    w = why.beyond_prices(found, most=3)
+    assert w == ["option traders mostly buy calls: the crowd bets on a rise (12% of option money is in puts)", "published results after the close",
+                 "only 21% of the shares were kept, the rest was day trading"]
+    assert why.beyond_prices([["night results", 0.2, -0.9, None], ["iv", -0.2, 0.5, 1.0], ["skew change", 1.0, 0.5, 1.0]]) == []
+    assert why.reasons(con, D, ["NEW"], facts={"NEW": found})["NEW"].startswith("Option traders mostly buy calls")
+
+
+def test_every_worded_fact_exists():
+    from tradelab import day_facts
+    assert set(why.WORDS) <= set(day_facts.NAMES)
