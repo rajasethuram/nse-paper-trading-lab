@@ -13,14 +13,15 @@ import json
 import sqlite3
 from datetime import date, timedelta
 
-from . import day_brain, engine, momentum_book, news, paper
-from .data import store
+from . import day_brain, engine, momentum_book, news, paper, why
+from .data import nse_chart, store
 from .db import kv_get, kv_set, log
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
 
 START = date(2026, 12, 28)
 HISTORY = day_brain.WINDOW + 5
 MARK = "cloud_day_root"
+PUBLISHED = "16:35"                      # NSE puts the cash market's daily file out at 16:33 (measured on ten days in Nov and Dec 2026)
 CHASED = 8.0                             # % risen in 5 sessions: a stock the crowd has chased (research/why_calls_lost_2026-12-28.md)
 
 
@@ -48,8 +49,24 @@ def load_prices(con: sqlite3.Connection, days: list[date]) -> list[str]:
         if d.isoformat() not in have and not engine.load_eod(con, d, with_fo=False):
             missing.append(d.isoformat())
         con.commit()
+        if d.isoformat() not in missing:
+            nifty_from_chart(con, d)
     momentum_book.fill_history(con, START, need=HISTORY, max_days=HISTORY + 20)
     return missing
+
+
+def nifty_from_chart(con: sqlite3.Connection, d: date) -> None:
+    """NSE's index file comes later in the evening than the cash file. Until then: Nifty 50 from the chart, which ends with the official close."""
+    ds = d.isoformat()
+    if con.execute("SELECT 1 FROM index_bars WHERE name='Nifty 50' AND date=?", (ds,)).fetchone():
+        return
+    try:
+        c = [x for x in nse_chart.candles("NIFTY 50", d) if x.get("close") and (x["time"] // 60000) % 1440 >= 555]
+        before = con.execute("SELECT close FROM index_bars WHERE name='Nifty 50' AND date<? ORDER BY date DESC LIMIT 1", (ds,)).fetchone()
+        con.execute("INSERT INTO index_bars(name, date, open, high, low, close, prev_close) VALUES ('Nifty 50',?,?,?,?,?,?)",
+                    (ds, c[0]["open"], max(x["high"] for x in c), min(x["low"] for x in c), c[-1]["close"], before[0] if before else None))
+    except Exception as exc:  # noqa: BLE001
+        log(con, "warning", "data", f"Nifty for {ds} missing: {exc}")
 
 
 def rise5(con: sqlite3.Connection, symbol: str, d: date) -> float | None:
@@ -163,6 +180,7 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
     nxt = next_trading_day(good[-1])
     out["next_picks"] = day_brain.pick(con, nxt)
     out["next_picks"]["rise5"] = {s: rise5(con, s, nxt) for s, _ in out["next_picks"].get("picks", [])}
+    out["next_picks"]["why"] = why.reasons(con, nxt, [s for s, _ in out["next_picks"].get("picks", [])])
     log(con, "info", "cloud", f"cloud day finished up to {good[-1]}")
     con.commit()
     return out
@@ -172,7 +190,7 @@ def main(old_file: str | None, days: str | None) -> None:
     from .db import session
     engine.refresh_holidays()                    # without the list, 25 December would count as a trading day
     t = now()
-    upto = t.date() if t.strftime("%H:%M") >= "18:30" else previous_trading_day(t.date())
+    upto = t.date() if t.strftime("%H:%M") >= PUBLISHED else previous_trading_day(t.date())
     old = json.loads(open(old_file).read()) if old_file else None
     with session() as con:
         start_clean(con)

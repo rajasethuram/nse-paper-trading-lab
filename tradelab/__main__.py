@@ -55,6 +55,7 @@ def main() -> None:
     ap.add_argument("--sessions", help="cloud-day: day trades of these dates only, comma separated")
     ap.add_argument("--short", default="", help="paper-now: today's day trades, comma separated")
     ap.add_argument("--long", default="", help="paper-now: today's swing buys, comma separated")
+    ap.add_argument("--hold", default="", help="paper-now: stocks already held as SYMBOL:SHARES:YESTERDAY'S CLOSE, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
     ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
@@ -88,7 +89,8 @@ def main() -> None:
     elif a.cmd == "paper-now":
         from . import live_day
         names = lambda x: [s.strip().upper() for s in x.split(",") if s.strip()]  # noqa: E731
-        print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None), indent=1, default=str))
+        hold = [(s, int(q), float(p)) for s, q, p in (x.split(":") for x in names(a.hold))]
+        print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None, hold), indent=1, default=str))
     elif a.cmd == "cloud-day":
         from . import cloud_day
         cloud_day.main(a.old, a.sessions)

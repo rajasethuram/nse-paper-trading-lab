@@ -1,9 +1,11 @@
 """The running day from NSE's live prices, without a database: morning news, entry check and the result right after the close.
 
-  python -m tradelab paper-now --short HEROMOTORS,IIFL --long CUPID,MCX      (any time from 07:00; --date for an earlier day)
+  python -m tradelab paper-now --short HEROMOTORS,IIFL --long CUPID,MCX --hold TMB:203:614.5      (from 07:00; --date for an earlier day)
 
-Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10, with
-charges and slippage. The official figures follow in the evening (cloud-day). Paper trading only: nothing here places an order.
+Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10,
+swing buys are filled at the opening price, both with charges and slippage. --hold shows the day's gain of stocks already held
+(shares and yesterday's close). From 15:41 NSE shows the official closing price, so the swing figures are final then. The books
+themselves are written later from NSE's daily file (cloud-day). Paper trading only: nothing here places an order.
 """
 from __future__ import annotations
 
@@ -14,17 +16,28 @@ from .data import nse_chart
 from .market import flat_by, is_trading_day, now, previous_trading_day, round_to_tick
 
 CAPITAL, CASH_KEPT, SWING_EACH = 100_000, 0.05, 50_000
-SHORT = "equity_intraday"
+SHORT, LONG = "equity_intraday", "equity_delivery"
+CLOSING = 939                            # 15:39: from here on a candle shows the closing auction's price
 
 
-def _bars(symbol: str, d: date) -> list[tuple]:
-    """(minute of the day, open, high, low, close) for the market's own hours."""
+def _all(symbol: str, d: date) -> list[tuple]:
+    """(minute of the day, open, high, low, close), with the pre-open and the closing auction."""
     try:
         rows = nse_chart.candles(symbol, d)
     except Exception:  # noqa: BLE001
         return []
-    out = [((c["time"] // 60000) % 1440, c["open"], c["high"], c["low"], c["close"]) for c in rows if c.get("close")]
-    return [b for b in out if 555 <= b[0] < 930]
+    return [((c["time"] // 60000) % 1440, c["open"], c["high"], c["low"], c["close"]) for c in rows if c.get("close")]
+
+
+def _bars(symbol: str, d: date) -> list[tuple]:
+    """The same for the market's own hours."""
+    return [b for b in _all(symbol, d) if 555 <= b[0] < 930]
+
+
+def _last(rows: list[tuple]) -> tuple[float, str, bool] | None:
+    """Last price, its time, and whether it is the official close."""
+    rows = [b for b in rows if b[0] >= 555]
+    return (rows[-1][4], _clock(rows[-1][0]), rows[-1][0] >= CLOSING) if rows else None
 
 
 def _clock(m: int) -> str:
@@ -56,12 +69,26 @@ def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: b
 
 
 def swing(symbol: str, d: date, opening: float | None) -> dict:
-    b = _bars(symbol, d)
+    """One new swing buy at the opening price, counted like the momentum book: slippage and buying charges are taken off."""
+    a = _all(symbol, d)
+    b, z = [x for x in a if 555 <= x[0] < 930], _last(a)
     o = opening or (b[0][1] if b else None)
-    if not o or not b:
+    if not o or not z:
         return {"symbol": symbol, "opening_price": o, "status": "no trades yet"}
-    return {"symbol": symbol, "bought": o, "price": b[-1][4], "time": _clock(b[-1][0]), "change_pct": round((b[-1][4] / o - 1) * 100, 2),
-            "result": round((b[-1][4] - o) * int(SWING_EACH // o))}
+    px = o * (1 + charges.slippage_pct(LONG) / 100)
+    qty = int(SWING_EACH // (px * 1.0015))
+    cost = charges.fill_charges(LONG, "BUY", px, qty).total if qty else 0.0
+    return {"symbol": symbol, "qty": qty, "opening_price": o, "bought": round(px, 2), "price": z[0], "time": z[1], "official_close": z[2],
+            "change_pct": round((z[0] / o - 1) * 100, 2), "result": round((z[0] - px) * qty - cost)}
+
+
+def held(symbol: str, qty: int, before: float, d: date) -> dict:
+    """The day's gain of a stock already held. before = yesterday's close."""
+    z = _last(_all(symbol, d))
+    if not z:
+        return {"symbol": symbol, "qty": qty, "status": "no trades yet"}
+    return {"symbol": symbol, "qty": qty, "before": before, "price": z[0], "time": z[1], "official_close": z[2],
+            "change_pct": round((z[0] / before - 1) * 100, 2), "result": round((z[0] - before) * qty)}
 
 
 def filings(symbols: list[str], d: date) -> list[dict]:
@@ -71,12 +98,13 @@ def filings(symbols: list[str], d: date) -> list[dict]:
     return [x for x in got if x["symbol"] in symbols]
 
 
-def run(shorts: list[str], longs: list[str], d: date | None = None) -> dict:
+def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[tuple] | None = None) -> dict:
+    hold = hold or []
     d = d or now().date()
     out: dict = {"day": d.isoformat(), "time": now().strftime("%H:%M"), "trading_day": is_trading_day(d)}
     if not out["trading_day"]:
         return out
-    out["filings"] = filings(shorts + longs, d)
+    out["filings"] = filings(shorts + longs + [h[0] for h in hold], d)
     today = d == now().date()
     if today and out["time"] < "09:08":
         return out | {"note": "the market has not opened"}
@@ -91,9 +119,11 @@ def run(shorts: list[str], longs: list[str], d: date | None = None) -> dict:
     out["day_trades"], out["day_trades_net"] = trades, round(sum(t.get("net", 0) for t in trades), 2)
     out["swing"] = [swing(s, d, pre.get(s)) for s in longs]
     out["swing_result"] = sum(t.get("result", 0) for t in out["swing"])
+    out["held"] = [held(s, q, p, d) for s, q, p in hold]
+    out["held_result"] = sum(t.get("result", 0) for t in out["held"])
     try:
-        n = _bars("NIFTY 50", d)
-        out["nifty_from_open_pct"] = round((n[-1][4] / n[0][1] - 1) * 100, 2)
+        n = _all("NIFTY 50", d)
+        out["nifty_from_open_pct"] = round((_last(n)[0] / next(b[1] for b in n if b[0] >= 555) - 1) * 100, 2)
     except Exception:  # noqa: BLE001
         out["nifty_from_open_pct"] = None
     return out

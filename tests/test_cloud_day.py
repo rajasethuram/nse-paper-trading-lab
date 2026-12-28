@@ -80,3 +80,27 @@ def test_a_split_is_not_a_chased_stock(con):
         con.execute("INSERT INTO daily_bars(symbol,date,series,close) VALUES ('SPLIT',?,'EQ',?)", (f"2026-12-{10 + i}", p if i < 3 else p * 2))
     d = date(2026, 12, 16)
     assert c.rise5(con, "UP", d) == 10 and c.rise5(con, "SPLIT", d) is None and c.rise5(con, "NEW", d) is None
+
+
+def test_nifty_comes_from_the_chart_until_nse_publishes_the_index_file(con, monkeypatch):
+    base = int(datetime.fromisoformat(D + "T09:00:00+00:00").timestamp()) * 1000
+    px = {0: 90, 15: 100, 200: 104, 401: 103}                                      # 09:00 pre-open, 09:15, 12:20, 15:41 closing auction
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: [{"time": base + i * 60000, "open": p, "high": p, "low": p, "close": p} for i, p in px.items()])
+    con.execute("INSERT INTO index_bars(name,date,close) VALUES ('Nifty 50',?,99)", (PREV,))
+    c.nifty_from_chart(con, date.fromisoformat(D))
+    row = lambda: tuple(con.execute("SELECT open,high,low,close,prev_close FROM index_bars WHERE date=?", (D,)).fetchone())  # noqa: E731
+    assert row() == (100, 104, 100, 103, 99)
+    con.execute("UPDATE index_bars SET close=1 WHERE date=?", (D,))
+    c.nifty_from_chart(con, date.fromisoformat(D))
+    assert row()[3] == 1                                                           # never over NSE's own file
+
+
+def test_the_day_is_counted_from_the_time_nse_publishes_it(monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(engine, "refresh_holidays", lambda: True)
+    monkeypatch.setattr(c, "start_clean", lambda con: None)
+    monkeypatch.setattr(c, "run", lambda con, upto, days, old: asked.append(upto.isoformat()) or {})
+    for t in ("16:20", "16:40"):
+        monkeypatch.setattr(c, "now", lambda: datetime.fromisoformat(f"2026-12-29T{t}:00+05:30"))
+        c.main(None, None)
+    assert asked == ["2026-12-28", "2026-12-29"]

@@ -43,7 +43,9 @@ def test_stop_and_running_trade(monkeypatch):
 def test_whole_day_and_missing_prices(monkeypatch):
     monkeypatch.setattr(nse_chart, "candles", lambda s, d: [] if s == "BBB" else bars((0, 100), (374, 99)))
     r = v.run(["AAA", "BBB"], ["CCC"], D)
-    assert r["day_trades"][1]["status"] == "no trades yet" and r["swing"][0]["result"] == -500
+    s = r["swing"][0]
+    assert r["day_trades"][1]["status"] == "no trades yet" and s["change_pct"] == -1.0 and s["bought"] > 100
+    assert -700 < s["result"] < -550                                      # 1% down on Rs 50,000, plus slippage and charges
     assert [f["symbol"] for f in r["filings"]] == ["AAA"] and r["day_trades_net"] == r["day_trades"][0]["net"]
     assert v.run(["AAA"], [], date(2026, 12, 27)) == {"day": "2026-12-27", "time": r["time"], "trading_day": False}
 
@@ -52,3 +54,27 @@ def test_money_never_passes_the_limit(monkeypatch):
     monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 99)))
     r = v.run(list("ABCDE"), [], D)
     assert sum(t["qty"] * t["sold"] for t in r["day_trades"]) <= 95_000
+
+
+def test_the_closing_auction_gives_the_final_price(monkeypatch):
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 99), (386, 103)))     # 15:29 at 99, 15:41 at 103
+    r = v.run([], ["CCC"], D, [("DDD", 10, 98.0)])
+    s, h = r["swing"][0], r["held"][0]
+    assert (s["price"], s["time"], s["official_close"]) == (103, "15:41", True)
+    assert (h["result"], h["change_pct"], r["held_result"]) == (50, 5.1, 50) and r["nifty_from_open_pct"] == 3.0
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (200, 99)))
+    r = v.run([], ["CCC"], D, [("DDD", 10, 98.0)])
+    assert not r["swing"][0]["official_close"] and r["held"][0]["time"] == "12:35"
+
+
+def test_swing_is_counted_like_the_momentum_book(con, monkeypatch):
+    from tradelab import momentum_book as m
+    m._ensure(con)
+    con.execute("INSERT INTO daily_bars(symbol,date,series,open,high,low,close,volume,turnover) VALUES ('CCC','2026-12-28','EQ',400,410,390,405,1,1)")
+    con.execute("INSERT INTO mom_orders(decided_on,half,symbol,side,target_value,status) VALUES ('2026-12-24',0,'CCC','BUY',50000,'pending')")
+    m._fill(con, "2026-12-28", {0: 1e6})
+    o = con.execute("SELECT qty, fill_price, charges FROM mom_orders").fetchone()
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: [{"time": T0 + 386 * 60000, "open": 405, "high": 405, "low": 405, "close": 405, "volume": 1}])
+    s = v.swing("CCC", D, 400)
+    assert (s["qty"], s["bought"]) == (o["qty"], o["fill_price"])
+    assert s["result"] == pytest.approx((405 - o["fill_price"]) * o["qty"] - o["charges"], abs=2)
