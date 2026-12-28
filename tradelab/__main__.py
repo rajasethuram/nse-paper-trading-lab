@@ -53,6 +53,8 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=300)
     ap.add_argument("--old", help="cloud-day: private file with the old open swing trades")
     ap.add_argument("--sessions", help="cloud-day: day trades of these dates only, comma separated")
+    ap.add_argument("--short", default="", help="paper-now: today's day trades, comma separated")
+    ap.add_argument("--long", default="", help="paper-now: today's swing buys, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
     ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
@@ -83,6 +85,12 @@ def main() -> None:
         from . import failover
         print(failover.make_key())
         print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
+    elif a.cmd == "paper-now":
+        import json
+
+        from . import live_day
+        names = lambda x: [s.strip().upper() for s in x.split(",") if s.strip()]  # noqa: E731
+        print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None), indent=1, default=str))
     elif a.cmd == "cloud-day":
         from . import cloud_day
         cloud_day.main(a.old, a.sessions)

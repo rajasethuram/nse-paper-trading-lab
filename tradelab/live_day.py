@@ -1,0 +1,99 @@
+"""The running day from NSE's live prices, without a database: morning news, entry check and the result right after the close.
+
+  python -m tradelab paper-now --short HEROMOTORS,IIFL --long CUPID,MCX      (any time from 07:00; --date for an earlier day)
+
+Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10, with
+charges and slippage. The official figures follow in the evening (cloud-day). Paper trading only: nothing here places an order.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, time
+
+from . import charges, day_brain, news
+from .data import nse_chart
+from .market import flat_by, is_trading_day, now, previous_trading_day, round_to_tick
+
+CAPITAL, CASH_KEPT, SWING_EACH = 100_000, 0.05, 50_000
+SHORT = "equity_intraday"
+
+
+def _bars(symbol: str, d: date) -> list[tuple]:
+    """(minute of the day, open, high, low, close) for the market's own hours."""
+    try:
+        rows = nse_chart.candles(symbol, d)
+    except Exception:  # noqa: BLE001
+        return []
+    out = [((c["time"] // 60000) % 1440, c["open"], c["high"], c["low"], c["close"]) for c in rows if c.get("close")]
+    return [b for b in out if 555 <= b[0] < 930]
+
+
+def _clock(m: int) -> str:
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: bool = False) -> dict:
+    """One day trade: sold at the opening price, followed minute by minute."""
+    b = _bars(symbol, d)
+    o = opening or (b[0][1] if b else None)
+    if not o or not b:
+        return {"symbol": symbol, "opening_price": o, "status": "no trades yet"}
+    slip = charges.slippage_pct(SHORT) / 100
+    qty, sold, stop = int(money // o), round(o * (1 - slip), 2), round_to_tick(o * (1 + day_brain.STOP_PCT / 100), "up")
+    end = flat_by(fo_stock)
+    status, price, at = "open", b[-1][4], b[-1][0]
+    for m, op, hi, _, _ in b:
+        if m >= end.hour * 60 + end.minute:
+            status, price, at = "bought back at day end", op, m
+            break
+        if hi >= stop:
+            status, price, at = "stopped", max(op, stop), m
+            break
+    back = round(price * (1 + slip), 2)
+    late = next((x[1] for x in b if x[0] >= 556), None)
+    net = (sold - back) * qty - charges.round_trip(SHORT, sold, back, qty, "SHORT").total if qty else 0.0
+    return {"symbol": symbol, "opening_price": o, "qty": qty, "sold": sold, "stop": stop, "price_0916": late, "status": status,
+            "price": back, "time": _clock(at), "net": round(net, 2)}
+
+
+def swing(symbol: str, d: date, opening: float | None) -> dict:
+    b = _bars(symbol, d)
+    o = opening or (b[0][1] if b else None)
+    if not o or not b:
+        return {"symbol": symbol, "opening_price": o, "status": "no trades yet"}
+    return {"symbol": symbol, "bought": o, "price": b[-1][4], "time": _clock(b[-1][0]), "change_pct": round((b[-1][4] / o - 1) * 100, 2),
+            "result": round((b[-1][4] - o) * int(SWING_EACH // o))}
+
+
+def filings(symbols: list[str], d: date) -> list[dict]:
+    """What these companies told the exchange since the last close."""
+    since = datetime.combine(previous_trading_day(d), time(15, 30))
+    got = news.overnight_filings(since, min(datetime.combine(d, time(23, 59)), now().replace(tzinfo=None)))
+    return [x for x in got if x["symbol"] in symbols]
+
+
+def run(shorts: list[str], longs: list[str], d: date | None = None) -> dict:
+    d = d or now().date()
+    out: dict = {"day": d.isoformat(), "time": now().strftime("%H:%M"), "trading_day": is_trading_day(d)}
+    if not out["trading_day"]:
+        return out
+    out["filings"] = filings(shorts + longs, d)
+    today = d == now().date()
+    if today and out["time"] < "09:08":
+        return out | {"note": "the market has not opened"}
+    pre = {s: q["iep"] for s, q in news.preopen("ALL").items() if q.get("iep")} if today else {}
+    out["pre_open"] = {s: pre.get(s) for s in shorts + longs} if pre else "not available, first trade used"
+    fo = set(news.preopen("FO"))
+    left, trades = CAPITAL * (1 - CASH_KEPT), []
+    for s in shorts:
+        t = short(s, d, pre.get(s), min(CAPITAL / day_brain.NAMES, left), s in fo)
+        left -= t.get("qty", 0) * t.get("sold", 0)
+        trades.append(t)
+    out["day_trades"], out["day_trades_net"] = trades, round(sum(t.get("net", 0) for t in trades), 2)
+    out["swing"] = [swing(s, d, pre.get(s)) for s in longs]
+    out["swing_result"] = sum(t.get("result", 0) for t in out["swing"])
+    try:
+        n = _bars("NIFTY 50", d)
+        out["nifty_from_open_pct"] = round((n[-1][4] / n[0][1] - 1) * 100, 2)
+    except Exception:  # noqa: BLE001
+        out["nifty_from_open_pct"] = None
+    return out

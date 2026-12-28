@@ -225,6 +225,8 @@ BUILT = [
     ["28 Dec", "Crowd trap: our own rule, on trial", "When the brain sells a stock that the crowd pushed up 8% in five days, it earned about twice as much per trade. Double money on those is recorded beside the normal trades."],
     ["28 Dec", "Get out at once, or turn the trade round?", "Tested minute by minute and on six years of prices: both made less than holding with a 3% stop."],
     ["28 Dec", "How to get the opening price", "Selling late loses almost half the profit, and waiting for a better price did not clearly help. The order has to go in before the open, between 9:00 and 9:05."],
+    ["29 Dec", "Live day", "Each trading day: news and plan before the open, a check of the entries just after 9:15, and the result right after the close."],
+    ["29 Dec", "What a minute costs", "Entering one minute late cost almost half the profit. A minute late at the stop or the exit cost little."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]

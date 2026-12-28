@@ -13,7 +13,7 @@ import json
 import sqlite3
 from datetime import date, timedelta
 
-from . import day_brain, engine, momentum_book, paper
+from . import day_brain, engine, momentum_book, news, paper
 from .data import store
 from .db import kv_get, kv_set, log
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -89,7 +89,7 @@ def day_trades(con: sqlite3.Connection, d: date) -> dict:
             n += 1
     syms = [r[0] for r in con.execute("SELECT symbol FROM trades WHERE setup=? AND session_date=?", (day_brain.SETUP, ds))]
     engine.fetch_bars(con, d, syms)
-    cas = store.fo_underlyings(con)
+    cas = set(store.fo_underlyings(con)) or set(news.preopen("FO"))          # F&O stocks have to be closed earlier
     for s in syms:
         bars = engine._bars_df(con, s, d)
         if not bars.empty:
