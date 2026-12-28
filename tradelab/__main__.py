@@ -86,8 +86,6 @@ def main() -> None:
         print(failover.make_key())
         print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
     elif a.cmd == "paper-now":
-        import json
-
         from . import live_day
         names = lambda x: [s.strip().upper() for s in x.split(",") if s.strip()]  # noqa: E731
         print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None), indent=1, default=str))
