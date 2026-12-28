@@ -21,6 +21,15 @@ Average result a trade after charges:
 | Take profit at +0.5% | −0.13% | +0.28% (82% won) |
 | Take profit at +1% | +0.01% | +0.44% (76% won) |
 
+**Correction, same evening.** The table holds without any stop, and takes profit at the close of the minute, which is often better than
+the target price. With the live rule's 3% stop, and a profit order filled exactly at its price, the brain's 76 shorts of ₹25,000 made:
+
+| | Won | Average win | Average loss | ₹ a day |
+|---|---|---|---|---|
+| Live rule: 3% stop, out at 15:05 | 62% | ₹488 | ₹408 | **585** |
+| Take profit at +0.5% | 83% | ₹88 | ₹511 | −58 |
+| Take profit at +1% | 79% | ₹206 | ₹479 | 248 |
+
 On 2021–26 daily prices, turning round after a 1% move against us lost 0.05% (UP calls), 0.10% (DOWN calls) and 0.29% (the brain's
 shorts) a trade after charges. A small first loss is mostly noise, so leaving early locks it in.
 
