@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from . import momentum_book, scoreboard
+from . import minutes, momentum_book, scoreboard
 from .config import settings
 from .db import kv_get
 from .journal import CAUSE_WORDS
@@ -172,7 +172,7 @@ def build(con: sqlite3.Connection) -> dict:
             "switched_off": sorted(set(settings().get("swing", {}).get("disabled_setups", []))
                                    | {k for k, v in status.items() if v == "disabled"}),
             "health": health(con), "test": scoreboard.build(con, every), "goal": goal(con, new_day), "day_test": DAY_TEST, "lessons": lessons(day, swing, closed),
-            "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "breaks": break_tests(), "plan": PLAN, "quiz": QUIZ}
+            "built": BUILT, "found_wrong": FOUND_WRONG, "learned": LEARNED, "breaks": break_tests(), "minutes": minutes.status(), "plan": PLAN, "quiz": QUIZ}
 
 
 def break_tests() -> dict | None:
@@ -218,12 +218,15 @@ BUILT = [
     ["27 Dec", "6-month scoreboard, F&O test", "Pass or fail rules written before the first trade. 108 F&O methods tested on real option prices: none passed, so none trades."],
     ["28 Dec", "Calm momentum trial", "Same method without the wildest third of stocks, and half in cash while Nifty is weak. In tests it fell 23% instead of 39%. Runs beside the main book."],
     ["28 Dec", "Break-it simulator", "Past years replayed through the real code while phones die, prices are wrong and markets crash. Found and fixed six faults."],
+    ["28 Dec", "Neural brain tested", "On the same data it made no more than our brain and fell twice as far, so our brain stays."],
+    ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
     ["The phone never restarted trading after a stop", "Its check always found itself and thought trading was running.", "The check now looks only for the real program."],
     ["The phone never ran the evening job", "Swing trades and learning needed the Mac to be awake.", "The phone runs it at 7:20 pm if the Mac has not."],
+    ["Swing trades were twice the planned size", "₹2 lakh went into one stock instead of ₹1 lakh, so one bad stock hurt twice as much.", "The limit is now 5% of the swing book: ₹1 lakh."],
     ["The swing '4 rules' result was luck", "It was tested on every third day. On every day it only broke even.", "Tests now use every day, and every possible start day."],
 ]
 LEARNED = [                               # general lessons only: this file is public, the owner's own numbers come from the device
@@ -244,6 +247,7 @@ PLAN = [
     ["now", "Day trades: paper trial of the 452-formula brain, 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
     ["now", "Swing trades: collect 30+ trades for each method"],
     ["next", "Look for a second proven method that earns when momentum falls"],
+    ["now", "Save 1-minute prices of 200 stocks every day. After about 250 days, test a minute-by-minute brain"],
     ["next", "Limit how much sits in one sector"],
     ["later", "Real money: only a method that passes the 6-month test, starting with about ₹25,000, and only you place orders"],
 ]

@@ -296,9 +296,9 @@ def test_swing_budget_and_minimum_size():
     full = Account(capital=1_000_000, cash_free=55_000, open_risk=0, today_realised=0, today_open_risk=0,
                    entries_today=0, swing_value=945_000)
     assert size(sig, 100.0, full) == 0                 # only Rs 5,000 usable after the 5% buffer: below Rs 20,000 minimum
-    room = Account(capital=1_000_000, cash_free=800_000, open_risk=0, today_realised=0, today_open_risk=0,
+    room = Account(capital=2_000_000, cash_free=1_800_000, open_risk=0, today_realised=0, today_open_risk=0,
                    entries_today=0, swing_value=200_000)
-    assert size(sig, 100.0, room) == 1000              # 10% cap (Rs 1L) still applies
+    assert size(sig, 100.0, room) == 1000              # 5% of the Rs 20 lakh swing book: Rs 1 lakh in one stock
 
 
 def test_market_mood_cuts_entry_caps_and_money():

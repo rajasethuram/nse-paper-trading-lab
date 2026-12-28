@@ -67,6 +67,10 @@ def main() -> None:
         print("database ready")
     elif a.cmd == "backfill":
         engine.backfill(a.days, a.fo_days)
+        if a.days <= 10:                        # the daily 18:30 job, not the first big download
+            from . import minutes
+            with session() as con:
+                print("minute prices saved:", minutes.catch_up(con))
     elif a.cmd == "backfill-extras":
         engine.backfill_extras(a.days)
     elif a.cmd == "failover":

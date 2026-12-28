@@ -16,7 +16,8 @@ intraday_leverage = 1.0            # 1 = no borrowed money: intraday positions u
 max_drawdown_pct = 10.0            # equity 10% below start -> no new trades until reviewed (losing streak brake)
 max_swing_pct = 100.0             # swing has its own book now (swing_capital)
 min_position_value = 20000         # skip trades smaller than Rs 20,000: charges eat tiny positions
-max_position_pct = 10.0            # one position <= 10% of capital (Rs 1L): room for ~9 stocks at once, no leverage
+max_position_pct = 5.0             # one position <= 5% of the Rs 20 lakh swing book = Rs 1 lakh (was 10% = Rs 2 lakh until 28 Dec 2026:
+                                   # a leftover from the Rs 10 lakh book; a stock that fell 20% in a day cost twice what it should)
 volatility_cap_pct = 2.0           # Varsity % volatility sizing: shares <= capital x 2% / ATR14
 breakeven_after_r = 1.0            # move the stop to entry once a close is >= 1R in profit (0 = off)
 cash_buffer_pct = 5.0              # never use the last 5% of cash
