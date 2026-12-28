@@ -78,3 +78,12 @@ def test_swing_is_counted_like_the_momentum_book(con, monkeypatch):
     s = v.swing("CCC", D, 400)
     assert (s["qty"], s["bought"]) == (o["qty"], o["fill_price"])
     assert s["result"] == pytest.approx((405 - o["fill_price"]) * o["qty"] - o["charges"], abs=2)
+
+
+def test_our_calls_against_the_close_before(monkeypatch):
+    now_, before = {"A": 103, "B": 99, "C": 98, "D": 50}, {"A": 100, "B": 100, "C": 100, "D": 100}
+    monkeypatch.setattr(v, "previous_trading_day", lambda d: date(2026, 12, 24))
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 1), (386, (now_ if d == D else before)[s])) if s in now_ else [])
+    r = v.run([], [], D, up=["A", "B"], down=["C", "D", "GONE"])["calls"]
+    assert (r["right"], r["of"]) == (2, 3) and [c.get("hit") for c in r["list"]] == [True, False, True, None, None]
+    assert "calls" not in v.run([], [], D)

@@ -4,7 +4,7 @@
 
 Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10,
 swing buys are filled at the opening price, both with charges and slippage. --hold shows the day's gain of stocks already held
-(shares and yesterday's close). From 15:41 NSE shows the official closing price, so the swing figures are final then. The books
+(shares and yesterday's close), --up and --down score our 20 calls. From 15:41 NSE shows the official closing price, so the swing figures are final then. The books
 themselves are written later from NSE's daily file (cloud-day). Paper trading only: nothing here places an order.
 """
 from __future__ import annotations
@@ -91,6 +91,20 @@ def held(symbol: str, qty: int, before: float, d: date) -> dict:
             "change_pct": round((z[0] / before - 1) * 100, 2), "result": round((z[0] - before) * qty)}
 
 
+def calls(up: list[str], down: list[str], d: date) -> dict:
+    """Our UP and DOWN calls: last price against the close of the session before (both days end with the official close)."""
+    before, out = previous_trading_day(d), []
+    for s, side in [(s, "UP") for s in up] + [(s, "DOWN") for s in down]:
+        a, b = _last(_all(s, d)), _last(_all(s, before))
+        m = (a[0] / b[0] - 1) * 100 if a and b else None
+        if m is None or abs(m) >= 21:                                          # no price, or a split
+            out.append({"symbol": s, "call": side, "status": "not counted"})
+        else:
+            out.append({"symbol": s, "call": side, "move_pct": round(m, 2), "hit": m > 0 if side == "UP" else m < 0, "official_close": a[2]})
+    n = [c for c in out if "hit" in c]
+    return {"right": sum(c["hit"] for c in n), "of": len(n), "list": out}
+
+
 def filings(symbols: list[str], d: date) -> list[dict]:
     """What these companies told the exchange since the last close."""
     since = datetime.combine(previous_trading_day(d), time(15, 30))
@@ -98,7 +112,8 @@ def filings(symbols: list[str], d: date) -> list[dict]:
     return [x for x in got if x["symbol"] in symbols]
 
 
-def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[tuple] | None = None) -> dict:
+def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[tuple] | None = None, up: list[str] | None = None,
+        down: list[str] | None = None) -> dict:
     hold = hold or []
     d = d or now().date()
     out: dict = {"day": d.isoformat(), "time": now().strftime("%H:%M"), "trading_day": is_trading_day(d)}
@@ -121,6 +136,8 @@ def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[t
     out["swing_result"] = sum(t.get("result", 0) for t in out["swing"])
     out["held"] = [held(s, q, p, d) for s, q, p in hold]
     out["held_result"] = sum(t.get("result", 0) for t in out["held"])
+    if up or down:
+        out["calls"] = calls(up or [], down or [], d)
     try:
         n = _all("NIFTY 50", d)
         out["nifty_from_open_pct"] = round((_last(n)[0] / next(b[1] for b in n if b[0] >= 555) - 1) * 100, 2)
