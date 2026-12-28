@@ -21,6 +21,7 @@ from .market import is_trading_day, next_trading_day, now, previous_trading_day
 START = date(2026, 12, 28)
 HISTORY = day_brain.WINDOW + 5
 MARK = "cloud_day_root"
+CHASED = 8.0                             # % risen in 5 sessions: a stock the crowd has chased (research/why_calls_lost_2026-12-28.md)
 
 
 def start_clean(con: sqlite3.Connection) -> None:
@@ -49,6 +50,21 @@ def load_prices(con: sqlite3.Connection, days: list[date]) -> list[str]:
         con.commit()
     momentum_book.fill_history(con, START, need=HISTORY, max_days=HISTORY + 20)
     return missing
+
+
+def rise5(con: sqlite3.Connection, symbol: str, d: date) -> float | None:
+    """% change over the 5 sessions before d. None when unknown, or so large that it is a split and not a move."""
+    c = [r[0] for r in con.execute("SELECT close FROM daily_bars WHERE symbol=? AND series='EQ' AND date<? ORDER BY date DESC LIMIT 6",
+                                   (symbol, d.isoformat()))]
+    if len(c) < 6 or not c[5] or any(abs(a / b - 1) > .25 for a, b in zip(c, c[1:])):
+        return None
+    return round((c[0] / c[5] - 1) * 100, 2)
+
+
+def trap_net(trades: list[dict]) -> float:
+    """The same trades and the same total money, with a double share on chased stocks. Side record only."""
+    w = [2 if (t["rise5"] or 0) >= CHASED else 1 for t in trades]
+    return round(sum((t["net"] or 0) * x for t, x in zip(trades, w)) * len(w) / max(sum(w), 1), 2)
 
 
 def day_trades(con: sqlite3.Connection, d: date) -> dict:
@@ -84,9 +100,9 @@ def day_trades(con: sqlite3.Connection, d: date) -> dict:
         b = engine._bars_df(con, t["symbol"], d)
         late = b[b["dt"].dt.strftime("%H:%M") == "09:16"] if not b.empty else b
         out.append({"symbol": t["symbol"], "qty": t["qty"], "sold": t["entry_price"], "bought": t["exit_price"],
-                    "time": (t["exit_time"] or "")[11:16], "why": t["exit_reason"], "net": t["net_pnl"],
+                    "time": (t["exit_time"] or "")[11:16], "why": t["exit_reason"], "net": t["net_pnl"], "rise5": rise5(con, t["symbol"], d),
                     "price_0916": float(late["open"].iloc[0]) if len(late) else None})
-    return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2)}
+    return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2), "crowd_trap_net": trap_net(out)}
 
 
 def score_calls(con: sqlite3.Connection, d: date) -> dict:
@@ -146,6 +162,7 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
         out["old_swing"] = old_swing(con, old, good[-1])
     nxt = next_trading_day(good[-1])
     out["next_picks"] = day_brain.pick(con, nxt)
+    out["next_picks"]["rise5"] = {s: rise5(con, s, nxt) for s, _ in out["next_picks"].get("picks", [])}
     log(con, "info", "cloud", f"cloud day finished up to {good[-1]}")
     con.commit()
     return out

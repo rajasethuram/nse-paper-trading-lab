@@ -222,6 +222,8 @@ BUILT = [
     ["28 Dec", "Runs without phone or laptop", "The paper day is worked out in the cloud every evening from NSE's own prices, with the same rules."],
     ["28 Dec", "Our own system: two engines", "Half day-trade brain, half momentum swing. They tend to win at different times: in tests 65 to 88% of months ended in profit, depending on the opening prices we get."],
     ["28 Dec", "Mistake brain tested", "A second brain that learned from 29,520 of our own past calls made less than the first one, so it does not trade."],
+    ["28 Dec", "Crowd trap: our own rule, on trial", "When the brain sells a stock that the crowd pushed up 8% in five days, it earned about twice as much per trade. Double money on those is recorded beside the normal trades."],
+    ["28 Dec", "Get out at once, or turn the trade round?", "Tested minute by minute and on six years of prices: both made less than holding with a 3% stop."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]

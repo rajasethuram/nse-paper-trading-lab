@@ -65,3 +65,17 @@ def test_calls_are_scored_on_official_closes(lab, monkeypatch):
     monkeypatch.setattr(day_brain, "pick", lambda con, d: {"calls": {"up": ["AAA"], "down": ["BBB", "GONE"]}})
     r = c.score_calls(lab, date.fromisoformat(D))
     assert r["hits"] == {"UP": "0/1", "DOWN": "1/1"} and r["calls"][0]["move_pct"] == -2
+
+
+def test_crowd_trap_keeps_the_same_total_money():
+    t = [{"net": 100, "rise5": 10}, {"net": -50, "rise5": 1}, {"net": 30, "rise5": None}, {"net": 0, "rise5": -9}]
+    assert c.trap_net(t) == pytest.approx((200 - 50 + 30) * 4 / 5) and c.trap_net([]) == 0
+    assert c.trap_net([{"net": 7, "rise5": 9}] * 4) == 28
+
+
+def test_a_split_is_not_a_chased_stock(con):
+    for i, p in enumerate([100, 101, 102, 103, 104, 110]):
+        con.execute("INSERT INTO daily_bars(symbol,date,series,close) VALUES ('UP',?,'EQ',?)", (f"2026-12-{10 + i}", p))
+        con.execute("INSERT INTO daily_bars(symbol,date,series,close) VALUES ('SPLIT',?,'EQ',?)", (f"2026-12-{10 + i}", p if i < 3 else p * 2))
+    d = date(2026, 12, 16)
+    assert c.rise5(con, "UP", d) == 10 and c.rise5(con, "SPLIT", d) is None and c.rise5(con, "NEW", d) is None
