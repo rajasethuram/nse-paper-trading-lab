@@ -538,6 +538,7 @@ section{scroll-margin-top:240px}
   <div class="card c12"><h2>Our paper money</h2><div id="st-books"></div></div>
   <div class="card c6"><h2>Where we made profit</h2><div id="st-best"></div></div>
   <div class="card c6"><h2>Where we lost</h2><div id="st-worst"></div></div>
+  <div class="card c12"><h2>Where the money went</h2><div id="st-money"></div></div>
   <div class="card c12"><h2>Profit and loss, day by day</h2><div id="st-days"></div></div>
   <div class="card c6"><h2>By method</h2><div id="st-methods"></div></div>
   <div class="card c6"><h2>Why trades lost</h2><div id="st-why"></div></div>
@@ -2028,6 +2029,13 @@ async function loadStory(){
     ["Closed trades",b=>b.trades],["Won",b=>b.won],["Still open",b=>b.open]], s.books);
   const list = (rows,none) => rows.length ? table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc(r.exit_time?fdate(r.exit_time.slice(0,10)):"")}</div>`],["Method",r=>r.setup==="momentum"?"Momentum":nice(r.setup)],["Result",r=>stMoney(r.net_pnl)]],rows) : `<div class="empty">${none}</div>`;
   $("st-best").innerHTML = list(s.best,"No winning trade yet."); $("st-worst").innerHTML = list(s.worst,"No losing trade yet.");
+  get("/api/where-money").then(m=>{
+    const names = {"day trades":"Day trades","swing":"Swing (momentum)","swing, calm":"Swing, calm trial","older swing":"Swing, older rules"}, rows = Object.keys(names).filter(k=>m[k]).map(k=>({name:names[k],...m[k]}));
+    const part = (t,k) => [t, r=>stMoney(Math.round(r.parts[k]))], cols = [part("Whole market","market"),part("Its industry","industry"),part("The stock itself","stock"),part("Stop-loss or exit time","exit"),part("Worse price than planned","slippage"),part("Charges","charges")];
+    const bad = rows.flatMap(r=>r.list.filter(x=>x.net<0).map(x=>({...x,book:r.name}))).sort((a,b)=>a.net-b.net).slice(0,10);
+    $("st-money").innerHTML = !rows.length ? '<div class="empty">Nothing to split yet.</div>' : `<p class="sub" style="margin-top:0">Every result cut into its causes. The parts add up to the result. Prices of ${esc(fdate(m.day))}.</p>` + table([["Book",r=>`<b>${esc(r.name)}</b><div class="sub">${r.won} of ${r.trades} in profit</div>`],["Result",r=>stMoney(Math.round(r.net))],...cols],rows)
+      + (bad.length ? `<h3 style="margin:18px 0 6px">The biggest losers</h3>` + table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc(r.book)}</div>`],["Result",r=>stMoney(Math.round(r.net))],["Main cause",r=>esc(r.why)],...cols],bad) : "");
+  }).catch(()=>{ $("st-money").innerHTML = '<div class="empty">Not available right now.</div>'; });
   const mx = Math.max(1,...s.days.map(d=>Math.abs(d.net)));
   $("st-days").innerHTML = s.days.length ? s.days.map(d=>`<div style="display:grid;grid-template-columns:92px 1fr 96px;gap:10px;align-items:center;padding:5px 0"><span class="sub">${esc(fdate(d.name))}</span>
     <span style="position:relative;height:14px;background:linear-gradient(#3a3f49,#3a3f49) center/1px 100% no-repeat"><i style="position:absolute;top:0;bottom:0;border-radius:3px;${d.net>=0?"left":"right"}:50%;width:${Math.abs(d.net)/mx*50}%;background:${d.net>=0?"var(--up)":"var(--down)"}"></i></span>
@@ -2066,7 +2074,7 @@ async function loadMomentum(){
   document.getElementById("mo-next-sub").textContent = nx.map(([h,n])=>`half ${+h+1}: in ${Math.max(0,n)}`).join(" · ");
   document.getElementById("mo-pos").innerHTML = v.positions.length ? table([["Stock",p=>`<a href="#chart/${encodeURIComponent(p.symbol)}"><b>${esc(p.symbol)}</b></a>`],["Half",p=>+p.half+1],
     ["Bought",p=>esc(fdate(p.opened))],["Qty",p=>p.qty],["Buy price",p=>inr(p.avg_price,2)],["Now",p=>inr(p.close,2)],["Value",p=>inr(p.value)],
-    ["Profit / loss",p=>`<span class="${sign(p.pnl)}">${inr(p.pnl)}</span>`]], v.positions) : '<div class="empty">No holdings yet: the first buys are decided at the next evening run and bought at the next day's close.</div>';
+    ["Profit / loss",p=>`<span class="${sign(p.pnl)}">${inr(p.pnl)}</span>`]], v.positions) : '<div class="empty">No holdings yet: the first buys are decided at the next evening run and bought at the close of the next day.</div>';
   document.getElementById("mo-ord").innerHTML = v.orders.length ? table([["Decided",o=>esc(fdate(o.decided_on))],["Half",o=>+o.half+1],["Stock",o=>`<b>${esc(o.symbol)}</b>`],
     ["Side",o=>o.side==="BUY"?'<span class="up">buy</span>':'<span class="down">sell</span>'],["Filled",o=>o.fill_date?esc(fdate(o.fill_date)):"—"],["Price",o=>o.fill_price?inr(o.fill_price,2):"—"],
     ["Why",o=>`<div style="min-width:170px">${esc(o.note||"")}</div>`],["Qty",o=>o.qty??"—"],["Charges",o=>o.charges!=null?inr(o.charges):"—"],["Profit / loss",o=>o.pnl!=null?`<span class="${sign(o.pnl)}">${inr(o.pnl)}</span>`:"—"],["Status",o=>esc(o.status)]], v.orders) : '<div class="empty">No orders yet.</div>';

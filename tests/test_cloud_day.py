@@ -120,7 +120,7 @@ def test_the_day_is_counted_from_the_time_nse_publishes_it(monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(engine, "refresh_holidays", lambda: True)
     monkeypatch.setattr(c, "start_clean", lambda con: None)
-    monkeypatch.setattr(c, "run", lambda con, upto, days, old, plan: asked.append(upto.isoformat()) or {})
+    monkeypatch.setattr(c, "run", lambda con, upto, days, old, plan, look_up: asked.append(upto.isoformat()) or {})
     for t in ("16:20", "16:40"):
         monkeypatch.setattr(c, "now", lambda: datetime.fromisoformat(f"2026-12-29T{t}:00+05:30"))
         c.main(None, None)

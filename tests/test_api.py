@@ -15,10 +15,30 @@ def test_dashboard_endpoints_respond_on_empty_db():
 
 def test_new_views_respond_and_pwa_files_served():
     c = TestClient(app)
-    for u in ("/api/calls", "/api/fno/desk", "/api/lab", "/manifest.json", "/sw.js", "/icon.svg"):
+    for u in ("/api/calls", "/api/where-money", "/api/fno/desk", "/api/lab", "/manifest.json", "/sw.js", "/icon.svg"):
         assert c.get(u).status_code == 200, u
     assert c.get("/api/search?q=RELI").status_code == 200
     assert "error" in c.get("/api/profile/NOSUCH?online=false").json()
+
+
+def test_the_page_has_no_script_error(tmp_path):
+    """One stray quote in a text stops the whole website (this happened on 29 Dec 2026)."""
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    import tradelab
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    page = (Path(tradelab.__file__).parent / "web" / "index.html").read_text()
+    for i, m in enumerate(re.finditer(r"<script>(.*?)</script>", page, re.S)):
+        f = tmp_path / f"{i}.js"
+        f.write_text(m.group(1))
+        r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stderr[:600]
 
 
 def test_lan_token_blocks_other_hosts(monkeypatch):

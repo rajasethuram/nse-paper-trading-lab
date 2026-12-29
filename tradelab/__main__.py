@@ -19,6 +19,7 @@
   cloud-seed               write the private state store from this database (once; see cloud.py)
   cloud-picks [--date D]   before the open: the day trades and calls with reasons (prices, futures, delivery, news)
   cloud-day [--old F] [--sessions D,D]  the paper day worked out from NSE prices in an empty folder: no phone or laptop needed
+  where-money [--date]     every result split into market, industry, stock, exit, slippage and charges, with news, insiders and business of the losers
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
   archive [--date]         save 1-minute bars for the watchlist
@@ -107,6 +108,9 @@ def main() -> None:
         from . import cloud
         res = cloud.seed() if a.cmd == "cloud-seed" else cloud.run(_d(a.date) if a.date else None)
         print(json.dumps(res, indent=1, default=str))
+    elif a.cmd == "where-money":
+        from . import autopsy
+        autopsy.main(a.date)
     elif a.cmd == "sync-in":
         from . import failover
         print(f"imported {failover.sync_in(_d(a.date))} rows" if failover.enabled() else "failover not configured")

@@ -514,6 +514,15 @@ def api_momentum_book():
         return {**momentum_book.view(con), "calm": momentum_book.view(con, "calm")}
 
 
+@app.get("/api/where-money")
+def api_where_money() -> dict:
+    """Every result split into market, industry, stock, exit, slippage and charges: the last session's day trades, and swing at its close."""
+    from . import autopsy
+    with session() as con:
+        d = con.execute("SELECT MAX(date) FROM daily_bars").fetchone()[0]
+        return autopsy.report(con, d, plan_money=autopsy.plan_money()) if d else {}
+
+
 @app.get("/api/story")
 def api_story() -> dict:
     from . import story

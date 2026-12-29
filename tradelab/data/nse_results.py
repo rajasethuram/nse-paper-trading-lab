@@ -60,7 +60,7 @@ def _figures(xbrl_url: str) -> dict:
     f = _cache(re.sub(r"[^A-Za-z0-9_.]", "_", xbrl_url.rsplit("/", 1)[-1]) + ".json")
     if f.exists():
         return json.loads(f.read_text())
-    x = shared().get(xbrl_url).text
+    x = shared().get(re.sub(r"^https?://[a-z]*archives\.nseindia\.(in|com)", "https://nsearchives.nseindia.com", xbrl_url)).text     # one of NSE's names for the same files
     vals = {}
     for k, tag in TAGS.items():
         m = re.search(rf'<[A-Za-z\-]+:{tag}\b[^>]*contextRef="OneD"[^>]*>([^<]+)<', x)
@@ -93,5 +93,5 @@ def quarterly(symbol: str, n: int = 8) -> list[dict]:
         p = idx.get(y)
         for k in ("revenue_cr", "profit_cr"):
             a, b = r.get(k), (p or {}).get(k)
-            r[k.replace("_cr", "_yoy_pct")] = round((a / b - 1) * 100, 1) if a is not None and b else None
+            r[k.replace("_cr", "_yoy_pct")] = round((a / b - 1) * 100, 1) if a is not None and b and b > 0 else None      # a loss the year before has no %
     return rows[:n]

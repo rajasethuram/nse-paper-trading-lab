@@ -14,7 +14,7 @@ import json
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from . import day_brain, day_facts, engine, momentum_book, news, paper, why
+from . import autopsy, day_brain, day_facts, engine, momentum_book, news, paper, why
 from .data import nse_chart, store
 from .db import kv_get, kv_set, log
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -193,7 +193,7 @@ def picks(con: sqlite3.Connection, d: date) -> dict:
     return got
 
 
-def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old: list[dict] | None = None, plan: dict | None = None) -> dict:
+def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old: list[dict] | None = None, plan: dict | None = None, look_up: bool = False) -> dict:
     """plan: {"short": [...], "up": [...], "down": [...]} as written down before the open of the newest day in `days`."""
     plan = plan or {}
     all_days = sessions(upto)
@@ -219,6 +219,8 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
                                                                       or o["fill_date"] == good[-1].isoformat()]}
     if old:
         out["old_swing"] = old_swing(con, old, good[-1])
+    late = {t["symbol"]: t["price_0916"] for t in (out["day_trades"] or [{"trades": []}])[-1]["trades"] if t["price_0916"]}
+    out["where_money_went"] = autopsy.report(con, good[-1], late, look_up=look_up, plan_money=autopsy.plan_money())
     out["next_day"] = next_trading_day(good[-1]).isoformat()          # its day trades are chosen in the morning: `cloud-picks`
     log(con, "info", "cloud", f"cloud day finished up to {good[-1]}")
     con.commit()
@@ -242,5 +244,5 @@ def main(old_file: str | None, days: str | None, plan: dict | None = None) -> No
     old = json.loads(open(old_file).read()) if old_file else None
     with session() as con:
         start_clean(con)
-        print(json.dumps(run(con, upto, [date.fromisoformat(x) for x in days.split(",")] if days else None, old, plan),
+        print(json.dumps(run(con, upto, [date.fromisoformat(x) for x in days.split(",")] if days else None, old, plan, look_up=True),
                          indent=1, default=str))
