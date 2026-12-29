@@ -81,6 +81,7 @@ summary{cursor:pointer;list-style:none;min-height:44px}summary::-webkit-details-
 footer.in{margin:52px auto 30px;border-top:1px solid var(--line);padding-top:14px}
 @media(min-width:760px){.wide{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols{height:250px}nav a{flex:none;padding:0 20px}.day>summary{grid-template-columns:18em 1fr auto}.day>summary .say{grid-column:2;grid-row:1}.day>summary .r{grid-column:3}}
 @media(max-width:600px){table{font-size:15px}}
+@media(max-width:350px){table{font-size:14px}}
 </style>
 </head>
 <body>
@@ -99,6 +100,7 @@ const num = (v, dec = 0) => Math.abs(v).toLocaleString("en-IN", {minimumFraction
 const rs = v => v == null ? "" : (Math.round(v) < 0 ? "−" : "") + "₹" + num(Math.round(v));
 const pm = v => v == null ? "" : !Math.round(v) ? "₹0" : `<span class="${v < 0 ? "dn" : "up"}">${Math.round(v) < 0 ? "−" : "+"}₹${num(Math.round(v))}</span>`;
 const px = v => v == null ? "" : "₹" + num(v, 2);
+const px0 = v => v == null ? "" : "₹" + num(v, Math.abs(v) < 1000 ? 2 : 0);      // short, for the four columns of a small phone
 const pct = v => v == null ? "" : (v < 0 ? "−" : "+") + num(v, 1) + "%";
 const M = "January February March April May June July August September October November December".split(" ");
 const W = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ");
@@ -210,7 +212,7 @@ function swing() {
     <li>From 31 December a quarter of the money is always in a gold fund. Money that is not needed waits in an overnight fund and earns about 5% a year.</li></ul></section>
     <section><h2>What 20 years of prices say</h2><p>After all charges this made 21.8% a year from 2007 to 2026. The older rule made 15.2%.</p><p>The worst fall on the way was 31%. Without gold it was 44%, with the older rule 77%.</p><p>79 of 100 half-years ended in profit. 49 of 100 trades won, the average win was 2.3 times the average loss.</p><p>Gold did very well in these 20 years. If it stands still from now on, this makes about 4 points a year less.</p></section></div>
     ${next ? `<h2>What changes on ${long(next.day)}</h2>${next.plan.swing?.length ? "" : `<p>No orders for this book${next.day === "2026-12-30" ? ". That evening the new rule makes its first list, traded on 31 December" : ""}.</p>`}${next.plan.swing?.length ? planned({plan: {swing: next.plan.swing, trades: []}}).replace(/^<p>.*?<\/p>/, "") : ""}` : ""}
-    <h2>What we hold now</h2><p class="mute">Under each name: how much it had risen in a year when we bought it, and its rank among the 200.</p><table><thead><tr><th>Stock</th><th class="n">Bought</th><th class="n">Now</th><th class="n">Result</th></tr></thead><tbody>${h.map(x => `<tr><td>${esc(x.s)}<small>${esc(reason(x.why))}</small></td><td class="n">${px(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}${f.map(x => `<tr><td>${name(x.s)}<small>${x.fund === "gold" ? "A quarter of the money, against bad years" : "Money that is not needed now"}</small></td><td class="n">${px(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}</tbody></table>
+    <h2>What we hold now</h2><p class="mute">Under each name: how much it had risen in a year when we bought it, and its rank among the 200.</p><table><thead><tr><th>Stock</th><th class="n">Bought</th><th class="n">Now</th><th class="n">Result</th></tr></thead><tbody>${h.map(x => `<tr><td>${esc(x.s)}<small>${esc(reason(x.why))}</small></td><td class="n">${px0(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px0(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}${f.map(x => `<tr><td>${name(x.s)}<small>${x.fund === "gold" ? "A quarter of the money, against bad years" : "Money that is not needed now"}</small></td><td class="n">${px0(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px0(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}</tbody></table>
     <h2>The old swing trades: ${pm(OLD.reduce((a, x) => a + (x.pnl || 0), 0))}</h2><p>Bought from 7 to 14 December by three chart rules. A test of 10 years showed that they had no edge, so they are switched off.</p>
     <ul class="rows">${OLD.map(x => { const l = DAYS.flatMap(d => d.loss || []).find(y => y.b === "old" && y.s === x.s); return row(`${esc(x.s)} ${x.state === "open" ? '<span class="tag">still open</span>' : ""}`, pm(x.pnl), [
       x.buy ? `Bought ${short(x.bought)} at ${px(x.buy)}, ${x.state === "open" ? "last price" : "sold " + short(x.sold) + " at"} ${px(x.px)}, ${many(x.q, "share")}` : `Sold ${short(x.sold)}`, l ? esc(l.say || l.why) : x.state === "open" ? "Sold at the open on 30 December" : esc(x.why), l?.learn ? "What we changed: " + esc(l.learn) : ""]); }).join("")}</ul>`;
