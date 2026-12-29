@@ -2,7 +2,8 @@
 
 The rules were written on 27 December 2026, before the first trade, and must not be loosened during the test.
 From 30 December (day 3) the day trades come from the brain with two learners, and stocks that brokers do not let us sell short are left out; the rules
-stayed the same. After that the brain only changes at the quarterly training. From the same day the momentum book buys new stocks at the close, not at the open.
+stayed the same. After that the brain only changes at the quarterly training. From the same day the swing book buys new stocks at the close, not at the
+open, and from that evening on it chooses them by their own strength, with two brakes (tradelab/own_strength.py). The pass and fail rules did not change.
 Everything is after charges and read from this device's own records. Each result is also shown per Rs 1 lakh, so books
 of different sizes compare. The lab never places a real order: "ready" only means the owner may decide to start small.
 """
@@ -20,10 +21,10 @@ FIRST_REAL_MONEY = 25_000
 FNO = ("108 ways tested on Nifty since 2020: 100 option trades on real option prices and 8 futures trend rules. None passed. The best "
        "option trade was no better than chance, and the futures rules lost money or earned less than simply holding Nifty. No F&O "
        "trades until a method passes.")
-# research/momentum_calm_2026-12-28.md: every 6-month stretch from 2021 to 2026 (they overlap, so this is a rough guide)
+# research/momentum_calm_2026-12-28.md and research/swing_own_strength_2026-12-30.md: every 6-month stretch (they overlap, so this is a rough guide)
 PAST = {"day": "In 20,000 made-up 6-month periods built from the past test: 95 of 100 made a profit, but only about half passed the profit, "
                "months and fall rules. If the method were pure luck, 1 of 100 would pass.",
-        "main": "Of 100 past 6-month stretches: 70 made a profit, 58 beat Nifty, 55 passed all three rules.",
+        "main": "Of 100 past 6-month stretches since 2007: 68 made a profit, 67 beat Nifty, 54 passed all three rules. Since 2021: 79, 73 and 69.",
         "calm": "Of 100 past 6-month stretches: 75 made a profit and none fell more than 25%. Chosen after seeing these numbers, "
                 "so expect less."}
 
@@ -129,18 +130,18 @@ def build(con: sqlite3.Connection, trades: list[dict]) -> dict:
              _rule("One minute after the open, prices are not more than 0.1% worse than ours",
                    "no trades yet" if worse is None else f"{worse:+.2f}%", later(worse is not None and worse <= 0.1, len(slip) >= 20))],
          "past": PAST["day"]},
-        {"name": "Momentum (swing)", "capital": cap, **m, "trades": len([t for t in closed if t["book"] == "momentum"]),
+        {"name": "Swing book", "capital": cap, **m, "trades": len([t for t in closed if t["book"] == "momentum"]),
          "won": sum((t["net_pnl"] or 0) > 0 for t in closed if t["book"] == "momentum"), "rules": [profit(m), beat(m), fall(m, 25)],
          "past": PAST["main"]},
-        {"name": "Swing setups", "capital": a["swing_capital"], **w, "trades": len(swing),
+        {"name": "Old swing trades", "capital": a["swing_capital"], **w, "trades": len(swing),
          "won": sum((t["net_pnl"] or 0) > 0 for t in swing), "rules": [profit(w), beat(w), fall(w, 10), count(swing, 100)]}]
     if calm_cap:
         k = nav("calm", calm_cap)
         mine = [t for t in closed if t["book"] == "calm"]
-        books.insert(2, {"name": "Calm momentum (trial)", "capital": calm_cap, **k, "trades": len(mine),
+        books.insert(2, {"name": "Swing, calm trial", "capital": calm_cap, **k, "trades": len(mine),
                          "won": sum((t["net_pnl"] or 0) > 0 for t in mine), "past": PAST["calm"], "rules": [
                              profit(k), beat(k), fall(k, 25),
-                             _rule("Falls less than the main momentum book", f"{k['fall_pct']:.1f}% against {m['fall_pct']:.1f}%",
+                             _rule("Falls less than the main swing book", f"{k['fall_pct']:.1f}% against {m['fall_pct']:.1f}%",
                                    later(k["fall_pct"] >= m["fall_pct"], bool(k["months"])))]})
     for b in books:
         ok = [r["ok"] for r in b["rules"]]

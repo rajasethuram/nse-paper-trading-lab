@@ -1,0 +1,271 @@
+{
+ "what": "Old swing rule (12-month rise) against the new one (own strength with two brakes), after charges, each the middle of two start days",
+ "periods": {
+  "never looked at before the rule was fixed": {
+   "from": "2007-02-15",
+   "to": "2016-06-30",
+   "old": {
+    "a_year_pct": 5.6,
+    "worst_fall_pct": -77.4,
+    "sharpe": 0.34,
+    "in_profit_pct": {
+     "months": 62,
+     "years": 59
+    }
+   },
+   "new": {
+    "a_year_pct": 17.8,
+    "worst_fall_pct": -44.7,
+    "sharpe": 1.06,
+    "in_profit_pct": {
+     "months": 62,
+     "years": 75
+    }
+   },
+   "beyond_the_old_rule": {
+    "points_a_year": 12.7,
+    "t": 5.0
+   },
+   "nifty_a_year_pct": 7.8,
+   "nifty_worst_fall_pct": -59.7
+  },
+  "the years the idea came from": {
+   "from": "2016-07-01",
+   "to": "2026-12-28",
+   "old": {
+    "a_year_pct": 24.5,
+    "worst_fall_pct": -44.7,
+    "sharpe": 1.05,
+    "in_profit_pct": {
+     "months": 65,
+     "years": 71
+    }
+   },
+   "new": {
+    "a_year_pct": 25.1,
+    "worst_fall_pct": -28.8,
+    "sharpe": 1.39,
+    "in_profit_pct": {
+     "months": 69,
+     "years": 78
+    }
+   },
+   "beyond_the_old_rule": {
+    "points_a_year": 7.7,
+    "t": 3.3
+   },
+   "nifty_a_year_pct": 11.4,
+   "nifty_worst_fall_pct": -38.4
+  },
+  "all": {
+   "from": "2007-02-15",
+   "to": "2026-12-28",
+   "old": {
+    "a_year_pct": 15.2,
+    "worst_fall_pct": -77.4,
+    "sharpe": 0.69,
+    "in_profit_pct": {
+     "months": 63,
+     "years": 65
+    }
+   },
+   "new": {
+    "a_year_pct": 21.6,
+    "worst_fall_pct": -44.7,
+    "sharpe": 1.24,
+    "in_profit_pct": {
+     "months": 66,
+     "years": 76
+    }
+   },
+   "beyond_the_old_rule": {
+    "points_a_year": 10.5,
+    "t": 6.1
+   },
+   "nifty_a_year_pct": 9.7,
+   "nifty_worst_fall_pct": -59.7
+  }
+ },
+ "years": [
+  [
+   "2007",
+   130,
+   99,
+   53
+  ],
+  [
+   "2008",
+   -74,
+   -40,
+   -52
+  ],
+  [
+   "2009",
+   66,
+   63,
+   76
+  ],
+  [
+   "2010",
+   6,
+   19,
+   19
+  ],
+  [
+   "2011",
+   -21,
+   -14,
+   -24
+  ],
+  [
+   "2012",
+   45,
+   27,
+   26
+  ],
+  [
+   "2013",
+   -9,
+   2,
+   7
+  ],
+  [
+   "2014",
+   78,
+   80,
+   32
+  ],
+  [
+   "2015",
+   1,
+   4,
+   -5
+  ],
+  [
+   "2016",
+   -20,
+   -7,
+   3
+  ],
+  [
+   "2017",
+   80,
+   77,
+   29
+  ],
+  [
+   "2018",
+   -21,
+   -7,
+   3
+  ],
+  [
+   "2019",
+   9,
+   -2,
+   12
+  ],
+  [
+   "2020",
+   40,
+   37,
+   15
+  ],
+  [
+   "2021",
+   61,
+   89,
+   24
+  ],
+  [
+   "2022",
+   0,
+   -2,
+   4
+  ],
+  [
+   "2023",
+   73,
+   63,
+   20
+  ],
+  [
+   "2024",
+   32,
+   34,
+   9
+  ],
+  [
+   "2025",
+   -1,
+   -1,
+   11
+  ],
+  [
+   "2026",
+   31,
+   17,
+   -3
+  ]
+ ],
+ "falls": [
+  [
+   "Crash of 2008",
+   -75,
+   -42,
+   -60
+  ],
+  [
+   "Slow fall of 2011",
+   -31,
+   -23,
+   -27
+  ],
+  [
+   "Fall of 2015 and 2016",
+   -24,
+   -13,
+   -23
+  ],
+  [
+   "Covid, 2020",
+   -30,
+   -14,
+   -38
+  ],
+  [
+   "Fall of 2024 and 2025",
+   -28,
+   -20,
+   -16
+  ]
+ ],
+ "hardest_version": {
+  "what": "every stock that stops trading loses half its money, charges and slippage twice as high",
+  "old": {
+   "a_year_pct": 11.6,
+   "worst_fall_pct": -78.6
+  },
+  "new": {
+   "a_year_pct": 18.0,
+   "worst_fall_pct": -45.8
+  },
+  "beyond_the_old_rule": {
+   "points_a_year": 9.5,
+   "t": 5.4
+  }
+ },
+ "six_months": {
+  "stretches_from": "2007-02-15",
+  "new": {
+   "in_profit_pct": 68,
+   "beat_nifty_pct": 67,
+   "worst_pct": -33.5
+  },
+  "old": {
+   "in_profit_pct": 65,
+   "beat_nifty_pct": 56,
+   "worst_pct": -64.1
+  }
+ }
+}

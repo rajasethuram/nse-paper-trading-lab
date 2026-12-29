@@ -366,7 +366,7 @@ def eod(d: date | None = None) -> None:
             log(con, "warning", "data", f"corporate actions refresh failed: {exc}")
         close_stale_intraday(con, d + timedelta(days=1))   # today's too, if the runner died before the close
         swing_manage(con, d)
-        try:                                   # momentum book: the rule that passed the 7-year test
+        try:                                   # swing book: the rule that passed 20 years of prices (tradelab/own_strength.py)
             from . import momentum_book
             mb = momentum_book.run(con, d)
             if mb.get("enabled", True):
@@ -374,7 +374,9 @@ def eod(d: date | None = None) -> None:
                 log(con, "warning" if mb.get("warning") else "info", "momentum",
                     f"momentum book: bought {f['bought']}, sold {f['sold']}, "
                     + "; ".join(f"half {x['half']} re-decided: +{len(x['buy'])} -{len(x['sell'])} ={len(x['keep'])}"
-                                for x in mb["decisions"]) + (f" ({mb['warning']})" if mb.get("warning") else ""))
+                                for x in mb["decisions"]) + "".join(f"; {x['why']}" for x in mb["brake"])
+                    + "".join(f"; {k.replace('_', ' ')}: {', '.join(mb[k])}" for k in ("renamed", "unlisted", "no_price", "stops") if mb[k])
+                    + (f" ({mb['warning']})" if mb.get("warning") else ""))
         except Exception as exc:  # noqa: BLE001
             log(con, "warning", "momentum", f"momentum book skipped: {exc!r}")
         _postmortem(con, d)

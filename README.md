@@ -34,10 +34,10 @@ Jobs run only while the Mac is awake. To wake it on weekdays: `sudo pmset repeat
 
 ## Rules (config/settings.toml)
 
-Three separate paper books: **momentum ₹20 lakh** (the one method that passed the 7-year test, see
-`research/momentum_2026-12-27.md`; since 30 Dec 2026 it buys at the close and sells at the open,
-`research/buy_at_the_close_2026-12-29.md`), **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only) and
-**swing ₹20 lakh** · 1% risk per trade · stop new entries after a 3% daily loss · max 5 swing entries a day ·
+Three separate paper books: **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only), the **swing book ₹20 lakh**
+(20 of the 200 most traded stocks: since the evening of 30 Dec 2026 those that rose beyond the market, with two brakes, `tradelab/own_strength.py` and
+`research/swing_own_strength_2026-12-30.md`; before that the biggest 12-month rise, `research/momentum_2026-12-27.md`; sold at the open and bought at the
+close, `research/buy_at_the_close_2026-12-29.md`) and the **old swing trades ₹20 lakh** (first rules, switched off) · 1% risk per trade · stop new entries after a 3% daily loss · max 5 swing entries a day ·
 reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at real traded prices after the trigger.
 
 **No room for luck.** Nothing is trusted because it made money once:
@@ -60,9 +60,11 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
   names the most likely reason for every wrong call and losing day trade (`tradelab/why.py`).
 - 6-month test (28 Dec 2026 to 30 Jun 2027, `tradelab/scoreboard.py`, top of the **Everything** page): pass or fail rules written before
   the first trade. Do not loosen them during the test. F&O has no paper book because none of 108 methods passed (`research/fno_2026-12-27.md`).
-- Break-it simulator: `python -m tradelab simulate` replays past years through the real momentum code while phones die, prices are wrong and
+- Break-it simulator: `python -m tradelab simulate` replays past years through the real swing code while phones die, prices are wrong and
   markets crash (about 8 minutes, needs several years of bars). Results: `research/break_tests_2026-12-28.md`.
-- Calm momentum (trial): the momentum rule without the wildest third of stocks, half invested while Nifty is below its 200-day average.
+- Swing, calm trial: the older rule (12-month rise) without the wildest third of stocks, half invested while Nifty is below its 200-day average.
+- Where the money went: `scripts/cloud.sh where-money` (and every evening run) splits each result into market, industry, the stock itself, stop or exit time,
+  slippage and charges (`tradelab/autopsy.py`). Every idea ever tried, passed or failed: `research/ideas_log.md`.
 - Laptop: `zsh scripts/install_schedule.sh` once. The website is then always on at http://localhost:8766 and the code
   updates itself at 08:30.
 - **Everything** page: what was built, every trade, where money was made and lost, lessons, a quiz, the plan, and

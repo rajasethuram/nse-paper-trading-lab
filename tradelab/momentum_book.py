@@ -1,20 +1,24 @@
-"""Momentum paper book: the one rule that passed the 7-year test (tradelab/research_edge.py).
+"""Momentum paper book: the swing trades of the lab.
 
-Rule (research_edge 'mom12', adopted 27 Dec 2026):
+Main book since 30 Dec 2026, `rule = "own"` (tradelab/own_strength.py, research/swing_own_strength_2026-12-30.md):
   - universe: the 200 most traded stocks (125-day average turnover), price >= Rs 20, a year of history
-  - score: 12-month return skipping the last month, on split/bonus-adjusted prices
-  - hold the top 20, equal money each
-  - stop-loss: a stock that closes 25% below its price at the half's last decision is sold at the next open (7-year
+  - score: how much a stock rose in a year on its own, beyond its usual share of the market's move, compared with how much that part swings
+  - hold the top 20, equal money each; a stock that stays is only traded when it is more than a quarter away from its equal part
+  - brakes: the money in stocks is 25% / yearly swing of these 20 (at most all of it) and half of that while Nifty closes below its 200-day
+    average; looked at every 5 sessions, changed by 20 points or more. In 20 years the worst fall was 45% instead of 77%
+Before that day, and still in the calm trial, `rule = "plain"` (research_edge 'mom12', adopted 27 Dec 2026):
+  - score: 12-month return skipping the last month, on split/bonus-adjusted prices; names that stay in the top 20 are kept as they are
+Both rules:
+  - stop-loss: a stock that closes 25% below its price of the day the half's last list was bought is sold at the next open (7-year
     test: 25% changed nothing, 15% cost about 3 points a year, 8% cost about 12)
   - the book is two halves; each half re-decides every 21 sessions, the second half 10 sessions after the
     first, so no single rebalance day decides the result (timing luck)
   - decided at a session's close (evening job), filled in the NEXT session with delivery charges and slippage: sold at
     the open, bought at the close (until 29 Dec 2026 also at the open). Stocks tend to rise at night and slip during the
     day: 0.6 to 0.9 points a year better in both test periods (research/buy_at_the_close_2026-12-29.md)
-  - names that stay in the top 20 are kept as they are (no extra trading)
-Paper only. Evidence, not a promise: the 7-year test had drops of about 40% along the way.
+Paper only. Evidence, not a promise.
 
-Calm version (trial from 28 Dec 2026, research/momentum_calm_2026-12-28.md): the same rule, but the wildest third of the 200
+Calm version (trial from 28 Dec 2026, research/momentum_calm_2026-12-28.md): the plain rule, but the wildest third of the 200
 stocks is left out first, and while Nifty closes below its 200-day average only the top 10 are held and the rest of the
 money waits as cash (crash insurance: it costs about 2 points a year in quiet years). It has its own money and is stored as halves 10 and 11, so the two books never mix.
 """
@@ -28,7 +32,7 @@ from datetime import date
 
 import pandas as pd
 
-from . import charges as ch
+from . import charges as ch, own_strength
 from .config import settings
 from .db import kv_get, kv_set
 
@@ -46,15 +50,25 @@ PRODUCT = "equity_delivery"
 BUY_AT_CLOSE = "2026-12-30"               # from this day on new stocks are bought at the close; earlier days keep their fills at the open
 AT_LIMIT = 0.0475                         # a stock that moved this much in a day may stand at its price limit (5% or more)
 EXPIRE_SESSIONS = 5
+CRASH = 0.85                              # the average price of a real crash day is at least 15% below the close before
+GAP = 0.75                                # NSE's price bands end at 20%: whatever opens lower than this is a demerger, a rights issue or a split
+UNLISTED = "opened more than 25% lower: demerger, rights issue or a split missing in the list"
 CALM = 10                                 # halves from 10 up belong to the calm version
 BOOKS = {"main": "half < 10", "calm": "half >= 10"}
 
 
 def cfg() -> dict:
     c = {"enabled": True, "capital": 2000000, "top": 20, "universe": 200, "halves": 2, "cycle": 21, "offset": 10, "stop_pct": 25,
-         "calm_capital": 0, "calm_keep": 0.67}
+         "calm_capital": 0, "calm_keep": 0.67, "rule": "own", "rule_from": "2026-12-30", "swing_target": 25, "weak_share": 0.5, "check": 5,
+         "step": 0.2, "band": 0.25}
     c.update(settings().get("momentum_book", {}))
     return c
+
+
+def own_rule(half: int, d: str) -> bool:
+    """The main book follows the own-strength rule from rule_from on (earlier days stay as they were); the calm trial keeps the plain rule."""
+    c = cfg()
+    return half < CALM and c.get("rule") == "own" and d >= c.get("rule_from", "")
 
 
 def _ensure(con: sqlite3.Connection) -> None:
@@ -91,9 +105,16 @@ JUMP = 0.4                                # a bigger one-day move with no known 
 CONFIRM = 3                               # ... until it has stayed there for this many sessions
 
 
+def crashed(b, before: float) -> bool:
+    """A fall that really happened during the day (Satyam 2009, Yes Bank 2020): it opened near the old price, and the shares changed hands
+    at an average far below it. A split opens at the new price; a misprinted close does not touch the average."""
+    return bool(b["open"] and b["volume"] and b["turnover"] and b["open"] > 0.8 * before and b["turnover"] / b["volume"] < CRASH * before
+                and b["close"] < before)
+
+
 def _last_close(con, symbol: str, d: str):
-    """The last close we can trust: a sudden unexplained jump is ignored until CONFIRM sessions have confirmed it."""
-    bars = con.execute("SELECT date, close FROM daily_bars WHERE symbol=? AND date<=? AND close>0 ORDER BY date DESC LIMIT 8",
+    """The last close we can trust: a sudden unexplained jump is ignored until CONFIRM sessions have confirmed it. A real crash counts at once."""
+    bars = con.execute("SELECT date, open, close, turnover, volume FROM daily_bars WHERE symbol=? AND date<=? AND close>0 ORDER BY date DESC LIMIT 8",
                        (symbol, d)).fetchall()[::-1]
     if not bars:
         return None
@@ -104,7 +125,7 @@ def _last_close(con, symbol: str, d: str):
         f = split.get(b["date"])
         if f and 0 < f < 1:
             good *= f
-        odd = odd + 1 if abs(b["close"] / good - 1) > JUMP else 0
+        odd = odd + 1 if abs(b["close"] / good - 1) > JUMP and not crashed(b, good) else 0
         if odd == 0 or odd >= CONFIRM:
             good, odd = b["close"], 0
     return good
@@ -133,8 +154,8 @@ def _fill_price(con, symbol: str, d: str, side: str):
 
 
 def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int | None = None,
-          calm: bool = False) -> list[dict]:
-    """Today's top momentum names, using only data up to d's close. calm: leave out the wildest third first."""
+          calm: bool = False, own: bool = False) -> list[dict]:
+    """Today's top names, using only data up to d's close. calm: leave out the wildest third first. own: the own-strength rule."""
     from .momentum import _panel, _wide
     from .research_edge import scores
     c = cfg()
@@ -153,6 +174,13 @@ def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int
     if calm:
         wild = ret[liq].iloc[k - 124:k + 1].std()
         liq = wild[wild <= wild.quantile(c.get("calm_keep", 0.67))].index
+    if own:
+        x = ret[liq].iloc[k - own_strength.YEAR + 1:k + 1].fillna(0).to_numpy()
+        value, alone = own_strength.score(x)
+        t = pd.DataFrame({"score": value, "own": alone * 25000, "year": (growth.iloc[k][liq] / growth.iloc[k - 252][liq] - 1).to_numpy() * 100}, index=liq)
+        t = t.dropna().sort_values("score", ascending=False, kind="stable").head(top)
+        return [{"rank": i + 1, "symbol": s, "own_pct": round(float(r["own"]), 1), "year_pct": round(float(r["year"]), 1), "close": float(cls.iloc[k][s])}
+                for i, (s, r) in enumerate(t.iterrows())]
     sc = scores("mom12", k, growth, ret, liq).dropna().nlargest(top)
     return [{"rank": i + 1, "symbol": s, "mom_12_1_pct": round(float(v) * 100, 1), "close": float(cls.iloc[k][s])}
             for i, (s, v) in enumerate(sc.items())]
@@ -164,6 +192,28 @@ def weak_market(con, d: str, days: int = 200) -> bool:
     return len(c) == days and c[0] < sum(c) / days
 
 
+def brake(con, d: str, symbols: list[str]) -> dict:
+    """How much of the money may be in these stocks at d's close: less when they swing wildly together, half of that in a weak market."""
+    from .momentum import _panel
+    c = cfg()
+    days = [r[0] for r in con.execute("SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC LIMIT ?", (d, own_strength.SWING_DAYS))][::-1]
+    df = _panel(con, days[0])
+    df = df[(df["date"] <= d) & df["symbol"].isin(symbols)]
+    x = df.pivot(index="date", columns="symbol", values="ret").reindex(index=days, columns=symbols).fillna(0).to_numpy()
+    swing, weak = own_strength.swing(x), weak_market(con, d)
+    return {"share": round(own_strength.share(swing, weak, c["swing_target"] / 100, c["weak_share"]), 3), "swing_pct": round(swing * 100, 1), "weak": weak}
+
+
+def _state(con) -> dict:
+    """Own-strength halves: the share of money in stocks, the list it belongs to and when it was last looked at."""
+    return json.loads(kv_get(con, "mom_share") or "{}")
+
+
+def _because(b: dict) -> str:
+    return (f"these stocks swing {b['swing_pct']:.0f}% a year" if b["share"] < 1 and b["swing_pct"] > cfg()["swing_target"] else "calm stocks") \
+        + (", Nifty is below its 200-day average" if b["weak"] else "")
+
+
 def _nav(con, half: int, d: str, cash: float) -> tuple[float, float]:
     inv = 0.0
     for p in con.execute("SELECT symbol, qty, avg_price FROM mom_positions WHERE half=?", (half,)).fetchall():
@@ -171,22 +221,67 @@ def _nav(con, half: int, d: str, cash: float) -> tuple[float, float]:
     return inv, cash + inv
 
 
+def _renamed(con, d: str) -> list[str]:
+    """A company got a new symbol: the shares are the same (same ISIN), so the book, its orders, the kept lists and the price history follow."""
+    done, state, kept = [], _state(con), json.loads(kv_get(con, "mom_decided") or "{}")
+    for (old,) in con.execute("SELECT symbol FROM mom_positions UNION SELECT symbol FROM mom_orders WHERE status='pending'").fetchall():
+        if _bar(con, old, d):
+            continue
+        i = con.execute("SELECT isin FROM daily_bars WHERE symbol=? AND isin<>'' ORDER BY date DESC LIMIT 1", (old,)).fetchone()
+        new = con.execute("SELECT symbol FROM daily_bars WHERE isin=? AND date=? AND symbol<>? LIMIT 1", (i[0], d, old)).fetchone() if i else None
+        if not new:
+            continue
+        for t in ("daily_bars", "delivery", "fo_facts", "corp_actions", "mom_positions", "mom_orders"):
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone():
+                con.execute(f"UPDATE OR IGNORE {t} SET symbol=? WHERE symbol=?", (new[0], old))
+        for x in state.values():
+            x["names"] = [new[0] if n == old else n for n in x["names"]]
+        for p in (p for x in kept.values() for p in x.get("top", []) if p["symbol"] == old):
+            p["symbol"] = new[0]
+        done.append(f"{old} is now {new[0]}")
+    if done:
+        kv_set(con, "mom_share", json.dumps(state))
+        kv_set(con, "mom_decided", json.dumps(kept))
+    return done
+
+
+def _unlisted(con, d: str) -> list[str]:
+    """Held stocks that opened far below the close before, without a split in NSE's list. The holder did not lose this: he got shares of the
+    new company or the right to buy cheap ones. The book counts it like a split and that day as zero, no gain and no loss. A stock that did
+    not trade the session before is another matter: after a long halt the lower price is a real loss (_last_close takes it after 3 sessions)."""
+    before = con.execute("SELECT MAX(date) FROM daily_bars WHERE date<?", (d,)).fetchone()[0]
+    done = []
+    for (s,) in con.execute("SELECT DISTINCT symbol FROM mom_positions WHERE opened<?", (d,)).fetchall():
+        b, prev = _bar(con, s, d), _bar(con, s, before) if before else None
+        known = min(_last_close(con, s, before), prev["close"]) if prev and prev["close"] else None        # both: the price we trust and the one printed
+        listed = con.execute("SELECT factor FROM corp_actions WHERE symbol=? AND ex_date=?", (s, d)).fetchone()
+        due = (known or 0) * (listed["factor"] if listed and listed["factor"] else 1)              # the price to expect after what NSE has listed
+        if b and known and b["open"] and b["open"] < GAP * due and b["close"] < CRASH * due:
+            con.execute("INSERT OR REPLACE INTO corp_actions(symbol, ex_date, factor, subject) VALUES (?,?,?,?)", (s, d, round(b["close"] / known, 6), UNLISTED))
+            done.append(s)
+    return done
+
+
 def _corp_actions(con, d: str) -> list[str]:
     """Split / bonus: more shares at a lower price, same money. Each one exactly once, also when the evening job runs
     twice, missed the ex-date, or NSE listed the split late."""
-    done, seen = [], set(json.loads(kv_get(con, "mom_splits") or "[]"))
+    seen = json.loads(kv_get(con, "mom_splits") or "{}")                          # the factor already used for each half, stock and day
+    done, seen = [], seen if isinstance(seen, dict) else dict.fromkeys(seen)
     for r in con.execute("SELECT p.half, p.symbol, p.qty, p.avg_price, c.factor, c.ex_date FROM mom_positions p JOIN corp_actions c "
                          "ON c.symbol=p.symbol AND c.ex_date>p.opened AND c.ex_date<=? ORDER BY c.ex_date", (d,)).fetchall():
         key = f"{r['half']}:{r['symbol']}:{r['ex_date']}"
-        if key in seen or not r["factor"] or not 0 < r["factor"] < 1:
+        if not r["factor"] or not 0 < r["factor"] < 1 or (key in seen and abs((seen[key] or r["factor"]) / r["factor"] - 1) < 1e-4):
             continue
+        f = r["factor"] / (seen.get(key) or 1)                                      # NSE's exact figure came after our own estimate: only the difference
         p = con.execute("SELECT qty, avg_price FROM mom_positions WHERE half=? AND symbol=?", (r["half"], r["symbol"])).fetchone()
         con.execute("UPDATE mom_positions SET qty=?, avg_price=? WHERE half=? AND symbol=?",
-                    (int(round(p["qty"] / r["factor"])), p["avg_price"] * r["factor"], r["half"], r["symbol"]))
-        seen.add(key)
+                    (int(round(p["qty"] / f)), p["avg_price"] * f, r["half"], r["symbol"]))
+        con.execute("UPDATE mom_orders SET qty=CAST(ROUND(qty/?) AS INTEGER) WHERE half=? AND symbol=? AND side='SELL' AND status='pending' AND qty IS NOT NULL "
+                    "AND decided_on<?", (f, r["half"], r["symbol"], r["ex_date"]))
+        seen[key] = r["factor"]
         done.append(r["symbol"])
     if done:
-        kv_set(con, "mom_splits", json.dumps(sorted(seen)))
+        kv_set(con, "mom_splits", json.dumps(seen))
     return done
 
 
@@ -196,10 +291,10 @@ def _fill(con, d: str, cash: dict) -> dict:
     out = {"sold": 0, "bought": 0, "waiting": 0, "expired": 0}
     pend = con.execute("SELECT * FROM mom_orders WHERE status='pending' AND decided_on<? ORDER BY side DESC, id",
                        (d,)).fetchall()                       # SELL before BUY
-    buys_left = {}
+    buys_left = {}                                            # money still wanted by each half: short cash is shared in proportion
     for o in pend:
         if o["side"] == "BUY":
-            buys_left[o["half"]] = buys_left.get(o["half"], 0) + 1
+            buys_left[o["half"]] = buys_left.get(o["half"], 0) + o["target_value"]
     for o in pend:
         price = _fill_price(con, o["symbol"], d, o["side"])
         if not price:
@@ -209,7 +304,7 @@ def _fill(con, d: str, cash: dict) -> dict:
             else:
                 out["waiting"] += 1
             if o["side"] == "BUY":
-                buys_left[o["half"]] -= 1
+                buys_left[o["half"]] -= o["target_value"]
             continue
         h = o["half"]
         if o["side"] == "SELL":
@@ -219,19 +314,22 @@ def _fill(con, d: str, cash: dict) -> dict:
                 con.execute("UPDATE mom_orders SET status='cancelled', note='not held' WHERE id=?", (o["id"],))
                 continue
             px = price * (1 - slip)
-            c = ch.fill_charges(PRODUCT, "SELL", px, pos["qty"]).total
-            cash[h] += pos["qty"] * px - c
-            pnl = pos["qty"] * (px - pos["avg_price"]) - c
-            con.execute("DELETE FROM mom_positions WHERE half=? AND symbol=?", (h, o["symbol"]))
+            n = min(o["qty"], pos["qty"]) if o["qty"] else pos["qty"]            # a number of shares is written only when a part is sold
+            c = ch.fill_charges(PRODUCT, "SELL", px, n).total
+            cash[h] += n * px - c
+            pnl = n * (px - pos["avg_price"]) - c
+            if n == pos["qty"]:
+                con.execute("DELETE FROM mom_positions WHERE half=? AND symbol=?", (h, o["symbol"]))
+            else:
+                con.execute("UPDATE mom_positions SET qty=qty-? WHERE half=? AND symbol=?", (n, h, o["symbol"]))
             con.execute("UPDATE mom_orders SET status='filled', fill_date=?, fill_price=?, qty=?, charges=?, pnl=? "
-                        "WHERE id=?", (d, round(px, 2), pos["qty"], c, round(pnl, 2), o["id"]))
+                        "WHERE id=?", (d, round(px, 2), n, c, round(pnl, 2), o["id"]))
             out["sold"] += 1
         else:
             px = price * (1 + slip)
-            n = max(buys_left.get(h, 1), 1)
-            value = min(o["target_value"], cash[h] / n)
+            value = min(o["target_value"], cash[h] * o["target_value"] / max(buys_left[h], o["target_value"]))
             qty = math.floor(value / (px * 1.0015))
-            buys_left[h] = n - 1
+            buys_left[h] -= o["target_value"]
             if qty <= 0:
                 con.execute("UPDATE mom_orders SET status='skipped', note='not enough cash' WHERE id=?", (o["id"],))
                 continue
@@ -251,6 +349,8 @@ def _due(con, half: int, d: str) -> bool:
     c = cfg()
     last = json.loads(kv_get(con, "mom_last_decision") or "{}")
     if str(half) in last:
+        if own_rule(half, d) and last[str(half)] < c.get("rule_from", ""):       # the list still comes from the old rule: decide anew at once
+            return True
         return _sessions(con, last[str(half)], d) >= c["cycle"]
     if half % CALM == 0:
         return True
@@ -258,23 +358,79 @@ def _due(con, half: int, d: str) -> bool:
     return bool(first) and _sessions(con, first, d) >= c["offset"] * (half % CALM)
 
 
-def _decide(con, half: int, d: str, cash: float, top: list[dict]) -> dict:
-    c = cfg()
-    held = {r["symbol"] for r in con.execute("SELECT symbol FROM mom_positions WHERE half=?", (half,))}
+def _decide(con, half: int, d: str, cash: float, top: list[dict], b: dict | None = None) -> dict:
+    c, own = cfg(), own_rule(half, d)
+    con.execute("UPDATE mom_orders SET status='cancelled', note='replaced by the new list' WHERE half=? AND status='pending' AND decided_on<?", (half, d))
+    held = {r["symbol"]: r["qty"] for r in con.execute("SELECT symbol, qty FROM mom_positions WHERE half=?", (half,))}
     want = [p["symbol"] for p in top]
-    why = {p["symbol"]: f"rank {p['rank']}: {p['mom_12_1_pct']:+.0f}% in the year to last month" for p in top}
+    why = {p["symbol"]: f"rank {p['rank']}: " + (f"rose {p['own_pct']:+.0f}% in a year on its own, beyond the market's move" if "own_pct" in p else
+                                                f"{p['mom_12_1_pct']:+.0f}% in the year to last month") for p in top}
     _, nav = _nav(con, half, d, cash)
-    sells, buys = sorted(held - set(want)), [s for s in want if s not in held]
+    b = (b or brake(con, d, want)) if own else {"share": 1.0}
+    each = round(nav * b["share"] / c["top"], 2)
+    sells, buys = sorted(set(held) - set(want)), [s for s in want if s not in held]
     for s in sells:
         con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
                     "VALUES (?,?,?,'SELL','pending','no longer in the list')", (d, half, s))
     for s in buys:
         con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, target_value, status, note) "
-                    "VALUES (?,?,?,'BUY',?,'pending',?)", (d, half, s, round(nav / c["top"], 2), why[s]))
+                    "VALUES (?,?,?,'BUY',?,'pending',?)", (d, half, s, each, why[s]))
     last = json.loads(kv_get(con, "mom_last_decision") or "{}")
     last[str(half)] = d
     kv_set(con, "mom_last_decision", json.dumps(last))
-    return {"half": half, "sell": sells, "buy": buys, "keep": sorted(held & set(want))}
+    out = {"half": half, "sell": sells, "buy": buys, "keep": sorted(set(held) & set(want))}
+    if own:
+        out["sized"] = [s for s in want if s in held and _resize(con, half, d, s, held[s], each, c["band"], "back to an equal part")]
+        state = _state(con)
+        state[str(half)] = b | {"looked": d, "names": want}
+        kv_set(con, "mom_share", json.dumps(state))
+        out["share"] = b["share"]
+    return out
+
+
+def _resize(con, half: int, d: str, symbol: str, qty: int, goal: float, band: float, note: str) -> bool:
+    """Queue the part that is too much (sold at the open) or missing (bought at the close), unless the stock is near enough to its goal."""
+    price = _last_close(con, symbol, d)
+    value = qty * price if price else 0
+    if not value or goal <= 0 or abs(value / goal - 1) <= band:
+        return False
+    if value > goal:
+        n = math.floor(qty * (1 - goal / value))
+        if n < 1:
+            return False
+        con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, qty, status, note) VALUES (?,?,?,'SELL',?,'pending',?)",
+                    (d, half, symbol, n, note))
+    else:
+        con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, target_value, status, note) VALUES (?,?,?,'BUY',?,'pending',?)",
+                    (d, half, symbol, round(goal - value, 2), note))
+    return True
+
+
+def _look(con, half: int, d: str, cash: float, decided: dict | None = None) -> dict | None:
+    """Between two decisions: is the share of money in stocks still right? Changed only when it moves by `step` or more, all stocks alike."""
+    c, state = cfg(), _state(con)
+    s = state.get(str(half))
+    if not s or not own_rule(half, d) or _sessions(con, s["looked"], d) < c["check"]:
+        return None
+    was = (decided or {}).get(f"{d}:{half}")
+    b = was["brake"] if was and "brake" in was else brake(con, d, s["names"])
+    if decided is not None:
+        decided[f"{d}:{half}"] = {"brake": b}
+    s["looked"] = d
+    if abs(b["share"] - s["share"]) < c["step"]:
+        kv_set(con, "mom_share", json.dumps(state))
+        return None
+    busy = {r[0] for r in con.execute("SELECT symbol FROM mom_orders WHERE half=? AND status='pending'", (half,))}
+    held = [r for r in con.execute("SELECT symbol, qty FROM mom_positions WHERE half=?", (half,)) if r["symbol"] not in busy]
+    value = {r["symbol"]: r["qty"] * (_last_close(con, r["symbol"], d) or 0) for r in held}
+    _, nav = _nav(con, half, d, cash)
+    now_in = sum(value.values())
+    factor = nav * b["share"] * len(held) / c["top"] / now_in if now_in else 1
+    note = f"money in stocks {s['share'] * 100:.0f}% -> {b['share'] * 100:.0f}%: {_because(b)}"
+    sized = [r["symbol"] for r in held if _resize(con, half, d, r["symbol"], r["qty"], value[r["symbol"]] * factor, 0, note)]
+    state[str(half)] = s | b
+    kv_set(con, "mom_share", json.dumps(state))
+    return {"half": half, "share": b["share"], "why": note, "sized": sized}
 
 
 def _stops(con, half: int, d: str) -> list[str]:
@@ -289,14 +445,17 @@ def _stops(con, half: int, d: str) -> list[str]:
         close = _last_close(con, p["symbol"], d)
         if not b or not b["open"] or not close or not _bar(con, p["symbol"], d):
             continue
-        ref = _price(con, p["symbol"], b["date"]) or _last_close(con, p["symbol"], b["date"])
+        ref = _price(con, p["symbol"], b["date"], "close" if b["date"] >= BUY_AT_CLOSE else "open") or _last_close(con, p["symbol"], b["date"])
         for f in con.execute("SELECT factor FROM corp_actions WHERE symbol=? AND ex_date>? AND ex_date<=?",
                              (p["symbol"], b["date"], d)).fetchall():
             if f["factor"] and 0 < f["factor"] < 1:
                 ref *= f["factor"]
-        waiting = con.execute("SELECT 1 FROM mom_orders WHERE half=? AND symbol=? AND side='SELL' AND status='pending'",
+        waiting = con.execute("SELECT id, qty FROM mom_orders WHERE half=? AND symbol=? AND side='SELL' AND status='pending' ORDER BY qty IS NOT NULL",
                               (half, p["symbol"])).fetchone()
-        if close < ref * (1 - c["stop_pct"] / 100) and not waiting:
+        if close < ref * (1 - c["stop_pct"] / 100) and waiting and waiting["qty"]:        # only a part was to be sold: now all of it
+            con.execute("UPDATE mom_orders SET qty=NULL, note=? WHERE id=?", (f"stop-loss: fell {c['stop_pct']:g}%", waiting["id"]))
+            out.append(p["symbol"])
+        elif close < ref * (1 - c["stop_pct"] / 100) and not waiting:
             con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
                         "VALUES (?,?,?,'SELL','pending',?)", (d, half, p["symbol"], f"stop-loss: fell {c['stop_pct']:g}%"))
             out.append(p["symbol"])
@@ -351,18 +510,26 @@ def run(con: sqlite3.Connection, d: date) -> dict:
     _ensure(con)
     ds = d.isoformat()
     cash = _cash(con)
+    renamed, unlisted = _renamed(con, ds), _unlisted(con, ds)
     splits = _corp_actions(con, ds)               # before the fills: today's open is already the after-split price
-    out = {"date": ds, "fills": _fill(con, ds, cash), "splits": splits, "decisions": [],
+    out = {"date": ds, "fills": _fill(con, ds, cash), "splits": splits, "renamed": renamed, "unlisted": unlisted, "decisions": [],
            "history_loaded": fill_history(con, d)}
+    out["no_price"] = [r[0] for r in con.execute("SELECT DISTINCT symbol FROM mom_positions ORDER BY symbol").fetchall() if not _bar(con, r[0], ds)]
     out["stops"] = [s for h in _halves() if not _due(con, h, ds) for s in _stops(con, h, ds)]
+    decided = json.loads(kv_get(con, "mom_decided") or "{}")       # what was decided stays, also when prices or splits are repaired later
+    looked = [_look(con, h, ds, cash[h], decided) for h in _halves() if not _due(con, h, ds)]
+    out["brake"] = [x for x in looked if x]
     tops: dict = {}
     for h in _halves():
         if _due(con, h, ds):
-            calm = h >= CALM
+            calm, was = h >= CALM, decided.get(f"{ds}:{h}")
+            if was and "top" in was:
+                out["decisions"].append(_decide(con, h, ds, cash[h], was["top"], was.get("brake")))
+                continue
             if not tops:
                 _year_of_splits(con, d)
             if calm not in tops:
-                tops[calm] = picks(con, ds, calm=calm)
+                tops[calm] = picks(con, ds, calm=calm, own=own_rule(h, ds))
                 if calm and weak_market(con, ds):
                     tops[calm] = tops[calm][:c["top"] // 2]
                     out["weak_market"] = True
@@ -370,13 +537,23 @@ def run(con: sqlite3.Connection, d: date) -> dict:
             if not top:
                 out["warning"] = "not enough price history yet (needs 260 sessions); more is loaded each evening"
                 break
-            out["decisions"].append(_decide(con, h, ds, cash[h], top))
+            b = brake(con, ds, [p["symbol"] for p in top]) if own_rule(h, ds) else None
+            decided[f"{ds}:{h}"] = {"top": top} | ({"brake": b} if b else {})
+            out["decisions"].append(_decide(con, h, ds, cash[h], top, b))
+    kv_set(con, "mom_decided", json.dumps(decided))
     for h in _halves():
         inv, nav = _nav(con, h, ds, cash[h])
         con.execute("INSERT OR REPLACE INTO mom_nav(date, half, cash, invested, nav) VALUES (?,?,?,?,?)",
                     (ds, h, round(cash[h], 2), round(inv, 2), round(nav, 2)))
     _set_cash(con, cash)
     return out
+
+
+def long_test() -> dict | None:
+    """The saved 20-year test of the main rule (tradelab/own_strength.py) for the website."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "research" / "own_strength.json"
+    return json.loads(f.read_text()) if f.exists() else None
 
 
 def view(con: sqlite3.Connection, book: str = "main") -> dict:
@@ -410,7 +587,8 @@ def view(con: sqlite3.Connection, book: str = "main") -> dict:
             if (int(h) >= CALM) == (book == "calm")}
     latest = con.execute("SELECT MAX(date) FROM daily_bars").fetchone()[0]
     nxt = {h: (c["cycle"] - _sessions(con, last[h], latest)) if latest else None for h in last}
-    return {"next_in_sessions": nxt, "capital": capital, "top": c["top"], "halves": c["halves"], "cycle": c["cycle"],
+    state = {h: {k: x.get(k) for k in ("share", "swing_pct", "weak", "looked")} for h, x in _state(con).items()} if book == "main" else {}
+    return {"next_in_sessions": nxt, "brake": state, "rule": "own" if book == "main" and c.get("rule") == "own" else "plain", "capital": capital, "top": c["top"], "halves": c["halves"], "cycle": c["cycle"],
             "nav": nav.round(2).to_dict("records"), "positions": pos, "orders": orders,
             "realised": round(con.execute(f"SELECT COALESCE(SUM(pnl),0) FROM mom_orders WHERE status='filled' AND {mine}"
                                           ).fetchone()[0], 2),

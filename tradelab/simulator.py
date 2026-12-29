@@ -118,7 +118,8 @@ def replay(src: str, start: str, how: str = "clean", seed: int = 1, sessions: in
         shock(con, days[30:], [-0.05] * 4 + [0.045] * 4)
     elif how == "three limit-down days":
         shock(con, days[30:], [-0.10, -0.10, -0.10], beta=1.0)
-    real_slip = charges.slippage_pct
+    real_slip, real_cfg, real_close = charges.slippage_pct, mb.cfg, mb.BUY_AT_CLOSE
+    mb.cfg, mb.BUY_AT_CLOSE = lambda: real_cfg() | {"rule_from": ""}, ""      # past years are played with today's rule
     if how == "costs three times higher":
         charges.slippage_pct = lambda product: real_slip(product) * 3
     problems, navs, hit, late = [], [], 0, []
@@ -139,7 +140,7 @@ def replay(src: str, start: str, how: str = "clean", seed: int = 1, sessions: in
                 late.append((k + 2, d, [(s["symbol"], d, s["factor"]) for s in real]))
             for due, _, rows in late:
                 if due == k:
-                    con.executemany("INSERT INTO corp_actions(symbol, ex_date, factor) VALUES (?,?,?)", rows)
+                    con.executemany("INSERT OR REPLACE INTO corp_actions(symbol, ex_date, factor) VALUES (?,?,?)", rows)
             if how == "wrong price printed for a day" and held and k in (20, 45, 70, 95):
                 hit += 1
                 f = 0.1 if k in (20, 70) else 10
@@ -163,7 +164,7 @@ def replay(src: str, start: str, how: str = "clean", seed: int = 1, sessions: in
             split_navs["main"].append(sum(v for h, v in each.items() if h < mb.CALM))
             split_navs["calm"].append(sum(v for h, v in each.items() if h >= mb.CALM))
     finally:
-        charges.slippage_pct = real_slip
+        charges.slippage_pct, mb.cfg, mb.BUY_AT_CLOSE = real_slip, real_cfg, real_close
     c = mb.cfg()
 
     def result(series: list[float], money: float) -> tuple[float, float]:

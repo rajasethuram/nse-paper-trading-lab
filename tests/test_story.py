@@ -32,7 +32,7 @@ def test_totals_reasons_and_books(con):
     b = {x["name"]: x for x in s["books"]}
     assert s["total"]["net"] == -300 and s["total"]["trades"] == 3 and s["total"]["charges"] == 30
     assert b["Day trades (new)"]["now"] == 99900 and b["Day trades (old ₹10 lakh book)"]["now"] == 999500
-    assert b["Swing trades"]["now"] == 2000000 + 300 - 100           # open HELD is down Rs 10 x 10 shares
+    assert b["Old swing trades"]["now"] == 2000000 + 300 - 100           # open HELD is down Rs 10 x 10 shares
     assert sum(d["net"] for d in s["days"]) == sum(m["net"] for m in s["methods"]) == -300
     assert [r["trades"] for r in s["loss_reasons"]] == [1] and "jumped" in s["loss_reasons"][0]["name"]
     assert s["best"][0]["symbol"] == "WIN" and s["worst"][0]["symbol"] == "OLD"

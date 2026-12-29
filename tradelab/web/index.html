@@ -271,8 +271,8 @@ section{scroll-margin-top:240px}
     <a href="#map" title="Every stock as a coloured tile: green up, red down">Market map</a>
     <a href="#replay" title="Press play and watch the trading day happen again">Replay</a>
     <a href="#intraday" title="Buy and sell on the same day">Day trades</a>
-    <a href="#swing" title="Hold for a few days or weeks">Swing trades</a>
-    <a href="#momentum" title="The 20 strongest stocks of the past year: the one method that passed the 7-year test">Momentum</a>
+    <a href="#momentum" title="20 of the 200 most traded stocks, held for weeks: the swing rule that passed 20 years of prices">Swing book</a>
+    <a href="#swing" title="The first swing rules, switched off in December 2026">Old swing trades</a>
     <a href="#stock" title="Look up any NSE stock">Stock lookup</a>
     <details class="more"><summary id="more-sum">More ▾</summary><div class="menu">
       <a href="#news">News<small>Stocks with good and bad news this morning</small></a>
@@ -304,7 +304,7 @@ section{scroll-margin-top:240px}
       <div class="kv"><div class="sub">Cash not in use</div><div id="cash" style="font-size:17px">—</div></div>
     </div></div>
   <div class="card c4"><h2><a href="#intraday">Day-trade money ›</a></h2><div class="money" id="hb-i">—</div><div class="sub" id="hb-i-sub"></div></div>
-  <div class="card c4"><h2><a href="#swing">Swing-trade money ›</a></h2><div class="money" id="hb-s">—</div><div class="sub" id="hb-s-sub"></div></div>
+  <div class="card c4"><h2><a href="#swing">Old swing trades: money ›</a></h2><div class="money" id="hb-s">—</div><div class="sub" id="hb-s-sub"></div></div>
 
   <div class="card c12"><h2 id="tt-h">Trades this day</h2><div id="tt-sum" class="sub" style="margin:-4px 0 10px"></div>
     <div class="grp" id="tt-l1"></div><div class="tcards" id="tt-cards"></div><div class="grp" id="tt-l2"></div><div class="tcards" id="tt-cards2"></div><details class="fold" style="margin-top:10px"><summary>Show as a table</summary><div id="tt-rows"></div></details></div>
@@ -552,11 +552,12 @@ section{scroll-margin-top:240px}
 </main></section>
 
 <section id="momentum" hidden><main>
-  <div class="card c12 hero"><h1 style="font-size:22px">Momentum book · ₹20 lakh paper money</h1>
+  <div class="card c12 hero"><h1 style="font-size:22px">Swing book · ₹20 lakh paper money</h1>
     <ul class="say">
-      <li><span class="ic">📈</span><span>Holds the <b>20 strongest stocks of the past year</b> among the 200 most traded. Every 21 trading days each half of the money swaps out names that dropped out of the top 20.</span></li>
-      <li><span class="ic">🧪</span><span id="mo-proof">Loading the 7-year test…</span></li>
-      <li><span class="ic">⚠️</span><span>Evidence, not a promise. In the test it once fell by about 40% before recovering. Paper money only.</span></li>
+      <li><span class="ic">📈</span><span>Holds 20 of the 200 most traded stocks: those that <b>rose most on their own</b> in the past year, not only because the whole market rose. Every 21 trading days each half of the money swaps out names that dropped out of the list.</span></li>
+      <li><span class="ic">🛑</span><span id="mo-brake">Two brakes: less money in stocks when they swing wildly, and half of it while Nifty is weak (below its 200-day average).</span></li>
+      <li><span class="ic">🧪</span><span id="mo-proof">Loading the 20-year test…</span></li>
+      <li><span class="ic">⚠️</span><span>Evidence, not a promise. In the crash of 2008 it still fell by about 45%. Paper money only.</span></li>
     </ul></div>
   <div class="card c12" id="mo-pick" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
   <div class="card c3"><h2>Money now</h2><div class="money" id="mo-nav">—</div><div class="sub" id="mo-nav-sub"></div></div>
@@ -565,7 +566,9 @@ section{scroll-margin-top:240px}
   <div class="card c3"><h2>Next swap</h2><div class="money" id="mo-next">—</div><div class="sub" id="mo-next-sub"></div></div>
   <div class="card c12"><h2>Holdings</h2><div id="mo-pos"></div></div>
   <div class="card c12"><h2>Orders (decided at a close; the next day sold at the open, bought at the close)</h2><div id="mo-ord"></div></div>
-  <div class="card c12"><h2>The 7-year test: every method tried</h2><div class="sub" id="mo-rs-sub"></div><div id="mo-rs"></div>
+  <div class="card c12" id="mo-long" hidden><h2>Year by year, 2007 to 2026, after charges</h2><div class="sub">Old rule: the biggest 12-month rise. New rule: the rise beyond the market, with two brakes. The years up to 2016 were never looked at before the rule was fixed.</div><div id="mo-years"></div>
+    <h2 style="margin-top:16px">When the market fell</h2><div id="mo-falls"></div></div>
+  <div class="card c12"><h2>The first test, 27 December: every method tried on 7 years</h2><div class="sub" id="mo-rs-sub"></div><div id="mo-rs"></div>
     <h2 style="margin-top:16px">Timing luck: the same method decided on every day of the 21-day cycle</h2><div id="mo-tl"></div></div>
 </main></section>
 
@@ -1979,7 +1982,7 @@ addEventListener("keydown", e=>{ if((e.metaKey||e.ctrlKey) && e.key.toLowerCase(
 
 let ST = null, ST_F = "all";
 const ST_KEEP = {all:["All",t=>true], won:["Won",t=>!t.open&&t.net_pnl>0], lost:["Lost",t=>!t.open&&t.net_pnl<=0], open:["Still open",t=>t.open],
-  day:["Day trades",t=>t.book==="day"], swing:["Swing",t=>t.book==="swing"], momentum:["Momentum",t=>t.book==="momentum"], calm:["Calm momentum",t=>t.book==="calm"]};
+  day:["Day trades",t=>t.book==="day"], momentum:["Swing book",t=>t.book==="momentum"], calm:["Swing, calm trial",t=>t.book==="calm"], swing:["Old swing trades",t=>t.book==="swing"]};
 const stWhen = x => x ? `<span style="white-space:nowrap">${esc(fdate(x.slice(0,10)))}</span>${x.length>10?`<div class="sub">${esc(x.slice(11,16))}</div>`:""}` : "—";
 const stMoney = x => x==null ? "—" : `<span class="${sign(x)}" style="white-space:nowrap">${x<0?"−":""}${inr(Math.abs(x))}</span>`;
 function stTrades(){
@@ -1987,7 +1990,7 @@ function stTrades(){
   document.querySelectorAll("#st-filter button").forEach(b=>b.onclick=()=>{ ST_F=b.dataset.f; stTrades(); });
   const rows = ST.trades.filter(ST_KEEP[ST_F][1]);
   document.getElementById("st-trades").innerHTML = rows.length ? table([["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>${t.direction==="SHORT"?'<div class="sub">sold first</div>':""}`],
-    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Method",t=>t.setup==="momentum"?"Momentum":t.setup==="momentum_calm"?"Calm momentum":nice(t.setup)],["In",t=>stWhen(t.entry_time)],["Out",t=>t.open?'<span class="chip">open</span>':stWhen(t.exit_time)],
+    ["Profit / loss",t=>t.open?(t.paper_pnl==null?"—":stMoney(t.paper_pnl)+'<div class="sub">not booked</div>'):stMoney(t.net_pnl)],["Method",t=>t.setup==="momentum"?"Swing book":t.setup==="momentum_calm"?"Swing, calm trial":nice(t.setup)],["In",t=>stWhen(t.entry_time)],["Out",t=>t.open?'<span class="chip">open</span>':stWhen(t.exit_time)],
     ["Qty",t=>t.qty],["In at",t=>t.entry_price==null?"—":inr(t.entry_price,2)],["Out at",t=>t.exit_price==null?"—":inr(t.exit_price,2)],["Charges",t=>t.charges==null?"—":inr(t.charges)],
     ["Why it lost",t=>t.why?`<div style="min-width:200px">${esc(t.why)}</div>`:""]], rows)
     : `<div class="empty">${ST.trades.length?"No trades match this filter.":"No trades on this device yet. They arrive when it syncs with the other one."}</div>`;
@@ -1995,9 +1998,9 @@ function stTrades(){
 async function loadStory(){
   const s = ST = await get("/api/story"), $ = id => document.getElementById(id), t = s.total, down = s.health.filter(h=>!h.ok);
   const li = (ic,x) => `<li><span class="ic">${ic}</span><span>${x}</span></li>`;
-  const mo = s.books.find(b=>b.name==="Momentum");
+  const mo = s.books.find(b=>b.name==="Swing book");
   $("st-top").innerHTML = (t.trades ? li("💰",`So far: <b>${t.trades}</b> closed paper trades, <b>${t.won}</b> won, ${stMoney(t.net)} after ₹${Math.round(t.charges).toLocaleString("en-IN")} charges.`) : li("💰","No closed trades on this device yet."))
-    + li("📈",`Our best chance of profit is the <a href="#momentum">Momentum book</a>${mo.open?`: ${mo.open} holdings, ${stMoney(mo.now-mo.start)} so far.`:". It buys its first stocks after the next evening job."}`)
+    + li("📈",`The <a href="#momentum">swing book</a> runs beside the day trades${mo.open?`: ${mo.open} holdings, ${stMoney(mo.now-mo.start)} so far.`:". It buys its first stocks after the next evening job."}`)
     + (down.length ? li("⚠️",`Needs a look: ${down.map(h=>esc(h.job)).join(", ")}.`) : li("✅","Every job has run on time."))
     + (s.diary ? li("📓",`Latest <a href="#journal">diary</a>: ${esc(fdate(s.diary.date))}. Losing trades explained: ${s.diary.mistakes.length}.`) : "");
   const te = s.test, VC = {ready:"var(--up)","on track":"var(--up)",behind:"#e0a63a",failed:"var(--down)","not ready":"var(--down)",waiting:"#9aa0aa"};
@@ -2015,7 +2018,7 @@ async function loadStory(){
   const bt = s.breaks;
   $("st-break").innerHTML = !bt ? '<div class="empty">Not run yet.</div>' : `<p style="margin-top:0;max-width:75ch">We replayed ${bt.stretches} six-month periods since 2021 through the real program, day by day, and made things go wrong.</p>
     <h3 style="margin:14px 0 6px">When the system fails</h3>` + table([["What we broke",x=>esc(x.name)],["Same result as normal",x=>`${x.ok===x.of?"✅":"⚠️"} ${x.ok} of ${x.of}`],["Biggest difference",x=>x.worst_gap.toFixed(1)+" points"],["Money errors",x=>x.money_errors]], bt.system)
-    + `<h3 style="margin:18px 0 6px">When the market falls</h3>` + table([["Six months with…",x=>esc(x.name)],["Main momentum, typical",x=>pc(x.main.middle)],["Worst fall",x=>pc(x.main.fall)],["Calm momentum, typical",x=>pc(x.calm.middle)],["Worst fall",x=>pc(x.calm.fall)]], bt.market)
+    + `<h3 style="margin:18px 0 6px">When the market falls</h3>` + table([["Six months with…",x=>esc(x.name)],["Swing book, typical",x=>pc(x.main.middle)],["Worst fall",x=>pc(x.main.fall)],["Calm trial, typical",x=>pc(x.calm.middle)],["Worst fall",x=>pc(x.calm.fall)]], bt.market)
     + `<p class="sub" style="margin:12px 0 0;max-width:75ch">In a real crash some stocks cannot be sold at all for a day or more, so real losses can be bigger than this.</p>`;
   const g = s.goal, dt = s.day_test, m7 = Math.max(...dt.years.map(y=>Math.abs(y[1])));
   $("st-goal").innerHTML = (g.days ? `<div class="big">${stMoney(g.avg_day)} <span class="sub">average a day, after charges</span></div>
@@ -2027,10 +2030,10 @@ async function loadStory(){
   if(s.minutes) $("st-health").innerHTML += `<p class="sub" style="margin:10px 0 0">1-minute prices saved on this device: <b>${s.minutes.days}</b> of ${s.minutes.goal} days${s.minutes.last?`, last ${esc(fdate(s.minutes.last))}`:""}. At ${s.minutes.goal} we test a minute-by-minute brain.</p>`;
   $("st-books").innerHTML = table([["Book",b=>`<b>${esc(b.name)}</b><div class="sub">${esc(b.note)}</div>`],["Change",b=>stMoney(Math.round(b.now-b.start))],["Now",b=>inr(b.now)],["Started with",b=>inr(b.start)],
     ["Closed trades",b=>b.trades],["Won",b=>b.won],["Still open",b=>b.open]], s.books);
-  const list = (rows,none) => rows.length ? table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc(r.exit_time?fdate(r.exit_time.slice(0,10)):"")}</div>`],["Method",r=>r.setup==="momentum"?"Momentum":nice(r.setup)],["Result",r=>stMoney(r.net_pnl)]],rows) : `<div class="empty">${none}</div>`;
+  const list = (rows,none) => rows.length ? table([["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a><div class="sub">${esc(r.exit_time?fdate(r.exit_time.slice(0,10)):"")}</div>`],["Method",r=>r.setup==="momentum"?"Swing book":nice(r.setup)],["Result",r=>stMoney(r.net_pnl)]],rows) : `<div class="empty">${none}</div>`;
   $("st-best").innerHTML = list(s.best,"No winning trade yet."); $("st-worst").innerHTML = list(s.worst,"No losing trade yet.");
   get("/api/where-money").then(m=>{
-    const names = {"day trades":"Day trades","swing":"Swing (momentum)","swing, calm":"Swing, calm trial","older swing":"Swing, older rules"}, rows = Object.keys(names).filter(k=>m[k]).map(k=>({name:names[k],...m[k]}));
+    const names = {"day trades":"Day trades","swing":"Swing book","swing, calm":"Swing, calm trial","older swing":"Old swing trades"}, rows = Object.keys(names).filter(k=>m[k]).map(k=>({name:names[k],...m[k]}));
     const part = (t,k) => [t, r=>stMoney(Math.round(r.parts[k]))], cols = [part("Whole market","market"),part("Its industry","industry"),part("The stock itself","stock"),part("Stop-loss or exit time","exit"),part("Worse price than planned","slippage"),part("Charges","charges")];
     const bad = rows.flatMap(r=>r.list.filter(x=>x.net<0).map(x=>({...x,book:r.name}))).sort((a,b)=>a.net-b.net).slice(0,10);
     $("st-money").innerHTML = !rows.length ? '<div class="empty">Nothing to split yet.</div>' : `<p class="sub" style="margin-top:0">Every result cut into its causes. The parts add up to the result. Prices of ${esc(fdate(m.day))}.</p>` + table([["Book",r=>`<b>${esc(r.name)}</b><div class="sub">${r.won} of ${r.trades} in profit</div>`],["Result",r=>stMoney(Math.round(r.net))],...cols],rows)
@@ -2065,7 +2068,7 @@ async function loadMomentum(){
   else { document.getElementById("mo-nav").textContent = inr(v.capital); document.getElementById("mo-nav-sub").textContent = ""; }
   document.getElementById("mo-pick").hidden = !all.calm.capital;
   document.getElementById("mo-pick").innerHTML = [["main","Main book"],["calm","Calm book (trial)"]].map(([k,n])=>`<button type="button" data-b="${k}" aria-pressed="${k===MO_B}" style="min-height:40px;padding:6px 16px;border-radius:999px;cursor:pointer;font:inherit;border:1px solid ${k===MO_B?"#7c8cff":"#2b2f37"};background:${k===MO_B?"#7c8cff":"transparent"};color:${k===MO_B?"#0b0c0e":"inherit"}">${n}</button>`).join("")
-    + `<span class="sub">${MO_B==="calm"?"The same method without the wildest third of stocks, and only half invested while Nifty is weak (below its 200-day average). In the test: about 23% a year, worst fall 23%.":"The method that passed the 7-year test. In the test: about 26% a year, worst fall 39%."}</span>`;
+    + `<span class="sub">${MO_B==="calm"?"The older rule (biggest 12-month rise) without the wildest third of stocks, and only half invested while Nifty is weak. In the 7-year test: about 23% a year, worst fall 23%.":"The new rule, decided from the evening of 30 December on. Before that: the biggest 12-month rise."}</span>`;
   document.querySelectorAll("#mo-pick button").forEach(b=>b.onclick=()=>{ MO_B=b.dataset.b; loadMomentum(); });
   document.getElementById("mo-nifty").innerHTML = v.nifty_same_period_pct==null ? "—" : `<span class="${sign(v.nifty_same_period_pct)}">${pctOf(v.nifty_same_period_pct)}</span>`;
   document.getElementById("mo-real").innerHTML = `<span class="${sign(v.realised)}">${inr(v.realised)}</span>`;
@@ -2078,13 +2081,16 @@ async function loadMomentum(){
   document.getElementById("mo-ord").innerHTML = v.orders.length ? table([["Decided",o=>esc(fdate(o.decided_on))],["Half",o=>+o.half+1],["Stock",o=>`<b>${esc(o.symbol)}</b>`],
     ["Side",o=>o.side==="BUY"?'<span class="up">buy</span>':'<span class="down">sell</span>'],["Filled",o=>o.fill_date?esc(fdate(o.fill_date)):"—"],["Price",o=>o.fill_price?inr(o.fill_price,2):"—"],
     ["Why",o=>`<div style="min-width:170px">${esc(o.note||"")}</div>`],["Qty",o=>o.qty??"—"],["Charges",o=>o.charges!=null?inr(o.charges):"—"],["Profit / loss",o=>o.pnl!=null?`<span class="${sign(o.pnl)}">${inr(o.pnl)}</span>`:"—"],["Status",o=>esc(o.status)]], v.orders) : '<div class="empty">No orders yet.</div>';
+  const bs = Object.entries(all.brake||{}).filter(([,x])=>x.share!=null);
+  if(MO_B==="main" && bs.length) document.getElementById("mo-brake").innerHTML = bs.map(([h,x])=>`Half ${+h+1}: <b>${x.share>=0.995?"brake off, all money may be in stocks":Math.round(x.share*100)+"% of the money may be in stocks"}</b> (the 20 stocks swing ${x.swing_pct}% a year${x.weak?", Nifty is below its 200-day average":""}; looked at on ${esc(fdate(x.looked))})`).join("<br>");
+  const lt = all.long_test, card = document.getElementById("mo-long");
+  card.hidden = !lt || MO_B!=="main";
+  if(lt){ const p = lt.periods.all, mon = d => new Date(d+"T12:00:00").toLocaleDateString("en-IN",{month:"short",year:"numeric"}), y = x => `<span class="${sign(x)}" style="white-space:nowrap">${x>0?"+":x<0?"−":""}${Math.abs(x)}%</span>`;
+    document.getElementById("mo-proof").innerHTML = `20-year test (${mon(p.from)} to ${mon(p.to)}, after charges): <b>about ${p.new.a_year_pct}% a year</b>, the old rule ${p.old.a_year_pct}%, Nifty 50 ${p.nifty_a_year_pct}%. Worst fall ${Math.abs(p.new.worst_fall_pct)}% instead of ${Math.abs(p.old.worst_fall_pct)}%. ${lt.years.filter(q=>q[2]>0).length} of ${lt.years.length} years in profit.`;
+    document.getElementById("mo-years").innerHTML = table([["Year",q=>q[0]],["Old rule",q=>y(q[1])],["New rule",q=>`<b>${y(q[2])}</b>`],["Nifty 50",q=>y(q[3])]], lt.years.slice().reverse());
+    document.getElementById("mo-falls").innerHTML = table([["",q=>esc(q[0])],["Old rule",q=>y(q[1])],["New rule",q=>`<b>${y(q[2])}</b>`],["Nifty 50",q=>y(q[3])]], lt.falls); }
   const r = v.research;
-  if(!r || r.error){ document.getElementById("mo-proof").textContent = "The 7-year test has not been run on this computer yet (python -m tradelab edge)."; return; }
-  const m = r.rules.mom12;
-  const tl = (r.timing_luck||[]).find(x=>x.rule==="mom12");
-  document.getElementById("mo-proof").innerHTML = tl
-    ? `7-year test (${esc(r.from)} to ${esc(r.to)}, after charges): <b>about ${tl.cagr_median_pct}% a year</b> (${tl.cagr_min_pct}% on the unluckiest rebalance day) vs Nifty 50 ${tl.nifty_cagr_pct}%; beat Nifty in ${esc(m.beat_nifty_years)} years; Deflated Sharpe ${m.dsr} counting all ${r.rules_tried} methods tried.`
-    : `7-year test (${esc(r.from)} to ${esc(r.to)}, after charges): <b>${m.cagr_pct}% a year</b> vs Nifty 50 ${(+r.nifty.cagr_pct).toFixed(1)}%; beat Nifty in ${esc(m.beat_nifty_years)} years; Deflated Sharpe ${m.dsr} counting all ${r.rules_tried} methods tried.`;
+  if(!r || r.error) return;
   document.getElementById("mo-rs-sub").textContent = `Decided at month end, bought next open, charges ${(+r.costs_per_side_pct).toFixed(3)}% a side. "Proven" needs 3+ years, Deflated Sharpe 0.95+ and beating Nifty in most years. Picking among these is itself a risk: PBO ${r.pbo.pbo ?? "—"}.`;
   const vc = x => x==="proven"?"var(--up)":x==="not proven"?"var(--down)":"var(--mute)";
   document.getElementById("mo-rs").innerHTML = table([["Method",([k])=>`<b>${esc(k)}</b>`],["Per year",([,x])=>x.cagr_pct+"%"],["Worst drop",([,x])=>x.max_dd_pct+"%"],

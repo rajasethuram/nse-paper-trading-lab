@@ -46,11 +46,11 @@ def test_counts_only_the_test_and_compares_with_nifty(con, monkeypatch):
     for d, v in (("2026-12-31", 2_000_000), ("2027-01-29", 2_100_000)):
         con.execute("INSERT INTO mom_nav VALUES (?,0,0,?,?)", (d, v, v))
     r, b = _get(con)
-    day, mom = b["Day trades (brain)"], b["Momentum (swing)"]
+    day, mom = b["Day trades (brain)"], b["Swing book"]
     assert day["net"] == 300 and [m["net"] for m in day["months"]] == [400, -100] and day["per_lakh"] == 300
     assert mom["pct"] == 5 and mom["per_lakh"] == 5000 and mom["verdict"] == "on track"
     assert r["nifty"]["pct"] == 2 and [m["pct"] for m in r["nifty"]["months"]] == [1.0, 0.99]
-    assert b["Swing setups"]["trades"] == 0 and b["Swing setups"]["verdict"] == "waiting"
+    assert b["Old swing trades"]["trades"] == 0 and b["Old swing trades"]["verdict"] == "waiting"
 
 
 @pytest.mark.parametrize("pnl, verdict", [(-11_000, "failed"), (-500, "behind"), (500, "on track")])
@@ -74,5 +74,5 @@ def test_the_two_momentum_books_do_not_mix(con, monkeypatch):
         for d, v in (("2026-12-28", 1_000_000), ("2027-01-29", end)):
             con.execute("INSERT INTO mom_nav VALUES (?,?,0,?,?)", (d, h, v, v))
     b = _get(con)[1]
-    assert (b["Momentum (swing)"]["pct"], b["Calm momentum (trial)"]["pct"]) == (-5, 5)
-    assert b["Calm momentum (trial)"]["verdict"] == "on track" and b["Calm momentum (trial)"]["rules"][3]["ok"] is True
+    assert (b["Swing book"]["pct"], b["Swing, calm trial"]["pct"]) == (-5, 5)
+    assert b["Swing, calm trial"]["verdict"] == "on track" and b["Swing, calm trial"]["rules"][3]["ok"] is True

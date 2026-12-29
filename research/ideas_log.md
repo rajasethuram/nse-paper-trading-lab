@@ -26,3 +26,26 @@ on ₹1 lakh. The day brain itself changes only at the quarterly training.
 | 29 Dec 2026 | Swing: sell and buy at the close | no better than the open | no |
 | 29 Dec 2026 | Day trades: a stop-loss of 1, 1.5, 2, 2.5, 3.5, 4, 5, 7, 10% or none, instead of 3% | 2.5% and tighter earn less in both periods. 3.5 to 5% earn ₹11 to ₹16 a day more in 2022 to 2026 (t = 1.8 at best) and ₹13 to ₹50 in 2016 to 2019 (t = 2.6 at best): not proven. Without a stop the worst day grows from ₹8,148 to ₹14,884 | no, 3% stays |
 | 29 Dec 2026 | Check, no rule: buy back one whole price step worse (₹0.05, since June 2024 ₹0.01 below ₹250) | ₹411 instead of ₹438 a day in 2022 to 2026, ₹567 instead of ₹636 in 2016 to 2019. Only stocks under ₹20 feel it, 4% of the trades | the brain still earns |
+| 30 Dec 2026 | **Swing: strength beyond the market, with two brakes** | 21.6% a year instead of 15.2% over 20 years, worst fall 45% instead of 77%, passed on 2007 to 2016 which nobody had looked at (t = 5.0), see swing_own_strength_2026-12-30.md | **yes, from 30 Dec** |
+| 29 Dec 2026 | The first swing rules (breakout, dip, short dip) on 10 years | won 38 to 39%, -0.27% a trade in 2016 to 2019, +0.10% in 2020 to 2026 | no, switched off |
+| 29 Dec 2026 | Swing: hold 5, 10, 15, 21, 42 or 63 sessions | all about the same | 21 stays |
+| 29 Dec 2026 | Swing: no stop-loss, 15% or 35% instead of 25% | none +1.7 and +0.2 points a year, 35% +0.9 and +0.4, 15% -2.3 and -5.0 (2016 to 2019 and 2021 to 2026) | no, 25% stays |
+| 29 Dec 2026 | Swing: sell a loser in parts, or because it dips in the first days | worse, an early dip says nothing | no |
+| 29 Dec 2026 | Swing: leave out stocks with insider selling or pledged shares | no gain in both periods; directors' buying looked good only in 2020 to 2026 | no |
+| 29 Dec 2026 | Swing: company results (sales, profit, margin, surprise; 15,266 reports) | 30.2% against 27.6% a year in 2021 to 2026, but 7.1% against 15.6% in the exam 2016 to 2019 | no |
+| 29 Dec 2026 | Swing: buy only good businesses, without looking at the price | 0.0% beyond the market in both periods | no |
+| 29 Dec 2026 | Swing: a brain that learns from all facts | 16 to 18% a year against 27.2% in 2021 to 2026, a bigger loss in 2018 and 2019 | no |
+| 29 Dec 2026 | Swing: keep a stock while it is among the best 40 or 60 | +0.6 and -2.5, +0.7 and -1.3 points a year (2016 to 2019 and 2021 to 2026) | no |
+| 29 Dec 2026 | Swing: less money in wild stocks | -1.0 and 0.0 | no |
+| 29 Dec 2026 | Swing: at most 4 or 2 stocks of one industry | +0.1 and +0.1, +1.8 and -4.9 | no |
+| 29 Dec 2026 | Swing: strength inside its own industry | +1.0 and 0.0 | no |
+| 29 Dec 2026 | Swing: 6, 9 and 12 months together | -3.1 and -6.1 | no |
+| 29 Dec 2026 | Swing: last month counted as well | -1.8 and +3.7 | only inside the new rule |
+| 29 Dec 2026 | Swing: steady risers, or near the 52-week high | +0.2 and -7.0, -1.8 and -0.4 | no |
+| 29 Dec 2026 | Swing: strength per risk | +2.4 and -3.8 | no |
+| 29 Dec 2026 | Swing: winners not cut back to equal money | -0.5 and +1.6 | only when more than a quarter too big |
+| 29 Dec 2026 | Swing: brake when Nifty is lower than a year ago | worse than the 200-day average | no |
+| 29 Dec 2026 | Day trades: less money in wild stocks | no better in both periods | no |
+| 29 Dec 2026 | Day trades: a stop-loss of its own for each stock | +₹26 to +₹44 a day (t = 2.2 at best) | no, 3% for all stays |
+| 29 Dec 2026 | Day trades: take the profit at 1 to 8% | none better | no |
+| 29 Dec 2026 | Day trades: the calm swing book beside them instead of the main one | no change | no |

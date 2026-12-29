@@ -98,6 +98,9 @@ def test_swing_buys_wait_for_the_close_from_the_new_rule_on(con, monkeypatch):
     m._fill(con, "2026-12-28", {0: 1e6})
     o = con.execute("SELECT qty, fill_price FROM mom_orders").fetchone()
     assert (s["qty"], s["bought"], s["change_pct"]) == (o["qty"], o["fill_price"], 3.0) and -160 < s["result"] < -60
+    con.execute("INSERT INTO mom_orders(decided_on,half,symbol,side,target_value,status) VALUES ('2026-12-23',0,'CCC','BUY',12345.67,'pending')")      # only topped up
+    m._fill(con, "2026-12-28", {0: 1e6})
+    assert v.run([], ["CCC:12345.67"], D)["swing"][0]["qty"] == con.execute("SELECT qty FROM mom_orders ORDER BY id DESC").fetchone()[0] == 119
 
 
 def test_our_calls_against_the_close_before(monkeypatch):

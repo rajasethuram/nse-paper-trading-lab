@@ -8,6 +8,7 @@ Rights issues, dividends and preference/debenture bonuses are ignored (small or 
 """
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -17,22 +18,24 @@ import pandas as pd
 from .nse_http import shared
 
 URL = "https://www.nseindia.com/api/corporates-corporateActions?index=equities&from_date={frm}&to_date={to}"
-SKIP = ("ncrps", "debenture", "preference", "ncd", "warrant")
+SKIP = ("ncrps", "debenture", "bonus deb", "preference", "ncd", "warrant")
 
 
 def factor(subject: str) -> float | None:
+    """What one old share is worth in new ones: 0.5 after a 1:1 bonus, 0.2 after a split from Rs 10 to Rs 2, 0.1 after both together.
+    NSE's wording changes: 'Bonus 1:1', 'Bonus- 1:2', 'Fv Splt Frm Rs 10 To Rs 2', 'Face Value Split (Sub-Division) - From Rs 10/- ...'."""
     s = subject.lower()
     if any(k in s for k in SKIP):
         return None
-    m = re.search(r"bonus\s*(\d+)\s*:\s*(\d+)", s)
+    f = 1.0
+    m = re.search(r"\bbon(?:us)?(?![a-z])[^\d/]*(\d+)\s*:\s*(\d+)", s)
+    if m and int(m.group(1)) > 0 and int(m.group(2)) > 0:
+        f *= int(m.group(2)) / (int(m.group(1)) + int(m.group(2)))
+    m = re.search(r"(?:split|splt|sub-division|\bspl\b).*?\br[se]\.?\s*([\d.]+).*?to\s*(?:rs\.?|re\.?)\s*([\d.]+)", s)
     if m:
-        a, b = int(m.group(1)), int(m.group(2))
-        return b / (a + b) if a > 0 and b > 0 else None
-    m = re.search(r"(?:split|sub-division).*?rs\.?\s*([\d.]+).*?to\s*(?:rs\.?|re\.?)\s*([\d.]+)", s)
-    if m:
-        x, y = float(m.group(1)), float(m.group(2))
-        return y / x if x > 0 and 0 < y < x else None
-    return None
+        x, y = float(m.group(1).strip(".") or 0), float(m.group(2).strip(".") or 0)
+        f *= y / x if 0 < y < x else 1
+    return f if f < 1 else None
 
 
 def fetch(con: sqlite3.Connection, start: date, end: date | None = None) -> int:
@@ -43,14 +46,16 @@ def fetch(con: sqlite3.Connection, start: date, end: date | None = None) -> int:
         nxt = (d + timedelta(days=32)).replace(day=1)
         r = shared().get(URL.format(frm=f"{d:%d-%m-%Y}", to=f"{nxt - timedelta(days=1):%d-%m-%Y}"), api=True,
                          headers={"Referer": "https://www.nseindia.com/companies-listing/corporate-filings-actions"})
-        rows = r.json() if r.status_code == 200 else []
+        rows, same = r.json() if r.status_code == 200 else [], {}
         for x in rows if isinstance(rows, list) else []:
             f = factor(x.get("subject", ""))
             if f and x.get("exDate") and x.get("exDate") != "-":
                 ex = datetime.strptime(x["exDate"], "%d-%b-%Y").date().isoformat()
-                con.execute("INSERT OR REPLACE INTO corp_actions(symbol, ex_date, factor, subject) VALUES (?,?,?,?)",
-                            (x["symbol"], ex, f, x["subject"]))
-                n += 1
+                same.setdefault((x["symbol"], ex), {})[x["subject"].strip()] = f
+        for (symbol, ex), notices in same.items():                   # a bonus and a split on the same day (Bosch, 23 Dec 2026) count both
+            con.execute("INSERT OR REPLACE INTO corp_actions(symbol, ex_date, factor, subject) VALUES (?,?,?,?)",
+                        (symbol, ex, math.prod(notices.values()), " + ".join(notices)))
+            n += 1
         d = nxt
     return n
 

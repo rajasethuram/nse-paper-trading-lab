@@ -192,16 +192,22 @@ backup_wait_until = "09:20"     # the backup claims an empty day only after this
 phone_wait_until = "09:14"      # old setting, used only when primary = "laptop"
 
 [momentum_book]
-stop_pct = 25                      # stop-loss from the price at the last re-decision; 25% cost nothing in 7 years, 8-15% cut the profit
-# Separate Rs 20 lakh paper book for the one rule that passed the 7-year test (tradelab/research_edge.py, 27 Dec 2026):
-# top 20 of the 200 most traded stocks by 12-month return (skip last month); two halves re-decide every 21 sessions,
-# 10 sessions apart; the next session sold at the open and bought at the close, with delivery charges.
+# Separate Rs 20 lakh paper book: the swing trades. 20 of the 200 most traded stocks, two halves that re-decide every 21 sessions, 10 sessions
+# apart; the next session sold at the open and bought at the close, with delivery charges.
 enabled = true
+rule = "own"                       # own strength: what a stock rose beyond the market (tradelab/own_strength.py); "plain" = the 12-month rise
+rule_from = "2026-12-30"           # first evening of this rule; earlier days keep the plain rule. 20-year test: 21.6% a year instead of 15.2%, worst fall 45% instead of 77%
+swing_target = 25                  # brake 1: money in stocks = 25% / yearly swing of the 20 stocks together, at most all of it
+weak_share = 0.5                   # brake 2: half of that while Nifty closes below its 200-day average
+check = 5                          # the brakes are looked at every 5 sessions ...
+step = 0.2                         # ... and money is moved only when the share changes by 20 points or more
+band = 0.25                        # a stock that stays is only traded when it is more than a quarter away from its equal part
+stop_pct = 25                      # stop-loss from the price of the day the list was bought; 25% cost nothing in the tests, 8-15% cut the profit
 capital = 2000000
 top = 20
 universe = 200
 halves = 2
 cycle = 21
 offset = 10
-calm_capital = 2000000            # trial beside it: same rule without the wildest third of the 200 stocks (0 = off)
+calm_capital = 2000000             # trial beside it: the plain rule without the wildest third of the 200 stocks (0 = off)
 calm_keep = 0.67

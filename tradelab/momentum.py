@@ -23,14 +23,17 @@ COST_PER_SIDE = 0.00125
 
 
 def _panel(con: sqlite3.Connection, start: str | None = None) -> pd.DataFrame:
-    q = ("SELECT symbol, date, open, close, prev_close, turnover FROM daily_bars WHERE series='EQ' "
+    q = ("SELECT symbol, date, open, close, prev_close, turnover, volume FROM daily_bars WHERE series='EQ' "
          "AND (isin IS NULL OR isin NOT LIKE 'INF%')"
          + (" AND date>=?" if start else "") + " ORDER BY symbol, date")
     df = pd.read_sql_query(q, con, params=[start] if start else [])
     df = fix_prev_close(df, factors(con))
     df["ret"] = (df["close"] / df["prev_close"] - 1).where(df["prev_close"] > 0).fillna(0)
-    df.loc[df["ret"].abs() > 0.4, "ret"] = 0.0          # unexplained jumps are data errors, not returns
-    return df
+    hidden = (df["open"] < 0.75 * df["prev_close"]) & (df["close"] < 0.85 * df["prev_close"])      # no stock may open that low: a demerger, rights issue or
+    df.loc[hidden, "ret"] = 0.0                                                                   # unlisted split (momentum_book.GAP), no gain and no loss
+    crash = (df["ret"] < -0.4) & (df["open"] > 0.8 * df["prev_close"]) & (df["turnover"] < 0.85 * df["prev_close"] * df["volume"])   # momentum_book.crashed
+    df.loc[(df["ret"].abs() > 0.4) & ~crash, "ret"] = 0.0          # other unexplained jumps are splits or data errors, not returns
+    return df.drop(columns="volume")
 
 
 def _wide(df: pd.DataFrame):

@@ -56,7 +56,7 @@ def main() -> None:
     ap.add_argument("--old", help="cloud-day: private file with the old open swing trades")
     ap.add_argument("--sessions", help="cloud-day: day trades of these dates only, comma separated")
     ap.add_argument("--short", default="", help="paper-now, cloud-day: the day trades written down before the open, comma separated")
-    ap.add_argument("--long", default="", help="paper-now: today's swing buys, comma separated (bought at the close)")
+    ap.add_argument("--long", default="", help="paper-now: today's swing buys, comma separated (bought at the close; SYMBOL:RUPEES for another amount than 50,000)")
     ap.add_argument("--sell", default="", help="paper-now: momentum stocks sold at the open today as SYMBOL:SHARES:YESTERDAY'S CLOSE")
     ap.add_argument("--hold", default="", help="paper-now: momentum stocks already held as SYMBOL:SHARES:YESTERDAY'S CLOSE, comma separated")
     ap.add_argument("--hold-old", default="", help="paper-now: older swing trades still open, in the same form")

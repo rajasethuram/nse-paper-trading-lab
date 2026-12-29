@@ -110,18 +110,36 @@ def day_trades(con: sqlite3.Connection, d: str, m: Moves | None = None, late: di
     return out
 
 
+def _lots(con: sqlite3.Connection, m: Moves, half: int, symbol: str, d: str, qty: float, sold: dict | None = None) -> list[dict]:
+    """The purchases behind `qty` shares at the end of d (before the sale, for shares sold on d): a stock can be bought more often and sold in
+    parts. A sale takes the same part of every purchase, as the average price of the book does."""
+    lots, last = [], None
+    for o in con.execute("SELECT * FROM mom_orders WHERE half=? AND symbol=? AND status='filled' AND fill_date<=? ORDER BY fill_date, side DESC, id", (half, symbol, d)):
+        if sold and (o["fill_date"] > sold["fill_date"] or o["fill_date"] == sold["fill_date"] and o["id"] >= sold["id"] or o["fill_date"] == d and o["side"] == "BUY"):
+            continue
+        f = m.splits(last, o["fill_date"]).get(symbol, 1.0) if last else 1.0
+        lots = [x | {"qty": x["qty"] / f, "avg_price": x["avg_price"] * f} for x in lots]
+        last = o["fill_date"]
+        if o["side"] == "BUY":
+            lots.append({"half": half, "symbol": symbol, "qty": float(o["qty"]), "avg_price": (o["qty"] * o["fill_price"] + (o["charges"] or 0)) / o["qty"], "opened": last})
+        else:
+            left = 1 - o["qty"] / max(sum(x["qty"] for x in lots), o["qty"], 1)
+            lots = [x | {"qty": x["qty"] * left} for x in lots] if left > .005 else []
+    f = m.splits(last, d).get(symbol, 1.0) if last else 1.0
+    have = sum(x["qty"] for x in lots) / f
+    return [x | {"qty": x["qty"] / f * qty / have, "avg_price": x["avg_price"] * f, "sold": sold} for x in lots] if have else []
+
+
 def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves | None = None, sold_since: str = "", today: bool = False) -> list[dict]:
-    """The momentum book: what is held, valued at d's close, and what was sold since `sold_since`.
+    """The momentum book: what is held, valued at d's close, and what was sold since `sold_since`. A stock bought in two steps gives two rows.
     today: only what happened on d (from the close before), which adds up to the book's gain or loss of the day."""
     m, out, slip = m or Moves(con), [], charges.slippage_pct(SWING) / 100
-    mine = momentum_book.BOOKS[book]
-    held = [dict(r) | {"sold": None} for r in con.execute(f"SELECT half, symbol, qty, avg_price, opened FROM mom_positions WHERE {mine}")]
+    mine, held = momentum_book.BOOKS[book], []
+    for r in con.execute(f"SELECT half, symbol, qty, avg_price, opened FROM mom_positions WHERE {mine}").fetchall():
+        lots = _lots(con, m, r["half"], r["symbol"], d, r["qty"])
+        held += lots if len(lots) > 1 else [dict(r) | {"sold": None}]
     for s in con.execute(f"SELECT * FROM mom_orders WHERE {mine} AND side='SELL' AND status='filled' AND fill_date<=? AND fill_date>?", (d, sold_since)).fetchall():
-        b = con.execute("SELECT qty, fill_price, charges, fill_date FROM mom_orders WHERE half=? AND symbol=? AND side='BUY' AND status='filled' AND fill_date<? "
-                        "ORDER BY fill_date DESC LIMIT 1", (s["half"], s["symbol"], s["fill_date"])).fetchone()
-        if b:
-            f = m.splits(b["fill_date"], s["fill_date"]).get(s["symbol"], 1.0)
-            held.append({"symbol": s["symbol"], "qty": s["qty"], "avg_price": (b["qty"] * b["fill_price"] + (b["charges"] or 0)) / b["qty"] * f, "opened": b["fill_date"], "sold": dict(s)})
+        held += _lots(con, m, s["half"], s["symbol"], s["fill_date"], s["qty"], dict(s))
     before = con.execute("SELECT MAX(date) FROM daily_bars WHERE date<?", (d,)).fetchone()[0]
     for h in held:
         s, sale = h["symbol"], h["sold"]
@@ -134,7 +152,7 @@ def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves |
                 if s not in p.index or s not in q.index:
                     continue
                 start, end = p.loc[s, "close"] * m.splits(before, d).get(s, 1.0), q.loc[s, end_at]
-                x = split(s, 1, h["qty"], start, end, end, start, sale["fill_price"] if sale else end, (sale["charges"] or 0) if sale else 0,
+                x = split(s, 1, h["qty"], start, end, end, start, sale["fill_price"] if sale else end, _part(h, sale),
                           *m.others(s, (before, "close"), (d, end_at)))
                 out.append(x | {"kind": "swing", "from": before, "to": d if sale else None, "how": sale["note"] if sale else "held", "amount": round(h["qty"] * start)})
                 continue
@@ -147,9 +165,14 @@ def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves |
         buying = max(h["avg_price"] - bought, 0) * h["qty"]
         got = sale["fill_price"] if sale else end
         mk, ind = m.others(s, a, b)
-        x = split(s, 1, h["qty"], start, end, end, bought, got, buying + ((sale["charges"] or 0) if sale else 0), mk, ind)
+        x = split(s, 1, h["qty"], start, end, end, bought, got, buying + _part(h, sale), mk, ind)
         out.append(x | {"kind": "swing", "from": a[0], "to": b[0] if sale else None, "how": sale["note"] if sale else "held", "amount": round(h["qty"] * start)})
     return out
+
+
+def _part(h: dict, sale: dict | None) -> float:
+    """This purchase's part of the selling charges."""
+    return (sale["charges"] or 0) * h["qty"] / sale["qty"] if sale and sale["qty"] else 0.0
 
 
 def older_trades(con: sqlite3.Connection, d: str, m: Moves | None = None, plan_money: float | None = None) -> list[dict]:

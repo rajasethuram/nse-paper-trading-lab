@@ -3,10 +3,12 @@
   python -m tradelab paper-now --short HEROMOTORS,IIFL --long CUPID,MCX --hold TMB:203:614.5      (from 07:00; --date for an earlier day)
 
 Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10,
-swing buys (--long) are filled at the closing price and swing sales (--sell) at the opening price, all with charges and slippage. --hold shows
-the day's gain of the momentum stocks already held (shares and yesterday's close), --hold-old that of older swing trades (--sell-old: those sold at the opening price), --up and --down score our 20 calls. "on_1_lakh" is the number to watch: the
-day's result on Rs 1 lakh, half in the day trades and half in the momentum book. From 15:41 NSE shows the official closing price, so the swing figures are final then. The books
-themselves are written later from NSE's daily file (cloud-day). Paper trading only: nothing here places an order.
+swing buys (--long, Rs 50,000 each or SYMBOL:RUPEES) are filled at the closing price and swing sales (--sell) at the opening price, all with
+charges and slippage. --hold shows the day's gain of the momentum stocks already held (shares and yesterday's close; of a stock sold in part only
+the shares that stay), --hold-old that of older swing trades (--sell-old: those sold at the opening price), --up and --down score our 20 calls.
+"on_1_lakh" is the number to watch: the day's result on Rs 1 lakh, half in the day trades and half in the momentum book. From 15:41 NSE shows the
+official closing price, so the swing figures are final then. The books themselves are written later from NSE's daily file (cloud-day).
+Paper trading only: nothing here places an order.
 """
 from __future__ import annotations
 
@@ -69,7 +71,7 @@ def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: b
             "price": back, "time": _clock(at), "net": round(net, 2)}
 
 
-def swing(symbol: str, d: date, opening: float | None) -> dict:
+def swing(symbol: str, d: date, opening: float | None, money: float = SWING_EACH) -> dict:
     """One new swing buy, counted like the momentum book: at the closing price (before momentum_book.BUY_AT_CLOSE at the opening price),
     slippage and buying charges are taken off."""
     a, late = _all(symbol, d), d.isoformat() >= momentum_book.BUY_AT_CLOSE
@@ -80,7 +82,7 @@ def swing(symbol: str, d: date, opening: float | None) -> dict:
     if late and not z[2]:
         return {"symbol": symbol, "opening_price": o, "price": z[0], "time": z[1], "status": "will be bought at the close"}
     px = (z[0] if late else o) * (1 + charges.slippage_pct(LONG) / 100)
-    qty = int(SWING_EACH // (px * 1.0015))
+    qty = int(money // (px * 1.0015))
     cost = charges.fill_charges(LONG, "BUY", px, qty).total if qty else 0.0
     return {"symbol": symbol, "qty": qty, "opening_price": o, "bought": round(px, 2), "price": z[0], "time": z[1], "official_close": z[2],
             "change_pct": round((z[0] / o - 1) * 100, 2), "result": round((z[0] - px) * qty - cost)}
@@ -130,6 +132,8 @@ def filings(symbols: list[str], d: date) -> list[dict]:
 def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[tuple] | None = None, up: list[str] | None = None,
         down: list[str] | None = None, old: list[tuple] | None = None, sell: list[tuple] | None = None, sell_old: list[tuple] | None = None) -> dict:
     hold, old, sell, sell_old = hold or [], old or [], sell or [], sell_old or []
+    money = {s: float(m) for s, _, m in (x.partition(":") for x in longs) if m}
+    longs = [x.partition(":")[0] for x in longs]
     d = d or now().date()
     out: dict = {"day": d.isoformat(), "time": now().strftime("%H:%M"), "trading_day": is_trading_day(d)}
     if not out["trading_day"]:
@@ -147,7 +151,7 @@ def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[t
         left -= t.get("qty", 0) * t.get("sold", 0)
         trades.append(t)
     out["day_trades"], out["day_trades_net"] = trades, round(sum(t.get("net", 0) for t in trades), 2)
-    out["swing"] = [swing(s, d, pre.get(s)) for s in longs]
+    out["swing"] = [swing(s, d, pre.get(s), money.get(s, SWING_EACH)) for s in longs]
     out["swing_result"] = sum(t.get("result", 0) for t in out["swing"])
     out["held"] = [held(s, q, p, d) for s, q, p in hold]
     out["held_result"] = sum(t.get("result", 0) for t in out["held"])

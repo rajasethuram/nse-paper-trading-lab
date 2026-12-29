@@ -134,21 +134,21 @@ def build(con: sqlite3.Connection) -> dict:
     calm = momentum_book.view(con, "calm")
     open_swing = [t for t in every if t["open"] and t["book"] == "swing"]
     books = [
-        {"name": "Momentum", "start": mom["capital"], "booked": mom["realised"], "now": round(mom_now, 2),
+        {"name": "Swing book", "start": mom["capital"], "booked": mom["realised"], "now": round(mom_now, 2),
          "open": len(mom["positions"]), **{k: v for k, v in _money([t for t in closed if t["book"] == "momentum"]).items()
-                                           if k in ("trades", "won")}, "note": "the method that passed the 7-year test"},
-        {"name": "Swing trades", "start": a["swing_capital"], "booked": _money(swing)["net"],
+                                           if k in ("trades", "won")}, "note": "20 of the 200 most traded stocks; the rule passed 20 years of prices"},
+        {"name": "Old swing trades", "start": a["swing_capital"], "booked": _money(swing)["net"],
          "now": round(a["swing_capital"] + _money(swing)["net"] + sum(t["paper_pnl"] or 0 for t in open_swing), 2),
-         "open": len(open_swing), "trades": len(swing), "won": _money(swing)["won"], "note": "breaks even in tests"},
+         "open": len(open_swing), "trades": len(swing), "won": _money(swing)["won"], "note": "switched off: these rules only broke even in tests"},
         {"name": "Day trades (new)", "start": a["intraday_capital"], "booked": _money(new_day)["net"],
          "now": round(a["intraday_capital"] + _money(new_day)["net"], 2),
          "open": sum(1 for t in every if t["open"] and t["book"] == "day"), "trades": len(new_day),
          "won": _money(new_day)["won"], "note": f"fresh start on {since}" if since else ""}]
     if calm["capital"]:
-        books.insert(1, {"name": "Calm momentum (trial)", "start": calm["capital"], "booked": calm["realised"],
+        books.insert(1, {"name": "Swing, calm trial", "start": calm["capital"], "booked": calm["realised"],
                          "now": round(calm["nav"][-1]["nav"] if calm["nav"] else calm["capital"], 2), "open": len(calm["positions"]),
                          **{k: v for k, v in _money([t for t in closed if t["book"] == "calm"]).items() if k in ("trades", "won")},
-                         "note": "without the wildest stocks, half cash when Nifty is weak"})
+                         "note": "the older rule without the wildest stocks, half cash when Nifty is weak"})
     if old_day:
         m = _money(old_day)
         books.append({"name": "Day trades (old ₹10 lakh book)", "start": 1000000, "booked": m["net"],
@@ -240,10 +240,17 @@ BUILT = [
     ["29 Dec", "Buy at the close, sell at the open", "Strong stocks rise at night and slip a little during the day, in each of 10 test years. New swing stocks are now bought at the close: 0.6 to 0.9 points a year better in the test."],
     ["29 Dec", "Live day", "Each trading day: news and plan before the open, a check of the entries just after 9:15, and the result right after the close."],
     ["29 Dec", "What a minute costs", "Entering one minute late cost almost half the profit. A minute late at the stop or the exit cost little."],
+    ["30 Dec", "Where every loss comes from", "Each evening every result is cut into its causes: the whole market, its industry, the stock itself, the stop-loss or exit time, a worse price than planned, and charges. The parts add up to the rupee."],
+    ["30 Dec", "New swing rule: strength of its own", "We loaded prices back to 2006, with the crash of 2008. The old rule bought what rose most; now we buy what rose beyond the market. 20-year test after charges: 21.6% a year instead of 15.2%, worst fall 45% instead of 77%. The years up to 2016 were never looked at before the rule was fixed."],
+    ["30 Dec", "Two brakes for swing", "Less money in stocks when they swing wildly, and half of it while Nifty is below its 200-day average. In the crash of 2008 the loss was 42% instead of 75%, in the Covid crash 14% instead of 30%."],
+    ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [
+    ["Our test skipped real crashes", "One-day falls of more than 40%, like Satyam in 2009 or Yes Bank in 2020, counted as zero because they looked like splits.", "The day's average price now tells a real crash from a split, in the test and in the live book."],
+    ["A demerger looked like a loss", "Tata Motors in 2025 and Vedanta in 2026 opened 40 to 63% lower, because holders got shares of a new company. Our swing book would have sold them with its stop-loss.", "Such a day now counts as zero. Rights issues, renamed companies and splits missing in NSE's list are recognised too."],
+    ["A bonus and a split on the same day", "Only one of the two was counted, as with Bosch in December 2026.", "Both count now. Checked on 30 past cases: right in all of them."],
     ["A test that knew the future", "Some new facts mixed the day's prices with prices corrected for later splits, so the test could know that a split was coming.", "Everything is now compared on the day's own scale, and a check deletes all later data and compares."],
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],
     ["The phone never restarted trading after a stop", "Its check always found itself and thought trading was running.", "The check now looks only for the real program."],
@@ -254,6 +261,7 @@ FOUND_WRONG = [
     ["The swing '4 rules' result was luck", "It was tested on every third day. On every day it only broke even.", "Tests now use every day, and every possible start day."],
 ]
 LEARNED = [                               # general lessons only: this file is public, the owner's own numbers come from the device
+    ["A rising market is not strength", "After a good year the biggest risers are mostly stocks that move more than the market. They fall hardest when it turns.", "Swing looks for the rise beyond the market"],
     ["Size matters most", "One oversized trade can lose more than many normal trades earn.", "At most ₹1 lakh in a stock, no borrowed money"],
     ["Charges beat small moves", "On small day-trade moves, charges can cost more than the move earns.", "A target must be 1% or more away"],
     ["Half the losses were wrong entries", "Many losing trades never moved our way at all.", "Quality score of 60 or more, and a check on Nifty's direction"],
@@ -266,14 +274,14 @@ LEARNED = [                               # general lessons only: this file is p
 ]
 PLAN = [
     ["done", "Paper trading with real prices and full charges"],
-    ["done", "Test methods on 7 years of data and keep only what passes"],
+    ["done", "Test methods on 7 to 20 years of prices and keep only what passes"],
     ["done", "Diary of mistakes and this page"],
-    ["now", "6-month test, 28 December to 30 June: day trades, momentum and swing against rules fixed before the start"],
+    ["now", "6-month test, 28 December to 30 June: day trades and swing against rules fixed before the start"],
     ["now", "Day trades: paper trial of our brain (452 formulas, 80 other facts, two learners), 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
-    ["now", "Swing trades: collect 30+ trades for each method"],
-    ["next", "Look for a second proven method that earns when momentum falls"],
+    ["now", "Swing book: the new rule decides from 30 December, with paper money"],
+    ["next", "Look for a second method that earns when the swing book falls"],
     ["now", "Save 1-minute prices of 200 stocks every day. After about 250 days, test a minute-by-minute brain"],
-    ["next", "Limit how much sits in one sector"],
+    ["done", "Limit how much sits in one industry: tested, it did not help"],
     ["later", "Before real money: a loss limit for the whole day (about ₹2,000 on ₹1 lakh), watched every minute. In the test it cost nothing and made the worst day smaller"],
     ["later", "Real money: only a method that passes the 6-month test, starting with about ₹25,000, and only you place orders"],
 ]
@@ -293,7 +301,7 @@ QUIZ = [
     {"q": "Average win ₹200, average loss ₹100. How often must you win to break even, before charges?",
      "options": ["1 in 3 times", "Half the time", "2 in 3 times"], "answer": 0,
      "why": "One win of ₹200 pays for two losses of ₹100. Charges push the needed number a bit higher."},
-    {"q": "Momentum made about 26% a year in tests. What else must you know before trusting it with money?",
-     "options": ["Nothing, 26% is great", "How far it fell on the way: about 40%"], "answer": 1,
-     "why": "A fall of 40% turns ₹20 lakh into about ₹12 lakh for a while. Most people sell at that point."},
+    {"q": "Our swing rule made about 22% a year in a 20-year test. What else must you know before trusting it with money?",
+     "options": ["Nothing, 22% is great", "How far it fell on the way: about 45%"], "answer": 1,
+     "why": "A fall of 45% turns ₹1 lakh into about ₹55,000 for a while. Most people sell at that point."},
 ]

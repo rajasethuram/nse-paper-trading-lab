@@ -33,7 +33,7 @@ def start_clean(con: sqlite3.Connection) -> None:
         raise SystemExit("this database holds a real paper book: the cloud day needs its own empty TRADELAB_ROOT")
     for t in ("trades", "predictions", "mom_positions", "mom_orders", "mom_nav"):
         con.execute(f"DELETE FROM {t}")
-    con.execute("DELETE FROM kv WHERE k LIKE 'mom_%' OR k LIKE 'day_brain:%'")
+    con.execute("DELETE FROM kv WHERE k LIKE 'mom_%' AND k<>'mom_decided' OR k LIKE 'day_brain:%'")      # the past decisions stay as they were
     kv_set(con, MARK, "1")
     con.commit()
 
@@ -215,15 +215,16 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
             now_ = plan if days and d == max(days) else {}
             out["day_trades"].append(day_trades(con, d, now_.get("short")))
             out["calls"].append(score_calls(con, d, {k: now_.get(k) or [] for k in ("up", "down")} if now_.get("up") or now_.get("down") else None))
-        momentum_book.run(con, d)
+        r = momentum_book.run(con, d)
         con.commit()
+    out["momentum_alerts"] = {k: r[k] for k in ("splits", "renamed", "unlisted", "no_price", "stops", "brake", "warning") if r.get(k)}
     if out["day_trades"]:
         last = out["day_trades"][-1]
         out["wrong"] = went_wrong(con, date.fromisoformat(last["day"]), last["trades"], out["calls"][-1]["calls"])
     for b in ("main", "calm"):
         v = momentum_book.view(con, b)
         out["momentum"][b] = {"nav": v["nav"][-1] if v["nav"] else None, "holding": len(v["positions"]), "realised": v["realised"],
-                              "positions": v["positions"], "orders": [{k: o[k] for k in ("decided_on", "symbol", "side", "status", "qty", "fill_date", "fill_price", "pnl", "note")}
+                              "positions": v["positions"], "brake": v["brake"], "orders": [{k: o[k] for k in ("decided_on", "half", "symbol", "side", "status", "qty", "target_value", "fill_date", "fill_price", "pnl", "note")}
                                          for o in v["orders"] if o["decided_on"] >= good[-1].isoformat()
                                                                       or o["fill_date"] == good[-1].isoformat()]}
     if old:
