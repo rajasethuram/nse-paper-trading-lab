@@ -19,6 +19,8 @@
   cloud-seed               write the private state store from this database (once; see cloud.py)
   cloud-picks [--date D]   before the open: the day trades and calls with reasons (prices, futures, delivery, news)
   cloud-day [--old F] [--sessions D,D]  the paper day worked out from NSE prices in an empty folder: no phone or laptop needed
+  site-morning | site-live | site-evening [--date D]   fill the one website: plan before the open, live result, official books (see website.py)
+  site-note --file F       texts for the website (news, reasons, lessons); site-build writes its two files again
   where-money [--date]     every result split into market, industry, stock, exit, slippage and charges, with news, insiders and business of the losers
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
@@ -63,6 +65,7 @@ def main() -> None:
     ap.add_argument("--sell-old", default="", help="paper-now: older swing trades sold at the opening price, in the same form")
     ap.add_argument("--up", default="", help="paper-now, cloud-day: the UP calls, comma separated")
     ap.add_argument("--down", default="", help="paper-now, cloud-day: the DOWN calls, comma separated")
+    ap.add_argument("--file", help="site-note: the texts of one day")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
     ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
@@ -105,6 +108,9 @@ def main() -> None:
     elif a.cmd == "cloud-picks":
         from . import cloud_day
         cloud_day.main_picks(_d(a.date) if a.date else None)
+    elif a.cmd.startswith("site-"):
+        from . import website
+        website.main(a.cmd[5:], _d(a.date) if a.date else None, a.file)
     elif a.cmd in ("cloud-seed", "cloud-run"):
         from . import cloud
         res = cloud.seed() if a.cmd == "cloud-seed" else cloud.run(_d(a.date) if a.date else None)

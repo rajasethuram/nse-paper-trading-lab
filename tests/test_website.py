@@ -1,0 +1,171 @@
+"""The one website: every day adds up, nothing is lost when a job runs twice, and the page works. All figures here are invented."""
+import json
+import re
+import shutil
+import subprocess
+from datetime import date
+
+import pytest
+
+from tradelab import checks, cloud_day, day_brain, live_day, momentum_book, website as w
+
+D, NEXT = "2026-12-30", "2026-12-31"
+PARTS = {"market": -30.0, "industry": 0.0, "stock": -50.0, "exit": 0.0, "slippage": -10.0, "charges": -10.0}
+
+
+@pytest.fixture()
+def data(monkeypatch, tmp_path):
+    monkeypatch.setattr(w, "file", lambda: tmp_path / "records.json")
+    return {"now": {"k": "now"}, "old": [{"k": "old", "s": "OLDY", "q": 10, "bought": "2026-12-08", "buy": 100.0, "px": 95.0, "state": "open", "sold": "", "why": "", "pnl": -50,
+                                          "feed": {"symbol": "OLDY", "sell_on": D}}],
+            "days": {D: {"k": "day", "day": D, "start": {"nav": 2_000_000, "calm": 2_000_000, "held": [["AAA", 100, 50.0], ["BBB", 20, 10.0]], "old": [["OLDY", 10, 95.0]]},
+                         "plan": {"expected": 400, "trades": [{"s": "SHRT", "why": "x", "out": "15:00"}], "calls": {"up": ["UPUP"], "down": ["DWN"]},
+                                  "swing": [{"do": "sell", "s": "AAA", "q": 40, "of": 100, "why": "y"}, {"do": "sell", "s": "BBB", "q": 20, "of": 20, "why": "y"},
+                                            {"do": "buy", "s": "CCC", "money": 50000, "why": "z"}, {"do": "buy", "s": "CCC", "money": 25000, "why": "z"}],
+                                  "old": [{"s": "OLDY", "q": 10, "why": "off"}]}}}}
+
+
+def evening(day=D, net=1000.0, nav=2_010_000.0):
+    pos = [{"half": 0, "symbol": "AAA", "qty": 60, "avg_price": 50.0, "opened": "2026-12-29", "close": 51.0, "value": 3060, "pnl": 60.0},
+           {"half": 1, "symbol": "AAA", "qty": 40, "avg_price": 60.0, "opened": day, "close": 51.0, "value": 2040, "pnl": -360.0}]
+    order = {"decided_on": day, "half": 0, "symbol": "AAA", "side": "SELL", "status": "pending", "qty": None, "target_value": None, "fill_date": None, "fill_price": None, "pnl": None, "note": "no longer in the list"}
+    main = {"nav": {"date": day, "nav": nav, "cash": 5.0, "invested": 5.0}, "positions": pos, "realised": 0, "holding": 2, "brake": {"0": {"share": .8, "swing_pct": 31.0, "weak": False, "looked": day}},
+            "orders": [order, order | {"symbol": "NEW", "side": "BUY", "target_value": 50000.0, "note": "rank 2: rose +90% in a year on its own, beyond the market's move"},
+                       order | {"symbol": "BBB", "status": "filled", "fill_date": day, "qty": 20, "fill_price": 9.0, "pnl": -21.0}]}
+    row = {"symbol": "SHRT", "net": -100.0, "parts": PARTS, "why": "only this stock moved against it", "warnings": [], "how": "stop", "to": day}
+    sale = {"symbol": "BBB", "net": -50.0, "parts": {k: v / 2 for k, v in PARTS.items()}, "why": "", "how": "no longer in the list", "to": day}
+    return {"upto": day, "next_day": NEXT, "not_published": [], "momentum_alerts": {}, "momentum": {"main": main, "calm": main | {"orders": []}},
+            "day_trades": [{"day": day, "net": net, "crowd_trap_net": net, "trades": [{"symbol": "SHRT", "qty": 5, "sold": 10.0, "bought": 11.0, "time": "11:00", "why": "stop", "net": net, "rise5": 1, "price_0916": 10.0}]}],
+            "calls": [{"day": day, "all_stocks_up_pct": 40.0, "calls": [{"symbol": "UPUP", "call": "UP", "move_pct": 1.0, "hit": True}, {"symbol": "DWN", "call": "DOWN", "move_pct": 2.0, "hit": False}]}],
+            "wrong": {"list": [{"symbol": "DWN", "call": "DOWN", "why": "good news"}, {"symbol": "SHRT", "call": "SHORT", "why": "stopped at 11:00"}]},
+            "old_swing": [{"symbol": "OLDY", "qty": 10, "bought": "2026-12-08", "entry": 100.0, "status": "closed", "price": 94.0, "sold_on": day, "why": "rule_switched_off", "pnl": -62.0}],
+            "where_money_went": {"day trades": {"list": [row]}, "older swing": {"list": [row | {"symbol": "OLDY", "warnings": ["a small stock"]}]},
+                                 "swing": {"list": [sale, sale, sale | {"symbol": "HELD", "to": None}], "today": {"net": -100.0, "parts": PARTS, "worst": [{"symbol": "BBB", "net": -100.0}]}}}}
+
+
+@pytest.fixture()
+def booked(con, data):
+    momentum_book._ensure(con)
+    con.executemany("INSERT INTO mom_nav(date, half, cash, invested, nav) VALUES (?,?,0,0,?)", [("2026-12-29", 0, 2_000_000), (D, 0, 2_010_000), (D, 10, 2_000_500)])
+    con.execute("INSERT INTO mom_orders(decided_on, half, symbol, side, status, qty, fill_price, target_value, note) "
+                "VALUES ('2026-12-28', 0, 'AAA', 'BUY', 'filled', 60, 50, 50000, 'rank 7: +50% in the year to last month')")
+    w.book(con, data, evening())
+    w.chain(data)
+    return data
+
+
+def test_one_lakh_is_half_day_trades_and_half_swing(data):
+    data["days"] = {"2026-12-28": {"state": "official", "net": 800, "swing": {"before": 2_000_000, "gain": 0}}, "2026-12-29": {"state": "first", "net": -500, "swing": {"before": 2_000_000, "gain": 20_000}},
+                    "2026-12-30": {"state": "live", "net": 9_999, "swing": {"before": 2_020_000, "gain": 1}}}
+    assert w.chain(data) == pytest.approx(100_400 * (1 + (-.005 + .01) / 2), abs=.01)
+    assert data["days"]["2026-12-28"]["earned"] == 400 and "earned" not in data["days"]["2026-12-30"]                       # an open market does not count yet
+    assert w.score(data)["good_days"] == 2 and w.score(data)["days"] == 2 and w.score(data)["day_trades"] == 300
+
+
+def test_the_day_is_followed_with_exactly_what_was_planned(data):
+    x = w.lists(data["days"][D])
+    assert x["shorts"] == ["SHRT"] and x["longs"] == ["CCC:75000"]                                                          # both halves buy the same stock: one line
+    assert x["hold"] == [("AAA", 60, 50.0)] and x["sell"] == [("AAA", 40, 50.0), ("BBB", 20, 10.0)]
+    assert x["old"] == [] and x["sell_old"] == [("OLDY", 10, 95.0)] and (x["up"], x["down"]) == (["UPUP"], ["DWN"])
+
+
+@pytest.mark.parametrize("clock,state", [("09:22", "live"), ("15:43", "first")])
+def test_live_figures_wait_for_the_close(data, monkeypatch, clock, state):
+    monkeypatch.setattr(w, "now", lambda: __import__("datetime").datetime(2026, 12, 30, *map(int, clock.split(":"))))
+    monkeypatch.setattr(live_day, "run", lambda d=None, **k: {"day": D, "time": clock, "day_trades": [{"symbol": "SHRT", "opening_price": 10, "qty": 5, "sold": 9.99, "price_0916": 10, "status": "stopped", "price": 10.3, "time": "11:00", "net": -20.0}],
+                                                              "day_trades_net": -20.0, "swing_result": -100, "held_result": 500, "sold_result": 100, "old_swing": [{"symbol": "OLDY", "qty": 10, "sold": 94.0, "result": -12}],
+                                                              "old_swing_result": -12, "nifty_from_open_pct": .1, "calls": {"list": [{"symbol": "UPUP", "call": "UP", "move_pct": 1.0, "hit": True}]}})
+    got, day = w.live(data, date.fromisoformat(D)), data["days"][D]
+    assert day["state"] == state and day["swing"] == {"before": 2_000_000, "gain": 500, "nav": 2_000_500} and day["trades"][0]["how"] == "3% stop-loss"
+    assert ("earned" in day) == (state == "first") and got["expected_day_trades"] == 400 and day["sold_old"][0]["px"] == 94.0
+    day["state"], day["net"] = "official", 7
+    w.live(data, date.fromisoformat(D))
+    assert day["net"] == 7                                                                                                 # the official books are never overwritten
+
+
+def test_an_evening_fills_the_day_what_we_hold_and_tomorrow(booked):
+    day, now, nxt = booked["days"][D], booked["now"], booked["days"][NEXT]
+    assert day["state"] == "official" and day["swing"] == {"before": 2_000_000, "nav": 2_010_000, "gain": 10_000, "calm": 2_000_500, "calm_gain": 500}
+    assert day["earned"] == pytest.approx(100_000 * (.01 + .005) / 2) and [c["why"] for c in day["calls"]] == ["", "good news"]
+    assert [(x["b"], x["s"], x["net"]) for x in day["loss"]] == [("day", "SHRT", -100), ("swing", "BBB", -100), ("old", "OLDY", -100), ("swing", "all stocks, this day", -100)]
+    assert day["loss"][0]["why"] == "Stopped at 11:00" and day["loss"][2]["why"].endswith("a small stock") and sum(day["loss"][1]["p"]) == -100
+    assert now["held"] == [{"s": "AAA", "q": 100, "on": "2026-12-29", "now": 51.0, "pnl": -300, "why": "Number 7 of 200: +50% in the year to last month", "buy": 54.0}]
+    assert nxt["plan"]["swing"] == [{"do": "sell", "s": "AAA", "q": 60, "of": 100, "why": "No longer among the best 20"},
+                                    {"do": "buy", "s": "NEW", "money": 50000, "why": "Number 2 of 200: rose +90% in a year on its own, beyond the market's move"}]
+    assert nxt["start"]["held"] == [["AAA", 100, 51.0]] and nxt["start"]["old"] == [] and booked["old"][0]["state"] == "sold" and booked["old"][0]["why"] == "its old rule is switched off"
+
+
+def test_words_stay_when_the_evening_is_worked_out_again(con, booked):
+    assert w.note(booked, {"day": D, "why": {"SHRT": "a big order"}, "learn": {"SHRT": "nothing"}, "learned": ["one", "one"], "news": {"SHRT": "an order", "AAA": "a vote"}, "head": "A day", "learnt": 1})["not_found"] == []
+    w.note(booked, {"day": D, "learned": ["one", "two"]})
+    w.book(con, booked, evening(net=1100.0))
+    day = booked["days"][D]
+    assert day["loss"][0]["say"] == "a big order" and day["learned"] == ["one", "two"] and day["head"] == "A day" and day["net"] == 1100.0
+    assert day["plan"]["trades"][0]["news"] == "an order" and day["plan"]["swing"][0]["news"] == "a vote"
+    assert w.note(booked, {"day": D, "why": {"NOBODY": "x"}})["not_found"] == ["why: NOBODY"]
+    with pytest.raises(SystemExit):
+        w.note(booked, {"day": "30 Dec"})
+
+
+def test_the_morning_writes_the_plan_and_keeps_the_swing_orders(con, data, monkeypatch):
+    monkeypatch.setattr(cloud_day, "picks", lambda con, d: {"picks": [[s, 1.0] for s in "PQRSTU"], "with_futures": ["P", "Q"], "why": {"P": "because"}, "strength": {"day": "weak", "avg_day": 335, "won_pct": 55},
+                                                            "calls": {"up": ["X"], "down": ["Y"]}, "refused": {"Z": "on NSE's watch list"}, "brain": "prices only", "missing": {}})
+    seen = []
+    monkeypatch.setattr(live_day, "filings", lambda names, d: seen.extend(names) or [])
+    got, plan = w.morning(con, data, date.fromisoformat(D)), data["days"][D]["plan"]
+    assert [t["s"] for t in plan["trades"]] == list("PQRS")[:day_brain.NAMES] and [t["out"] for t in plan["trades"]] == ["15:00", "15:00", "15:10", "15:10"]
+    assert plan["expected"] == 335 and len(plan["swing"]) == 4 and got["spares"] == ["T", "U"] and set("PQRS") | {"AAA", "CCC", "OLDY"} <= set(seen)
+    monkeypatch.setattr(cloud_day, "picks", lambda con, d: {"error": "NSE has not published it"})
+    assert w.morning(con, data, date.fromisoformat(D))["error"] and data["days"][D]["plan"]["expected"] == 335                  # a failure takes nothing away
+
+
+def test_missed_evenings_are_made_up_for_one_by_one(con, data, monkeypatch):
+    ran = []
+
+    def run(con, d, days, old, plan, look_up=False):
+        ran.append((d.isoformat(), days, bool(old), plan["short"]))
+        momentum_book._ensure(con)
+        con.execute("INSERT OR REPLACE INTO mom_nav(date, half, cash, invested, nav) VALUES (?,0,0,0,2000000)", (d.isoformat(),))
+        return evening(d.isoformat()) | {"next_day": "2027-01-01"}
+    monkeypatch.setattr(cloud_day, "run", run)
+    monkeypatch.setattr(cloud_day, "start_clean", lambda con: None)
+    monkeypatch.setattr(cloud_day, "sessions", lambda upto: [x for x in (date(2026, 12, 29), date(2026, 12, 30), date(2026, 12, 31)) if x <= upto])
+    monkeypatch.setattr(checks, "run", lambda con, data, d: [{"what": "?", "ok": True, "seen": ""}])
+    data["days"]["2026-12-29"] = {"k": "day", "day": "2026-12-29", "state": "official", "net": 5, "swing": {"before": 2_000_000, "gain": 0}}
+    out = w.evening(con, data, date(2026, 12, 31))
+    assert [r[0] for r in ran] == [D, NEXT] and ran[0][3] == ["SHRT"] and ran[0][1] == [date(2026, 12, 30)] and out["booked"] == [D, NEXT] and data["days"]["2026-12-29"]["net"] == 5
+    monkeypatch.setattr(cloud_day, "run", lambda con, d, *a, **k: {"not_published": [d.isoformat()], "day_trades": []})
+    assert w.evening(con, data, date(2026, 12, 31)) == {"booked": [], "not_published": [NEXT]}
+
+
+def test_files_keep_every_record_and_the_repairs(data, monkeypatch, tmp_path):
+    page, records = w.save(data)
+    rows = json.loads(open(records).read())
+    assert open(records).read().count("\n") == len(rows) + 2 and "OLDY" not in open(page).read()                              # one line each; the page itself holds no figures
+    back = w.load()
+    assert back["days"][D]["plan"] == data["days"][D]["plan"] and back["old"] == data["old"] and back["now"]["goal"] == [13, 20]
+    kinds = {k: [r for r in rows if r["k"] == k] for k in ("fix", "idea", "built")}
+    assert all(r["day"] for r in kinds["fix"] + kinds["idea"] + kinds["built"]) and any(r["yes"] for r in kinds["idea"]) and all(".md" not in r["result"] for r in kinds["idea"])
+    w.save(back | {"days": {}})
+    assert len(list(tmp_path.glob("before-*.json"))) == 1 and D in list(tmp_path.glob("before-*.json"))[0].read_text()          # the first save of a day keeps the state before it
+
+
+def test_checks_find_a_fault(con, booked):
+    con.execute("INSERT INTO mom_orders(decided_on, half, symbol, side, status, qty, fill_price, target_value, fill_date) VALUES (?, 0, 'BIG', 'BUY', 'filled', 1000, 120, 50000, ?)", (D, D))
+    booked["days"][D]["loss"][0]["p"] = [-1, 0, 0, 0, 0, 0]
+    got = {c["what"]: c for c in checks.run(con, booked, D)}
+    assert got["Is every trade as small as planned?"]["ok"] is False and got["Is every result explained to the rupee?"]["ok"] is False
+    assert got["Are the old swing rules off?"]["ok"] is True and got["Is every trading day booked?"]["ok"] is False and got["Do all automatic tests pass?"]["ok"] is None
+    booked["now"]["tests"] = {"passed": 9, "failed": 0}
+    assert {c["what"]: c for c in checks.run(con, booked, D)}["Do all automatic tests pass?"]["ok"] is True
+
+
+def test_the_page_is_one_working_script():
+    html = w.PAGE.read_text()
+    code = re.search(r"<script>(.*)</script>", html, re.S)[1]
+    for tag in ("home", "days", "swing", "losses", "fixes", "tests"):
+        assert f'href="#{tag}"' in html
+    node = shutil.which("node")
+    if node:
+        r = subprocess.run([node, "--check", "-"], input=code, text=True, capture_output=True)
+        assert r.returncode == 0, r.stderr

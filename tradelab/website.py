@@ -1,0 +1,372 @@
+"""The one website of the paper test. Every day stands in it, and the daily jobs fill it: nothing is copied by hand.
+
+  scripts/cloud.sh site-morning             before the open: today's trades with their reasons, and what the companies said since the last close
+  scripts/cloud.sh site-live                after the open and right after the close: the same trades at NSE's live prices
+  scripts/cloud.sh site-evening             after 16:35: the official books, where money was lost, the next swing orders and a check of every repair
+  scripts/cloud.sh site-note --file X.json  what a program cannot write: {"day": "2026-12-30", "head": "...", "news": {"SUZLON": "..."},
+                                            "why": {...}, "learn": {...}, "learned": ["..."], "chart": {...}, "tests": {"passed": 225, "failed": 0}}
+  scripts/cloud.sh site-build               only write both files again
+
+The figures stand in one private file outside the repository (~/tradelab-cloud/site/records.json, one line for each day), because the repository is
+public. The page (tradelab/web/site.html) holds none. Both files are published together as one private page that always keeps its address.
+Paper trading only: nothing here places an order.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+from . import autopsy, checks, cloud_day, config, day_brain, live_day, momentum_book, story
+from .market import is_trading_day, next_trading_day, now, previous_trading_day
+
+CAPITAL, SWING_CAPITAL = 100_000, 2_000_000
+GOAL = [13, 20]                                    # the owner's goal: 13 of 20 days end in profit
+TEST = {"avg": 260, "good": 13.0, "months": 95}    # both halves together on Rs 1 lakh, 2022 to 2026: Rs a day, good days of 20, % of months in profit
+HERE = Path(__file__).resolve().parent
+PAGE, IDEAS = HERE / "web" / "site.html", HERE.parent / "research" / "ideas_log.md"
+MONTHS = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
+HOW = {"flat_by": "fixed time", "day_end": "fixed time", "stop": "3% stop-loss", "stopped": "3% stop-loss", "bought back at day end": "fixed time",
+       "rule_switched_off": "its old rule is switched off", "time": "time limit", "target": "target reached", "breakeven": "stop at the buying price"}
+
+
+# ------------------------------------------------------------------ the records
+
+def file() -> Path:
+    p = config.ROOT / "site"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / "records.json"
+
+
+def load() -> dict:
+    """{"now": what we hold and how the checks went, "old": the older swing trades, "days": {"2026-12-29": everything of that day}}"""
+    rows = json.loads(file().read_text()) if file().exists() else []
+    return {"now": next((r for r in rows if r["k"] == "now"), {"k": "now"}), "old": [r for r in rows if r["k"] == "old"],
+            "days": {r["day"]: r for r in rows if r["k"] == "day"}}
+
+
+def save(data: dict) -> list[str]:
+    """Write records.json (a line for each record) and index.html. The first save of a day keeps a copy of what stood there before."""
+    chain(data)
+    data["now"] |= {"updated": now().strftime("%Y-%m-%dT%H:%M"), "goal": GOAL, "test": TEST}
+    rows = [data["now"], *data["old"], *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built()]
+    f = file()
+    if f.exists() and not (keep := f.with_name(f"before-{now():%Y-%m-%d}.json")).exists():
+        shutil.copy(f, keep)
+    f.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":"), default=str) for r in rows) + "\n]\n")
+    page = f.with_name("index.html")
+    page.write_text(PAGE.read_text())
+    return [str(page), str(f)]
+
+
+def day_of(data: dict, d: date | str) -> dict:
+    return data["days"].setdefault(str(d)[:10], {"k": "day", "day": str(d)[:10]})
+
+
+def chain(data: dict) -> float:
+    """What Rs 1 lakh became: every day half of it earned what the day trades earned, half what the big swing book earned."""
+    money = float(CAPITAL)
+    for d in sorted(data["days"]):
+        x = data["days"][d]
+        if x.get("state") not in ("first", "official") or "net" not in x or not x.get("swing"):
+            continue
+        was, s = money, x["swing"]
+        money *= 1 + (x["net"] / CAPITAL + s["gain"] / s["before"]) / 2
+        x["money"], x["earned"] = round(money, 2), round(money - was, 2)
+    return round(money, 2)
+
+
+def score(data: dict) -> dict:
+    """The figures of the whole paper test."""
+    done = [x for _, x in sorted(data["days"].items()) if "earned" in x]
+    exp = [x["plan"]["expected"] for x in done if (x.get("plan") or {}).get("expected")]
+    return {"money": done[-1]["money"] if done else CAPITAL, "good_days": sum(x["earned"] > 0 for x in done), "days": len(done),
+            "day_trades": round(sum(x["net"] for x in done)), "expected": round(sum(exp)), "swing": round(sum(x["swing"]["gain"] for x in done)),
+            "old_swing": round(sum(r.get("pnl") or 0 for r in data["old"]))}
+
+
+# ------------------------------------------------------------------ what the program itself knows (public texts of the repository)
+
+def _day(text: str) -> str:
+    """'28 Dec', '12 to 15 Dec' or '29 Dec 2026' as a date."""
+    m = re.search(r"(\d+) ([A-Z][a-z]{2})[a-z]*(?: (\d{4}))?$", text.strip())
+    return f"{m[3] or 2026}-{MONTHS[m[2]]:02d}-{int(m[1]):02d}" if m else ""
+
+
+def repairs() -> list[dict]:
+    return [{"k": "fix", "what": r[0], "was": r[1], "now": r[2], "day": _day(r[3]) if len(r) > 3 else ""} for r in story.FOUND_WRONG]
+
+
+def built() -> list[dict]:
+    return [{"k": "built", "day": _day(r[0]), "what": r[1], "text": r[2]} for r in story.BUILT]
+
+
+def ideas() -> list[dict]:
+    """The table of research/ideas_log.md."""
+    out = []
+    for line in IDEAS.read_text().splitlines() if IDEAS.exists() else []:
+        c = [re.sub(r",? see \S+\.md", "", x.strip().replace("**", "")) for x in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(c) == 4 and _day(c[0]):
+            out.append({"k": "idea", "day": _day(c[0]), "what": c[1], "result": c[2], "used": c[3], "yes": c[3].lower().startswith("yes")})
+    return sorted(reversed(out), key=lambda x: x["day"], reverse=True)          # the newest on top
+
+
+# ------------------------------------------------------------------ before the open
+
+def morning(con: sqlite3.Connection, data: dict, d: date) -> dict:
+    """Today's four day trades and twenty calls with their reasons. The swing orders were written down by the evening before."""
+    got, day = cloud_day.picks(con, d), day_of(data, d)
+    plan = day.setdefault("plan", {})
+    if got.get("error"):
+        return {"day": d.isoformat(), "error": got["error"], "plan": plan}
+    st, at = got.get("strength") or {}, now().strftime("%H:%M")
+    plan |= {"at": at, "in_time": now().date() < d or at < "09:00", "brain": got.get("brain"), "missing": got.get("missing") or {}, "refused": got.get("refused") or {},
+             "strength": st, "expected": st.get("avg_day"), "calls": got.get("calls") or {},
+             "trades": [{"s": s, "why": got["why"].get(s, ""), "out": "15:00" if s in got["with_futures"] else "15:10"} for s, _ in got["picks"][:day_brain.NAMES]]}
+    names = [t["s"] for t in plan["trades"]] + [x["s"] for x in plan.get("swing", [])] + [x[0] for x in (day.get("start") or {}).get("held", []) + (day.get("start") or {}).get("old", [])]
+    try:
+        said = live_day.filings(names, d)
+    except Exception as exc:  # noqa: BLE001
+        said = f"could not be read: {exc!r}"
+    return {"day": d.isoformat(), **plan, "spares": [s for s, _ in got["picks"][day_brain.NAMES:]], "filings": said}
+
+
+# ------------------------------------------------------------------ while the market is open, and right after the close
+
+def _sum(rows: list[dict], what: str, key: str) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for x in rows:
+        if x["do"] == what:
+            out[x["s"]] = out.get(x["s"], 0) + (x.get(key) or 0)
+    return out
+
+
+def lists(day: dict) -> dict:
+    """What live_day has to follow today: the arguments of live_day.run, from the plan and what was held the evening before."""
+    plan, start = day.get("plan") or {}, day.get("start") or {}
+    sells, buys = _sum(plan.get("swing", []), "sell", "q"), _sum(plan.get("swing", []), "buy", "money")
+    held = {s: (q, px) for s, q, px in start.get("held", [])}
+    gone = {x["s"] for x in plan.get("old", [])}
+    return {"shorts": [t["s"] for t in plan.get("trades", [])], "longs": [f"{s}:{m:.0f}" for s, m in buys.items()],
+            "hold": [(s, int(q - sells.get(s, 0)), px) for s, (q, px) in held.items() if q > sells.get(s, 0)],
+            "sell": [(s, int(min(n, held[s][0])), held[s][1]) for s, n in sells.items() if s in held],
+            "old": [(s, q, px) for s, q, px in start.get("old", []) if s not in gone], "sell_old": [(s, q, px) for s, q, px in start.get("old", []) if s in gone],
+            "up": (plan.get("calls") or {}).get("up", []), "down": (plan.get("calls") or {}).get("down", [])}
+
+
+def live(data: dict, d: date) -> dict:
+    """The day so far. Before the close it is only shown, from the close on it counts until the evening's official books replace it."""
+    day = day_of(data, d)
+    if not (day.get("plan") or {}).get("trades") and not day.get("start"):
+        return {"day": d.isoformat(), "error": "no plan was written for this day"}
+    got = live_day.run(d=d, **lists(day))
+    if "day_trades" not in got or day.get("state") == "official":
+        return got
+    before = (day.get("start") or {}).get("nav") or SWING_CAPITAL
+    gain = got["swing_result"] + got["held_result"] + got["sold_result"]
+    day |= {"state": "first" if d < now().date() or got["time"] >= "15:41" else "live", "seen": got["time"], "net": got["day_trades_net"], "nifty": got["nifty_from_open_pct"],
+            "trades": [{"s": t["symbol"], "q": t.get("qty"), "open": t.get("opening_price"), "sold": t.get("sold"), "p0916": t.get("price_0916"), "back": t.get("price"),
+                        "at": t.get("time"), "how": HOW.get(t["status"], t["status"]), "net": t.get("net")} for t in got["day_trades"]],
+            "swing": {"before": before, "gain": gain, "nav": before + gain}, "old_gain": got["old_swing_result"],
+            "sold_old": [{"s": t["symbol"], "q": t["qty"], "px": t.get("sold")} for t in got["old_swing"] if "sold" in t]}
+    if got.get("calls"):
+        day["calls"] = [{"s": c["symbol"], "c": c["call"], "m": c.get("move_pct"), "ok": c.get("hit")} for c in got["calls"]["list"]]
+    save_first = chain(data)
+    return got | {"rs_1_lakh_is_now": save_first, "score": score(data), "expected_day_trades": (day.get("plan") or {}).get("expected")}
+
+
+# ------------------------------------------------------------------ the evening: NSE's official file
+
+def _note(text: str | None) -> str:
+    """An order's note in plain words."""
+    t = text or ""
+    if m := re.match(r"rank (\d+): (.*)", t):
+        return f"Number {m[1]} of 200: {m[2]}"
+    if m := re.match(r"money in stocks (\d+)% -> (\d+)%: (.*)", t):
+        return f"{'Less' if int(m[2]) < int(m[1]) else 'More'} money in stocks ({m[2]}%): {m[3]}"
+    return {"no longer in the list": "No longer among the best 20", "back to an equal part": "Back to an equal part"}.get(t, t[:1].upper() + t[1:])
+
+
+def _loss(kind: str, x: dict, why: str = "") -> dict:
+    says = "" if x["net"] >= 0 else "; ".join([why or x.get("why") or "", *x.get("warnings", [])]).strip("; ")
+    out = {"b": kind, "s": x["symbol"], "net": round(x["net"]), "p": [round(x["parts"][k]) for k in autopsy.PARTS], "why": says[:1].upper() + says[1:]}
+    return out | {k: round(x[k]) for k in ("too_big", "late_1_min") if x.get(k)}
+
+
+def _joined(rows: list[dict]) -> list[dict]:
+    """A stock bought in several steps and sold on one day gives one line."""
+    out: dict[str, dict] = {}
+    for x in rows:
+        y = out.setdefault(x["symbol"], {"symbol": x["symbol"], "net": 0.0, "parts": dict.fromkeys(autopsy.PARTS, 0.0), "how": x["how"], "warnings": x.get("warnings", [])})
+        y["net"] += x["net"]
+        y["parts"] = {k: y["parts"][k] + x["parts"][k] for k in autopsy.PARTS}
+    for y in out.values():
+        y["why"] = autopsy.SAYS[min(y["parts"], key=y["parts"].get)] if y["net"] < 0 else ""
+    return list(out.values())
+
+
+def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
+    """One evening of cloud_day.run into the records: that day, what we hold now and the next day's orders."""
+    d, day = out["upto"], day_of(data, out["upto"])
+    trades, w, main = out["day_trades"][-1], out["where_money_went"], out["momentum"]["main"]
+    day |= {"state": "official", "late": not (day.get("plan") or {}).get("trades"), "net": round(trades["net"], 2), "crowd": trades.get("crowd_trap_net"), "trades": [
+        {"s": t["symbol"], "q": t["qty"], "sold": t["sold"], "p0916": t["price_0916"], "back": t["bought"], "at": t["time"], "how": HOW.get(t["why"], t["why"]), "net": round(t["net"] or 0, 2)}
+        for t in trades["trades"]]}
+    wrong = {(x["symbol"], x["call"]): x["why"] for x in (out.get("wrong") or {}).get("list", [])}
+    calls = out["calls"][-1]
+    if calls.get("calls"):
+        day["calls"] = [{"s": c["symbol"], "c": c["call"], "m": c["move_pct"], "ok": bool(c["hit"]), "why": wrong.get((c["symbol"], c["call"]), "")} for c in calls["calls"]]
+        day["risers"] = calls.get("all_stocks_up_pct")
+    navs = {b: [r[0] for r in con.execute(f"SELECT SUM(nav) FROM mom_nav WHERE {momentum_book.BOOKS[b]} AND date<=? GROUP BY date ORDER BY date DESC LIMIT 2", (d,))] for b in ("main", "calm")}
+    before = navs["main"][1] if len(navs["main"]) > 1 else SWING_CAPITAL
+    calm = navs["calm"] + [SWING_CAPITAL] if len(navs["calm"]) == 1 else navs["calm"] or [0, 0]
+    day["swing"] = {"before": round(before), "nav": round(navs["main"][0]), "gain": round(navs["main"][0] - before), "calm": round(calm[0]), "calm_gain": round(calm[0] - calm[1])}
+    day["orders"] = [{"do": o["side"].lower(), "s": o["symbol"], "q": o["qty"], "px": o["fill_price"], "pnl": o["pnl"], "why": _note(o["note"])}
+                     for o in main["orders"] if o["status"] == "filled" and o["fill_date"] == d]
+    rows = [_loss("day", x, wrong.get((x["symbol"], "SHORT"), "")) for x in w.get("day trades", {}).get("list", [])]
+    rows += [_loss("swing", x) for x in _joined([x for x in w.get("swing", {}).get("list", []) if x.get("to") == d])]
+    rows += [_loss("old", x) for x in w.get("older swing", {}).get("list", []) if x.get("to") == d]
+    for name, kind in (("swing", "swing"), ("swing, calm", "calm")):
+        if t := w.get(name, {}).get("today"):
+            cause = min(t["parts"], key=t["parts"].get)
+            worst = ", ".join(f"{x['symbol']} {x['net']:+,.0f}" for x in t.get("worst", []))
+            rows.append(_loss(kind, {"symbol": "all stocks, this day", "net": t["net"], "parts": t["parts"], "why": f"{autopsy.SAYS[cause]}. Worst: {worst}"}) | {"all": True})
+    said = {(x["b"], x["s"]): x for x in day.get("loss", [])}                           # texts written by hand stay when the evening is worked out again
+    day["loss"] = [x | {k: v for k, v in said.get((x["b"], x["s"]), {}).items() if k in ("say", "learn")} for x in rows]
+    day["alerts"] = out.get("momentum_alerts") or {}
+    _older(data, day, out.get("old_swing") or [])
+    _now(con, data, out)
+    _next(data, out)
+    return day
+
+
+def _older(data: dict, day: dict, rows: list[dict]) -> None:
+    mine = {(r["s"], r["bought"]): r for r in data["old"]}
+    for x in rows:
+        r = mine.get((x["symbol"], x["bought"]))
+        if r:
+            r |= {"state": "sold" if x["status"] == "closed" else "open", "px": round(x["price"], 2), "sold": x["sold_on"], "pnl": round(x["pnl"]), "why": HOW.get(x["why"], x["why"] or "")}
+    day["sold_old"] = [{"s": x["symbol"], "q": x["qty"], "px": round(x["price"], 2), "pnl": round(x["pnl"])} for x in rows if x["sold_on"] == day["day"]]
+
+
+def _now(con: sqlite3.Connection, data: dict, out: dict) -> None:
+    why = {r[0]: _note(r[1]) for r in con.execute("SELECT symbol, note FROM mom_orders WHERE half<10 AND side='BUY' AND status='filled' AND note LIKE 'rank%' ORDER BY id")}
+    held: dict[str, dict] = {}
+    for p in out["momentum"]["main"]["positions"]:                                     # a stock held by both halves of the book is one line
+        x = held.setdefault(p["symbol"], {"s": p["symbol"], "q": 0, "paid": 0.0, "on": p["opened"], "now": p["close"] or p["avg_price"], "pnl": 0.0, "why": why.get(p["symbol"], "")})
+        x["q"], x["paid"], x["pnl"], x["on"] = x["q"] + p["qty"], x["paid"] + p["qty"] * p["avg_price"], x["pnl"] + p["pnl"], min(x["on"], p["opened"])
+    rows = [{k: v for k, v in x.items() if k != "paid"} | {"buy": round(x["paid"] / x["q"], 2), "pnl": round(x["pnl"])} for x in held.values()]
+    main, calm = (out["momentum"][b] for b in ("main", "calm"))
+    data["now"] |= {"day": out["upto"], "held": sorted(rows, key=lambda x: -x["pnl"]), "nav": round(main["nav"]["nav"]), "cash": round(main["nav"]["cash"]), "realised": round(main["realised"]),
+                    "calm": {"nav": round(calm["nav"]["nav"]) if calm["nav"] else None, "held": sorted(p["symbol"] for p in calm["positions"])},
+                    "brake": [{k: b.get(k) for k in ("share", "swing_pct", "weak")} for b in (main.get("brake") or {}).values()]}
+
+
+def _next(data: dict, out: dict) -> None:
+    """The next session: its swing orders and what we hold before it."""
+    day, held = day_of(data, out["next_day"]), {x["s"]: x["q"] for x in data["now"]["held"]}
+    each: dict[tuple, int] = {(p["half"], p["symbol"]): p["qty"] for p in out["momentum"]["main"]["positions"]}
+    todo = []
+    for o in out["momentum"]["main"]["orders"]:
+        if o["status"] == "pending":
+            q = o["qty"] or each.get((o["half"], o["symbol"]), 0)
+            todo.append({"do": "sell", "s": o["symbol"], "q": q, "of": held.get(o["symbol"], q), "why": _note(o["note"])} if o["side"] == "SELL"
+                        else {"do": "buy", "s": o["symbol"], "money": round(o["target_value"]), "why": _note(o["note"])})
+    old = [r for r in data["old"] if r["state"] == "open"]
+    plan = day.setdefault("plan", {})
+    plan["swing"] = sorted(todo, key=lambda x: (x["do"] == "buy", x["s"]))
+    plan["old"] = [{"s": r["s"], "q": r["q"], "why": r.get("end") or "its old rule is switched off"} for r in old if (r.get("feed") or {}).get("sell_on") == out["next_day"]]
+    day["start"] = {"nav": data["now"]["nav"], "calm": data["now"]["calm"]["nav"], "held": [[x["s"], x["q"], x["now"]] for x in data["now"]["held"]],
+                    "old": [[r["s"], r["q"], r["px"]] for r in old]}
+
+
+def evening(con: sqlite3.Connection, data: dict, upto: date) -> dict:
+    """Every session whose official books are still missing, the oldest first, each worked out by itself."""
+    done, waiting = [], []
+    for d in cloud_day.sessions(upto):
+        ds = d.isoformat()
+        if data["days"].get(ds, {}).get("state") == "official" and d != upto:
+            continue
+        plan = data["days"].get(ds, {}).get("plan") or {}
+        feed = [r["feed"] for r in data["old"] if r.get("feed") and r["bought"] <= ds]
+        cloud_day.start_clean(con)
+        out = cloud_day.run(con, d, [d], feed or None, {"short": [t["s"] for t in plan.get("trades", [])], **{k: (plan.get("calls") or {}).get(k, []) for k in ("up", "down")}}, look_up=d == upto)
+        if ds in out.get("not_published", []) or out.get("error") or not out["day_trades"]:
+            waiting.append(ds)
+            continue
+        book(con, data, out)
+        done.append(ds)
+    chain(data)
+    if not done:
+        return {"booked": [], "not_published": waiting}
+    day = data["days"][done[-1]]
+    data["now"]["checks"], data["now"]["checked"] = checks.run(con, data, done[-1]), now().strftime("%Y-%m-%dT%H:%M")
+    n = day_of(data, next_trading_day(date.fromisoformat(done[-1])))
+    return {"booked": done, "not_published": waiting, "score": score(data), "earned_on_1_lakh": day.get("earned"), "day_trades": day["trades"], "net": day["net"],
+            "expected": (day.get("plan") or {}).get("expected"), "swing": day["swing"], "orders_today": day["orders"], "sold_old": day["sold_old"], "alerts": day["alerts"], "loss": day["loss"],
+            "wrong_calls": [c for c in day.get("calls", []) if c["ok"] is False], "calls_right": f"{sum(bool(c['ok']) for c in day.get('calls', []))} of {len(day.get('calls', []))}",
+            "tomorrow": {"day": n["day"], "swing": n["plan"].get("swing", []), "old": n["plan"].get("old", [])}, "brake": data["now"]["brake"],
+            "checks_failed": [c for c in data["now"]["checks"] if c["ok"] is False], "checks_passed": sum(c["ok"] is True for c in data["now"]["checks"])}
+
+
+# ------------------------------------------------------------------ words
+
+def note(data: dict, x: dict) -> dict:
+    """Texts for one day. Lists are added to (the same text only once), a text replaces the one before, an empty text takes it away."""
+    if x.get("tests"):
+        data["now"]["tests"] = x["tests"] | {"at": now().strftime("%Y-%m-%dT%H:%M")}
+    if not x.get("day"):
+        return {"tests": data["now"].get("tests")}
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", x["day"]):
+        raise SystemExit("day must look like 2026-12-30")
+    day, unknown = day_of(data, x["day"]), []
+    for k in ("head", "chart"):
+        if k in x:
+            day[k] = x[k]
+    for t in x.get("learned", []):
+        if t not in day.setdefault("learned", []):
+            day["learned"].append(t)
+    plan = day.get("plan") or {}
+    for s, t in (x.get("news") or {}).items():
+        rows = [r for part in ("trades", "swing", "old") for r in plan.get(part, []) if r["s"] == s]
+        for r in rows:
+            r["news"] = t
+        if not rows:
+            plan.setdefault("held_news", {})[s] = t
+            day["plan"] = plan
+    for key, field in (("why", "say"), ("learn", "learn")):
+        for s, t in (x.get(key) or {}).items():
+            rows = [r for r in day.get("loss", []) if r["s"] == s]
+            for r in rows:
+                r[field] = t
+            unknown += [] if rows else [f"{key}: {s}"]
+    return {"day": x["day"], "not_found": unknown}
+
+
+def main(step: str, day: date | None = None, text_file: str | None = None) -> None:
+    from . import engine
+    from .db import session
+    data, t = load(), now()
+    if step == "note":
+        x = json.loads(Path(text_file).read_text())                        # one day, or a list of days
+        out = {"notes": [note(data, y) for y in (x if isinstance(x, list) else [x])]}
+    elif step == "build":
+        out = {"score": score(data)}
+    else:
+        engine.refresh_holidays()
+        today = day or t.date()
+        if step == "morning":
+            today = day or (today if is_trading_day(today) and t.strftime("%H:%M") < "15:30" else next_trading_day(today))
+            with session() as con:
+                out = morning(con, data, today)
+        elif step == "live":
+            out = live(data, today) if is_trading_day(today) else {"day": today.isoformat(), "trading_day": False}
+        elif step == "evening":
+            with session() as con:
+                out = evening(con, data, day or (today if t.strftime("%H:%M") >= cloud_day.PUBLISHED and is_trading_day(today) else previous_trading_day(today)))
+        else:
+            raise SystemExit("site-morning, site-live, site-evening, site-note or site-build")
+    print(json.dumps(out | {"files": save(data)}, indent=1, default=str, ensure_ascii=False))

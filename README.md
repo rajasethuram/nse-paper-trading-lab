@@ -65,7 +65,10 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
 - Swing, calm trial: the older rule (12-month rise) without the wildest third of stocks, half invested while Nifty is below its 200-day average.
 - Where the money went: `scripts/cloud.sh where-money` (and every evening run) splits each result into market, industry, the stock itself, stop or exit time,
   slippage and charges (`tradelab/autopsy.py`). Every idea ever tried, passed or failed: `research/ideas_log.md`.
-- Laptop: `zsh scripts/install_schedule.sh` once. The website is then always on at http://localhost:8766 and the code
+- **The one website** (`tradelab/website.py`, `tradelab/web/site.html`): every trading day on one private page that keeps its address. Four cloud jobs fill it:
+  `scripts/cloud.sh site-morning` (plan before the open), `site-live` (entry check and first result), `site-evening` (official books, losses, next swing orders and
+  a check of every repair, `tradelab/checks.py`) and `site-note --file texts.json` (news and lessons). The figures stay in `~/tradelab-cloud/site/records.json`, never in this repository.
+- Laptop: `zsh scripts/install_schedule.sh` once. The lab's own local website is then always on at http://localhost:8766 and the code
   updates itself at 08:30.
 - **Everything** page: what was built, every trade, where money was made and lost, lessons, a quiz, the plan, and
   whether each job ran on time. All numbers come from the device's own records.
