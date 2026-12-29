@@ -222,8 +222,8 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
         last = out["day_trades"][-1]
         out["wrong"] = went_wrong(con, date.fromisoformat(last["day"]), last["trades"], out["calls"][-1]["calls"])
     for b in ("main", "calm"):
-        v = momentum_book.view(con, b)
-        out["momentum"][b] = {"nav": v["nav"][-1] if v["nav"] else None, "holding": len(v["positions"]), "realised": v["realised"],
+        v = momentum_book.view(con, b, good[-1].isoformat())
+        out["momentum"][b] = {"nav": v["nav"][-1] if v["nav"] else None, "holding": sum(not p["fund"] for p in v["positions"]), "realised": v["realised"],
                               "positions": v["positions"], "brake": v["brake"], "orders": [{k: o[k] for k in ("decided_on", "half", "symbol", "side", "status", "qty", "target_value", "fill_date", "fill_price", "pnl", "note")}
                                          for o in v["orders"] if o["decided_on"] >= good[-1].isoformat()
                                                                       or o["fill_date"] == good[-1].isoformat()]}

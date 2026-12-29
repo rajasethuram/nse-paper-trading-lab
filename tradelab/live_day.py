@@ -19,7 +19,7 @@ from .data import nse_chart
 from .market import flat_by, is_trading_day, now, previous_trading_day, round_to_tick
 
 CAPITAL, CASH_KEPT, SWING_EACH = 100_000, 0.05, 50_000
-SHORT, LONG = "equity_intraday", "equity_delivery"
+SHORT = "equity_intraday"
 CLOSING = 939                            # 15:39: from here on a candle shows the closing auction's price
 
 
@@ -81,9 +81,10 @@ def swing(symbol: str, d: date, opening: float | None, money: float = SWING_EACH
         return {"symbol": symbol, "opening_price": o, "status": "no trades yet"}
     if late and not z[2]:
         return {"symbol": symbol, "opening_price": o, "price": z[0], "time": z[1], "status": "will be bought at the close"}
-    px = (z[0] if late else o) * (1 + charges.slippage_pct(LONG) / 100)
+    kind = momentum_book.product(symbol)
+    px = (z[0] if late else o) * (1 + charges.slippage_pct(kind) / 100)
     qty = int(money // (px * 1.0015))
-    cost = charges.fill_charges(LONG, "BUY", px, qty).total if qty else 0.0
+    cost = charges.fill_charges(kind, "BUY", px, qty).total if qty else 0.0
     return {"symbol": symbol, "qty": qty, "opening_price": o, "bought": round(px, 2), "price": z[0], "time": z[1], "official_close": z[2],
             "change_pct": round((z[0] / o - 1) * 100, 2), "result": round((z[0] - px) * qty - cost)}
 
@@ -98,14 +99,17 @@ def held(symbol: str, qty: int, before: float, d: date) -> dict:
 
 
 def sold(symbol: str, qty: int, before: float, d: date, opening: float | None) -> dict:
-    """A momentum stock sold at the opening price: its gain since yesterday's close, after slippage and selling charges."""
-    b = _bars(symbol, d)
-    o = opening or (b[0][1] if b else None)
+    """A momentum stock sold at the opening price: its gain since yesterday's close, after slippage and selling charges.
+    The gold fund and the overnight fund are sold at the close, together with the buys they pay for."""
+    a, fund = _all(symbol, d), symbol in momentum_book.funds()
+    b, z = [x for x in a if 555 <= x[0] < 930], _last(a)
+    o = z and z[0] if fund else opening or (b[0][1] if b else None)
     if not o:
         return {"symbol": symbol, "qty": qty, "status": "no trades yet"}
-    px = o * (1 - charges.slippage_pct(LONG) / 100)
+    kind = momentum_book.product(symbol)
+    px = o * (1 - charges.slippage_pct(kind) / 100)
     return {"symbol": symbol, "qty": qty, "before": before, "sold": round(px, 2),
-            "result": round((px - before) * qty - charges.fill_charges(LONG, "SELL", px, qty).total)}
+            "result": round((px - before) * qty - charges.fill_charges(kind, "SELL", px, qty).total)} | ({"status": "will be sold at the close"} if fund and not z[2] else {})
 
 
 def calls(up: list[str], down: list[str], d: date) -> dict:

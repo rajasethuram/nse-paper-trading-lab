@@ -66,6 +66,7 @@ def main() -> None:
     ap.add_argument("--up", default="", help="paper-now, cloud-day: the UP calls, comma separated")
     ap.add_argument("--down", default="", help="paper-now, cloud-day: the DOWN calls, comma separated")
     ap.add_argument("--file", help="site-note: the texts of one day")
+    ap.add_argument("--skip", default="", help="site-morning: stocks that are suspended today, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
     ap.add_argument("--force", action="store_true", help="eod: run again even if today's eod is already done")
@@ -110,7 +111,7 @@ def main() -> None:
         cloud_day.main_picks(_d(a.date) if a.date else None)
     elif a.cmd.startswith("site-"):
         from . import website
-        website.main(a.cmd[5:], _d(a.date) if a.date else None, a.file)
+        website.main(a.cmd[5:], _d(a.date) if a.date else None, a.file, names(a.skip))
     elif a.cmd in ("cloud-seed", "cloud-run"):
         from . import cloud
         res = cloud.seed() if a.cmd == "cloud-seed" else cloud.run(_d(a.date) if a.date else None)

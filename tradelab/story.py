@@ -55,6 +55,8 @@ def trades(con: sqlite3.Connection) -> list[dict]:
                     "net_pnl": t["net_pnl"], "open": is_open, "why": why,
                     "paper_pnl": round(side * (last - t["entry_price"]) * t["qty"], 2) if last else None})
     for o in con.execute("SELECT * FROM mom_orders WHERE status='filled' AND side='SELL' ORDER BY id DESC").fetchall():
+        if o["symbol"] in momentum_book.funds():                                    # money that was parked, not a trade
+            continue
         calm = o["half"] >= momentum_book.CALM
         out.append({"book": "calm" if calm else "momentum", "symbol": o["symbol"], "setup": "momentum_calm" if calm else "momentum", "direction": "LONG", "qty": o["qty"],
                     "entry_time": "", "entry_price": None, "exit_time": o["fill_date"], "exit_price": o["fill_price"],
@@ -135,7 +137,7 @@ def build(con: sqlite3.Connection) -> dict:
     open_swing = [t for t in every if t["open"] and t["book"] == "swing"]
     books = [
         {"name": "Swing book", "start": mom["capital"], "booked": mom["realised"], "now": round(mom_now, 2),
-         "open": len(mom["positions"]), **{k: v for k, v in _money([t for t in closed if t["book"] == "momentum"]).items()
+         "open": sum(not p["fund"] for p in mom["positions"]), **{k: v for k, v in _money([t for t in closed if t["book"] == "momentum"]).items()
                                            if k in ("trades", "won")}, "note": "20 of the 200 most traded stocks; the rule passed 20 years of prices"},
         {"name": "Old swing trades", "start": a["swing_capital"], "booked": _money(swing)["net"],
          "now": round(a["swing_capital"] + _money(swing)["net"] + sum(t["paper_pnl"] or 0 for t in open_swing), 2),
@@ -243,8 +245,11 @@ BUILT = [
     ["30 Dec", "Where every loss comes from", "Each evening every result is cut into its causes: the whole market, its industry, the stock itself, the stop-loss or exit time, a worse price than planned, and charges. The parts add up to the rupee."],
     ["30 Dec", "New swing rule: strength of its own", "We loaded prices back to 2006, with the crash of 2008. The old rule bought what rose most; now we buy what rose beyond the market. 20-year test after charges: 21.6% a year instead of 15.2%, worst fall 45% instead of 77%. The years up to 2016 were never looked at before the rule was fixed."],
     ["30 Dec", "Two brakes for swing", "Less money in stocks when they swing wildly, and half of it while Nifty is below its 200-day average. In the crash of 2008 the loss was 42% instead of 75%, in the Covid crash 14% instead of 30%."],
+    ["30 Dec", "A quarter in gold", "In a crash all stocks fall together, gold does not. In the 20-year test the worst fall was 31% instead of 44%, and 79 of 100 half-years ended in profit instead of 69, for almost the same gain. It is an insurance: in good years it costs a little."],
+    ["30 Dec", "Unused money earns interest", "Swing money that is not in stocks waits in an overnight fund, which pays about 5% a year. Better in 20 of 20 years."],
     ["30 Dec", "One website for everything", "Every trading day with its trades, reasons, losses and lessons on one private page that always keeps its address. No more sheets."],
     ["30 Dec", "The program checks its own repairs", "Every evening it asks the real books: right size, right price, does the money add up, is every loss explained, are the old rules off."],
+    ["30 Dec", "Swing trades of 1 to 3 weeks?", "31 versions tested on 20 years: dips, breakouts, the strongest of the week. All made less than stocks held for about two months, most of them much less. Charges eat short trades."],
     ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
@@ -252,6 +257,10 @@ BUILT = [
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
     ["Every day a new sheet", "Results stood in a sheet with many tabs, in a document and on a local page. Nobody could see what happened over the last days.",
      "One website with every day in it. The daily jobs fill it themselves, nothing is copied by hand.", "30 Dec"],
+    ["₹10 lakh of swing money earned nothing", "The second half of the new swing book waits until January for its first stocks, and the brakes leave money unused too.",
+     "From 31 December such money is in an overnight fund and earns interest.", "30 Dec"],
+    ["A day booked a second time changed its trades", "Found in a rehearsal: working out 28 December again replaced its four day trades by those of the new brain.",
+     "A day that is booked keeps its trades. The real books were never touched.", "30 Dec"],
     ["The stop-loss sold at the worst moment", "A short touch of the stop price sold a swing stock at the low of the day. It closed higher.",
      "The swing stop-loss, 25% away, now counts only at the close.", "30 Dec"],
     ["Tiny stocks in the old swing trades", "Some were far down the list, below number 700 by trading. One of them lost a fifth in a day without any news.",
@@ -270,6 +279,7 @@ FOUND_WRONG = [                                # what, what was wrong, what we d
     ["The swing '4 rules' result was luck", "It was tested on every third day. On every day it only broke even.", "Tests now use every day, and every possible start day.", "14 Dec"],
 ]
 LEARNED = [                               # general lessons only: this file is public, the owner's own numbers come from the device
+    ["In a crash everything falls together", "Twenty good stocks do not protect each other when the whole market falls. In 2008 the book fell 44%, with a quarter in gold 30%.", "A quarter of the swing money is always in gold"],
     ["A rising market is not strength", "After a good year the biggest risers are mostly stocks that move more than the market. They fall hardest when it turns.", "Swing looks for the rise beyond the market"],
     ["Size matters most", "One oversized trade can lose more than many normal trades earn.", "At most ₹1 lakh in a stock, no borrowed money"],
     ["Charges beat small moves", "On small day-trade moves, charges can cost more than the move earns.", "A target must be 1% or more away"],
@@ -288,7 +298,7 @@ PLAN = [
     ["now", "6-month test, 28 December to 30 June: day trades and swing against rules fixed before the start"],
     ["now", "Day trades: paper trial of our brain (452 formulas, 80 other facts, two learners), 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
     ["now", "Swing book: the new rule decides from 30 December, with paper money"],
-    ["next", "Look for a second method that earns when the swing book falls"],
+    ["done", "Something that holds when the swing book falls: a quarter in gold, unused money in an overnight fund"],
     ["now", "Save 1-minute prices of 200 stocks every day. After about 250 days, test a minute-by-minute brain"],
     ["done", "Limit how much sits in one industry: tested, it did not help"],
     ["later", "Before real money: a loss limit for the whole day (about ₹2,000 on ₹1 lakh), watched every minute. In the test it cost nothing and made the worst day smaller"],

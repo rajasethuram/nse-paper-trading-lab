@@ -2,7 +2,7 @@
 
   market     what the same money would have done in the average of the 200 most traded stocks, over the same time
   industry   what its industry did beyond that (needs at least three other stocks)
-  stock      what only this stock did
+  stock      what only this stock did (for the gold fund and the overnight fund of the swing book: everything they did)
   exit       sold or bought back at another price than that day's close: the stop-loss, the target or the fixed time
   slippage   a worse price than the reference price we planned with
   charges    brokerage, taxes and fees
@@ -42,7 +42,9 @@ class Moves:
 
     def prices(self, d: str) -> pd.DataFrame:
         if d not in self.px:
-            df = pd.read_sql_query("SELECT symbol, series, open, close FROM daily_bars WHERE date=? AND (isin IS NULL OR isin NOT LIKE 'INF%')", self.con, params=[d])
+            f = momentum_book.funds()
+            df = pd.read_sql_query("SELECT symbol, series, open, close FROM daily_bars WHERE date=? AND (isin IS NULL OR isin NOT LIKE 'INF%' "
+                                   f"OR symbol IN ({','.join('?' * len(f))}))", self.con, params=[d, *f])
             df["other"] = df["series"] != "EQ"                                  # a stock moved to another series still has a price
             self.px[d] = df.sort_values("other").drop_duplicates("symbol").set_index("symbol")[["open", "close"]].astype(float)
         return self.px[d]
@@ -133,7 +135,7 @@ def _lots(con: sqlite3.Connection, m: Moves, half: int, symbol: str, d: str, qty
 def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves | None = None, sold_since: str = "", today: bool = False) -> list[dict]:
     """The momentum book: what is held, valued at d's close, and what was sold since `sold_since`. A stock bought in two steps gives two rows.
     today: only what happened on d (from the close before), which adds up to the book's gain or loss of the day."""
-    m, out, slip = m or Moves(con), [], charges.slippage_pct(SWING) / 100
+    m, out, funds = m or Moves(con), [], momentum_book.funds()
     mine, held = momentum_book.BOOKS[book], []
     for r in con.execute(f"SELECT half, symbol, qty, avg_price, opened FROM mom_positions WHERE {mine}").fetchall():
         lots = _lots(con, m, r["half"], r["symbol"], d, r["qty"])
@@ -142,21 +144,22 @@ def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves |
         held += _lots(con, m, s["half"], s["symbol"], s["fill_date"], s["qty"], dict(s))
     before = con.execute("SELECT MAX(date) FROM daily_bars WHERE date<?", (d,)).fetchone()[0]
     for h in held:
-        s, sale = h["symbol"], h["sold"]
-        at = "close" if h["opened"] >= momentum_book.BUY_AT_CLOSE else "open"
+        s, sale, fund = h["symbol"], h["sold"], h["symbol"] in funds
+        slip, others = charges.slippage_pct(momentum_book.product(s)) / 100, (lambda *a: (0.0, None)) if fund else m.others
+        at, out_at = "close" if h["opened"] >= momentum_book.BUY_AT_CLOSE else "open", "close" if fund else "open"      # funds are sold at the close
         if today:
             if sale and sale["fill_date"] != d:
                 continue
             if h["opened"] < d:                                                                      # held since an earlier day: no buying costs today
-                p, q, end_at = m.prices(before), m.prices(d), "open" if sale else "close"
+                p, q, end_at = m.prices(before), m.prices(d), out_at if sale else "close"
                 if s not in p.index or s not in q.index:
                     continue
                 start, end = p.loc[s, "close"] * m.splits(before, d).get(s, 1.0), q.loc[s, end_at]
                 x = split(s, 1, h["qty"], start, end, end, start, sale["fill_price"] if sale else end, _part(h, sale),
-                          *m.others(s, (before, "close"), (d, end_at)))
+                          *others(s, (before, "close"), (d, end_at)))
                 out.append(x | {"kind": "swing", "from": before, "to": d if sale else None, "how": sale["note"] if sale else "held", "amount": round(h["qty"] * start)})
                 continue
-        a, b = (h["opened"], at), (sale["fill_date"], "open") if sale else (d, "close")
+        a, b = (h["opened"], at), (sale["fill_date"], out_at) if sale else (d, "close")
         p, q = m.prices(a[0]), m.prices(b[0])
         if s not in p.index or s not in q.index or a[0] > b[0]:
             continue
@@ -164,7 +167,7 @@ def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves |
         end, bought = q.loc[s, b[1]], start * (1 + slip)
         buying = max(h["avg_price"] - bought, 0) * h["qty"]
         got = sale["fill_price"] if sale else end
-        mk, ind = m.others(s, a, b)
+        mk, ind = others(s, a, b)
         x = split(s, 1, h["qty"], start, end, end, bought, got, buying + _part(h, sale), mk, ind)
         out.append(x | {"kind": "swing", "from": a[0], "to": b[0] if sale else None, "how": sale["note"] if sale else "held", "amount": round(h["qty"] * start)})
     return out

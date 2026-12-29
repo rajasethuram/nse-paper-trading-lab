@@ -24,6 +24,8 @@ from .research_edge import COST_PER_SIDE
 
 YEAR, SWING_DAYS, WEAK_DAYS = 252, 60, 200
 FIRST = 260
+GOLD_BAND = .05                          # the gold part is left alone until it is 5 points away from its goal
+FUND_COST, PARK_COST = .001, .0003       # share of the money moved: a gold fund (no securities tax, but a wider price gap), an overnight fund
 
 
 def score(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -76,10 +78,13 @@ class Tables:
 
 
 def book(t: Tables, start: int, new: bool, top: int = 20, cycle: int = 21, check: int = 5, stop: float = .25, step: float = .2, band: float = .25,
-         cost: float = COST_PER_SIDE) -> np.ndarray:
-    """Daily returns of one half that decides at session FIRST + start. new: own strength with the brakes; otherwise the old rule."""
+         cost: float = COST_PER_SIDE, gold: np.ndarray | None = None, part: float = 0.0, idle: np.ndarray | None = None) -> np.ndarray:
+    """Daily returns of one half that decides at session FIRST + start. new: own strength with the brakes; otherwise the old rule.
+    gold: a gold fund's daily moves, `part` of the money is kept in it (put back to that part with a new list when it is GOLD_BAND or more
+    away). idle: the daily moves of an overnight fund, in which unused money waits."""
     T, n = t.r.shape
-    out, w, cash = np.zeros(T), np.zeros(n), 1.0                                             # w and cash: money in each stock and unused, any scale
+    G, L = (np.zeros(T) if x is None else x for x in (gold, idle))
+    out, w, cash, au = np.zeros(T), np.zeros(n), 1.0, 0.0                                    # money in each stock, unused, in gold: any scale
     names, now, stopped, gone, ref = np.array([], int), 1.0, set(), set(), FIRST
 
     def fallen(k: int) -> set:
@@ -95,18 +100,18 @@ def book(t: Tables, start: int, new: bool, top: int = 20, cycle: int = 21, check
         f = share(swing(t.r[k - SWING_DAYS + 1:k + 1][:, names]), bool(t.weak[k])) if new and age % check == 0 else now
         change = due or abs(f - now) >= step
         if not change and not stopped:
-            grown = w * (1 + t.r[k + 1])
-            out[k + 1], w = (grown.sum() + cash) / (w.sum() + cash) - 1, grown
+            grown = w * (1 + t.r[k + 1]), cash * (1 + L[k + 1]), au * (1 + G[k + 1])
+            out[k + 1], (w, cash, au) = (grown[0].sum() + grown[1] + grown[2]) / (w.sum() + cash + au) - 1, grown
             stopped = fallen(k + 1)
             continue
-        total = w.sum() + cash
-        held, cash = w / total * t.night[k + 1], cash / total
-        opened = held.sum() + cash                                                           # the half at the open, 1 = the close before
-        held, cash, want = held / opened, cash / opened, held / opened
+        total = w.sum() + cash + au
+        held, cash, au = w / total * t.night[k + 1], cash / total, au / total
+        opened = held.sum() + cash + au                                                      # the half at the open, 1 = the close before
+        held, cash, au, want = held / opened, cash / opened, au / opened, held / opened
         near = np.zeros(n, bool)
         if due:
             want = np.zeros(n)
-            want[names] = f / top
+            want[names] = f * (1 - part) / top
             near = (held > 1e-9) & (want > 0) & (np.abs(held / np.where(want > 0, want, 1) - 1) <= band)
             want = np.where(near, held, want)
         else:
@@ -114,16 +119,24 @@ def book(t: Tables, start: int, new: bool, top: int = 20, cycle: int = 21, check
                 want[j] = 0
                 gone.add(j)
             if change and want.sum() > 1e-6:
-                want = want * (f * len([j for j in names if j not in gone]) / top / want.sum())
-        keep = np.minimum(held, want)
-        cash += (held - keep).sum() * (1 - cost)
-        w = keep * t.day[k + 1]
+                want = want * (f * (1 - part) * len([j for j in names if j not in gone]) / top / want.sum())
+        keep, had = np.minimum(held, want), cash
+        cash = cash * (1 + L[k + 1]) + (held - keep).sum() * (1 - cost)
+        w, au = keep * t.day[k + 1], au * (1 + G[k + 1])
         if change:
-            buy = np.where(near | (want <= 0), 0, np.maximum(want * (w.sum() + cash) - w, 0))
-            need = buy.sum() * (1 + cost)
-            buy = buy * (min(1, cash / need) if need > 0 else 0)
-            w, cash, now = w + buy, cash - buy.sum() * (1 + cost), f
-        out[k + 1], ref = opened * (w.sum() + cash) - 1, k + 1 if due else ref
+            everything, more = w.sum() + cash + au, 0.0
+            if due and part and abs(au / everything - part) >= (GOLD_BAND if au else 0):
+                more = part * everything - au
+                if more < 0:
+                    cash, au, more = cash - more * (1 - FUND_COST), au + more, 0.0
+            buy = np.where(near | (want <= 0), 0, np.maximum(want * everything - w, 0))
+            need = buy.sum() * (1 + cost) + more * (1 + FUND_COST)
+            some = min(1, cash / need) if need > 0 else 0
+            buy, more = buy * some, more * some
+            w, au, cash, now = w + buy, au + more, cash - buy.sum() * (1 + cost) - more * (1 + FUND_COST), f
+        if idle is not None:
+            cash -= abs(cash - had) * PARK_COST
+        out[k + 1], ref = opened * (w.sum() + cash + au) - 1, k + 1 if due else ref
         stopped = fallen(k + 1)
     return out
 

@@ -103,6 +103,19 @@ def test_swing_buys_wait_for_the_close_from_the_new_rule_on(con, monkeypatch):
     assert v.run([], ["CCC:12345.67"], D)["swing"][0]["qty"] == con.execute("SELECT qty FROM mom_orders ORDER BY id DESC").fetchone()[0] == 119
 
 
+def test_the_overnight_fund_is_sold_at_the_close(monkeypatch):
+    from tradelab import charges, momentum_book as m
+    fund = m.cfg()["idle"]
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 118)))                   # still trading, and its first price was wrong
+    assert v.sold(fund, 1000, 117.9, D, 100)["status"] == "will be sold at the close"
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 118), (386, 118.1)))
+    x = v.sold(fund, 1000, 117.9, D, 100)
+    px = 118.1 * (1 - charges.slippage_pct(m.FUND) / 100)
+    assert "status" not in x and x["sold"] == round(px, 2) and x["result"] == round((px - 117.9) * 1000 - charges.fill_charges(m.FUND, "SELL", px, 1000).total)
+    assert charges.fill_charges(m.PRODUCT, "SELL", 118.1, 1000).total - charges.fill_charges(m.FUND, "SELL", 118.1, 1000).total == pytest.approx(118.1, abs=.01)      # no securities tax
+    assert v.swing(fund, D, 50000)["official_close"]
+
+
 def test_our_calls_against_the_close_before(monkeypatch):
     now_, before = {"A": 103, "B": 99, "C": 98, "D": 50}, {"A": 100, "B": 100, "C": 100, "D": 100}
     monkeypatch.setattr(v, "previous_trading_day", lambda d: date(2026, 12, 24))

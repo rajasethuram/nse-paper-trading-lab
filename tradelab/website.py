@@ -1,6 +1,7 @@
 """The one website of the paper test. Every day stands in it, and the daily jobs fill it: nothing is copied by hand.
 
   scripts/cloud.sh site-morning             before the open: today's trades with their reasons, and what the companies said since the last close
+                                            (--skip AAA: AAA is suspended today, the next one of the list takes its place)
   scripts/cloud.sh site-live                after the open and right after the close: the same trades at NSE's live prices
   scripts/cloud.sh site-evening             after 16:35: the official books, where money was lost, the next swing orders and a check of every repair
   scripts/cloud.sh site-note --file X.json  what a program cannot write: {"day": "2026-12-30", "head": "...", "news": {"SUZLON": "..."},
@@ -116,14 +117,16 @@ def ideas() -> list[dict]:
 
 # ------------------------------------------------------------------ before the open
 
-def morning(con: sqlite3.Connection, data: dict, d: date) -> dict:
-    """Today's four day trades and twenty calls with their reasons. The swing orders were written down by the evening before."""
+def morning(con: sqlite3.Connection, data: dict, d: date, skip: list[str] | None = None) -> dict:
+    """Today's four day trades and twenty calls with their reasons. The swing orders were written down by the evening before.
+    skip: stocks that cannot be traded today (trading is suspended); the next ones of the list take their places."""
     got, day = cloud_day.picks(con, d), day_of(data, d)
     plan = day.setdefault("plan", {})
     if got.get("error"):
         return {"day": d.isoformat(), "error": got["error"], "plan": plan}
+    got["picks"] = [x for x in got["picks"] if x[0] not in (skip or [])]
     st, at = got.get("strength") or {}, now().strftime("%H:%M")
-    plan |= {"at": at, "in_time": now().date() < d or at < "09:00", "brain": got.get("brain"), "missing": got.get("missing") or {}, "refused": got.get("refused") or {},
+    plan |= {"at": at, "in_time": now().date() < d or now().date() == d and at < "09:00", "brain": got.get("brain"), "missing": got.get("missing") or {}, "refused": got.get("refused") or {},
              "strength": st, "expected": st.get("avg_day"), "calls": got.get("calls") or {},
              "trades": [{"s": s, "why": got["why"].get(s, ""), "out": "15:00" if s in got["with_futures"] else "15:10"} for s, _ in got["picks"][:day_brain.NAMES]]}
     names = [t["s"] for t in plan["trades"]] + [x["s"] for x in plan.get("swing", [])] + [x[0] for x in (day.get("start") or {}).get("held", []) + (day.get("start") or {}).get("old", [])]
@@ -212,7 +215,7 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     """One evening of cloud_day.run into the records: that day, what we hold now and the next day's orders."""
     d, day = out["upto"], day_of(data, out["upto"])
     trades, w, main = out["day_trades"][-1], out["where_money_went"], out["momentum"]["main"]
-    day |= {"state": "official", "late": not (day.get("plan") or {}).get("trades"), "net": round(trades["net"], 2), "crowd": trades.get("crowd_trap_net"), "trades": [
+    day |= {"state": "official", "late": day.get("late", not (day.get("plan") or {}).get("trades")), "net": round(trades["net"], 2), "crowd": trades.get("crowd_trap_net"), "trades": [
         {"s": t["symbol"], "q": t["qty"], "sold": t["sold"], "p0916": t["price_0916"], "back": t["bought"], "at": t["time"], "how": HOW.get(t["why"], t["why"]), "net": round(t["net"] or 0, 2)}
         for t in trades["trades"]]}
     wrong = {(x["symbol"], x["call"]): x["why"] for x in (out.get("wrong") or {}).get("list", [])}
@@ -224,10 +227,13 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     before = navs["main"][1] if len(navs["main"]) > 1 else SWING_CAPITAL
     calm = navs["calm"] + [SWING_CAPITAL] if len(navs["calm"]) == 1 else navs["calm"] or [0, 0]
     day["swing"] = {"before": round(before), "nav": round(navs["main"][0]), "gain": round(navs["main"][0] - before), "calm": round(calm[0]), "calm_gain": round(calm[0] - calm[1])}
-    day["orders"] = [{"do": o["side"].lower(), "s": o["symbol"], "q": o["qty"], "px": o["fill_price"], "pnl": o["pnl"], "why": _note(o["note"])}
-                     for o in main["orders"] if o["status"] == "filled" and o["fill_date"] == d]
+    done: dict[tuple, dict] = {}
+    for o in (o for o in main["orders"] if o["status"] == "filled" and o["fill_date"] == d):                       # both halves traded the same stock: one line
+        x = done.setdefault((o["side"], o["symbol"]), {"do": o["side"].lower(), "s": o["symbol"], "q": 0, "px": 0.0, "pnl": o["pnl"] and 0.0, "why": _note(o["note"])})
+        x["px"], x["q"], x["pnl"] = (x["px"] * x["q"] + o["fill_price"] * o["qty"]) / (x["q"] + o["qty"]), x["q"] + o["qty"], x["pnl"] if o["pnl"] is None else (x["pnl"] or 0) + o["pnl"]
+    day["orders"] = [x | {"px": round(x["px"], 2)} for x in done.values()]
     rows = [_loss("day", x, wrong.get((x["symbol"], "SHORT"), "")) for x in w.get("day trades", {}).get("list", [])]
-    rows += [_loss("swing", x) for x in _joined([x for x in w.get("swing", {}).get("list", []) if x.get("to") == d])]
+    rows += [_loss("swing", x) for x in _joined([x for x in w.get("swing", {}).get("list", []) if x.get("to") == d and x["symbol"] != momentum_book.cfg().get("idle")])]
     rows += [_loss("old", x) for x in w.get("older swing", {}).get("list", []) if x.get("to") == d]
     for name, kind in (("swing", "swing"), ("swing, calm", "calm")):
         if t := w.get(name, {}).get("today"):
@@ -256,30 +262,36 @@ def _now(con: sqlite3.Connection, data: dict, out: dict) -> None:
     why = {r[0]: _note(r[1]) for r in con.execute("SELECT symbol, note FROM mom_orders WHERE half<10 AND side='BUY' AND status='filled' AND note LIKE 'rank%' ORDER BY id")}
     held: dict[str, dict] = {}
     for p in out["momentum"]["main"]["positions"]:                                     # a stock held by both halves of the book is one line
-        x = held.setdefault(p["symbol"], {"s": p["symbol"], "q": 0, "paid": 0.0, "on": p["opened"], "now": p["close"] or p["avg_price"], "pnl": 0.0, "why": why.get(p["symbol"], "")})
+        x = held.setdefault(p["symbol"], {"s": p["symbol"], "q": 0, "paid": 0.0, "on": p["opened"], "now": p["close"] or p["avg_price"], "pnl": 0.0, "why": why.get(p["symbol"], ""),
+                                          "fund": p.get("fund")})
         x["q"], x["paid"], x["pnl"], x["on"] = x["q"] + p["qty"], x["paid"] + p["qty"] * p["avg_price"], x["pnl"] + p["pnl"], min(x["on"], p["opened"])
-    rows = [{k: v for k, v in x.items() if k != "paid"} | {"buy": round(x["paid"] / x["q"], 2), "pnl": round(x["pnl"])} for x in held.values()]
+    every = [{k: v for k, v in x.items() if k != "paid"} | {"buy": round(x["paid"] / x["q"], 2), "pnl": round(x["pnl"])} for x in held.values()]
+    rows = [{k: v for k, v in x.items() if k != "fund"} for x in every if not x["fund"]]
     main, calm = (out["momentum"][b] for b in ("main", "calm"))
-    data["now"] |= {"day": out["upto"], "held": sorted(rows, key=lambda x: -x["pnl"]), "nav": round(main["nav"]["nav"]), "cash": round(main["nav"]["cash"]), "realised": round(main["realised"]),
+    data["now"] |= {"day": out["upto"], "held": sorted(rows, key=lambda x: -x["pnl"]), "funds": sorted((x for x in every if x["fund"]), key=lambda x: x["fund"], reverse=True), "nav": round(main["nav"]["nav"]), "cash": round(main["nav"]["cash"]), "realised": round(main["realised"]),
                     "calm": {"nav": round(calm["nav"]["nav"]) if calm["nav"] else None, "held": sorted(p["symbol"] for p in calm["positions"])},
                     "brake": [{k: b.get(k) for k in ("share", "swing_pct", "weak")} for b in (main.get("brake") or {}).values()]}
 
 
 def _next(data: dict, out: dict) -> None:
     """The next session: its swing orders and what we hold before it."""
-    day, held = day_of(data, out["next_day"]), {x["s"]: x["q"] for x in data["now"]["held"]}
+    mine = data["now"]["held"] + data["now"].get("funds", [])
+    day, held = day_of(data, out["next_day"]), {x["s"]: x["q"] for x in mine}
     each: dict[tuple, int] = {(p["half"], p["symbol"]): p["qty"] for p in out["momentum"]["main"]["positions"]}
-    todo = []
+    todo: dict[tuple, dict] = {}
     for o in out["momentum"]["main"]["orders"]:
-        if o["status"] == "pending":
-            q = o["qty"] or each.get((o["half"], o["symbol"]), 0)
-            todo.append({"do": "sell", "s": o["symbol"], "q": q, "of": held.get(o["symbol"], q), "why": _note(o["note"])} if o["side"] == "SELL"
-                        else {"do": "buy", "s": o["symbol"], "money": round(o["target_value"]), "why": _note(o["note"])})
+        if o["status"] == "pending":                                                                                # an order of both halves is one line
+            s, what = o["symbol"], o["side"].lower()
+            x = todo.setdefault((what, s), {"do": what, "s": s, **({"q": 0, "of": held.get(s, 0)} if what == "sell" else {"money": 0}), "why": _note(o["note"])})
+            if what == "sell":
+                x["q"] += o["qty"] or each.get((o["half"], s), 0)
+            else:
+                x["money"] += round(o["target_value"])
     old = [r for r in data["old"] if r["state"] == "open"]
     plan = day.setdefault("plan", {})
-    plan["swing"] = sorted(todo, key=lambda x: (x["do"] == "buy", x["s"]))
+    plan["swing"] = sorted(todo.values(), key=lambda x: (x["do"] == "buy", x["s"]))
     plan["old"] = [{"s": r["s"], "q": r["q"], "why": r.get("end") or "its old rule is switched off"} for r in old if (r.get("feed") or {}).get("sell_on") == out["next_day"]]
-    day["start"] = {"nav": data["now"]["nav"], "calm": data["now"]["calm"]["nav"], "held": [[x["s"], x["q"], x["now"]] for x in data["now"]["held"]],
+    day["start"] = {"nav": data["now"]["nav"], "calm": data["now"]["calm"]["nav"], "held": [[x["s"], x["q"], x["now"]] for x in mine],
                     "old": [[r["s"], r["q"], r["px"]] for r in old]}
 
 
@@ -290,10 +302,11 @@ def evening(con: sqlite3.Connection, data: dict, upto: date) -> dict:
         ds = d.isoformat()
         if data["days"].get(ds, {}).get("state") == "official" and d != upto:
             continue
-        plan = data["days"].get(ds, {}).get("plan") or {}
+        was = data["days"].get(ds, {})
+        plan, stood = was.get("plan") or {}, [t["s"] for t in was.get("trades", [])]                   # a day booked again keeps its trades
         feed = [r["feed"] for r in data["old"] if r.get("feed") and r["bought"] <= ds]
         cloud_day.start_clean(con)
-        out = cloud_day.run(con, d, [d], feed or None, {"short": [t["s"] for t in plan.get("trades", [])], **{k: (plan.get("calls") or {}).get(k, []) for k in ("up", "down")}}, look_up=d == upto)
+        out = cloud_day.run(con, d, [d], feed or None, {"short": [t["s"] for t in plan.get("trades", [])] or stood, **{k: (plan.get("calls") or {}).get(k, []) for k in ("up", "down")}}, look_up=d == upto)
         if ds in out.get("not_published", []) or out.get("error") or not out["day_trades"]:
             waiting.append(ds)
             continue
@@ -348,7 +361,7 @@ def note(data: dict, x: dict) -> dict:
     return {"day": x["day"], "not_found": unknown}
 
 
-def main(step: str, day: date | None = None, text_file: str | None = None) -> None:
+def main(step: str, day: date | None = None, text_file: str | None = None, skip: list[str] | None = None) -> None:
     from . import engine
     from .db import session
     data, t = load(), now()
@@ -363,7 +376,7 @@ def main(step: str, day: date | None = None, text_file: str | None = None) -> No
         if step == "morning":
             today = day or (today if is_trading_day(today) and t.strftime("%H:%M") < "15:30" else next_trading_day(today))
             with session() as con:
-                out = morning(con, data, today)
+                out = morning(con, data, today, skip)
         elif step == "live":
             out = live(data, today) if is_trading_day(today) else {"day": today.isoformat(), "trading_day": False}
         elif step == "evening":

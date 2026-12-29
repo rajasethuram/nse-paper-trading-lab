@@ -23,6 +23,7 @@ SESSIONS = 122                          # six months, like the live test
 SYSTEM = ("phone misses 1 evening in 5", "phone dead for 10 days", "evening job runs twice", "wrong price printed for a day",
           "split announced 2 days late", "phone dead on split days", "restart in the middle of saving")
 MARKET = ("covid crash", "crash and fast rebound", "three limit-down days", "a holding stops trading", "costs three times higher")
+FUNDS = ("GOLDBEES", "LIQUIDCASE", "LIQUIDBEES")      # before 2024 the older overnight fund stands in (its price never moves: no interest)
 MAX_WRONG = 0.03                        # a system break may change the result by 3 points of the book at most
 
 
@@ -38,6 +39,7 @@ def load(src: str, start: str, sessions: int = SESSIONS) -> tuple[sqlite3.Connec
     a, b = days[i - 285], days[min(i + sessions - 1, len(days) - 1)]
     con.execute("CREATE TEMP TABLE keep AS SELECT symbol FROM s.daily_bars WHERE date>=? AND date<=? GROUP BY symbol "
                 "ORDER BY SUM(turnover) DESC LIMIT 600", (a, b))
+    con.execute("INSERT INTO keep SELECT DISTINCT symbol FROM s.daily_bars WHERE date>=? AND date<=? AND symbol IN (?,?,?) AND symbol NOT IN (SELECT symbol FROM keep)", (a, b, *FUNDS))
     con.execute("INSERT INTO daily_bars SELECT * FROM s.daily_bars WHERE date>=? AND date<=? AND symbol IN (SELECT symbol FROM keep)", (a, b))
     con.execute("INSERT INTO index_bars SELECT * FROM s.index_bars WHERE name='Nifty 50' AND date>=? AND date<=?", (a, b))
     con.execute("INSERT INTO corp_actions SELECT * FROM s.corp_actions WHERE ex_date>=? AND ex_date<=?", (a, b))
@@ -57,15 +59,15 @@ def covid(src: str) -> list[float]:
 
 
 def shock(con: sqlite3.Connection, days: list[str], moves: list[float], beta: float = 1.2) -> None:
-    """Every stock moves by an extra beta x move on each given day; later prices stay on the new level."""
-    level = 1.0
+    """Every stock moves by an extra beta x move on each given day; later prices stay on the new level. Gold and overnight funds do not."""
+    level, other = 1.0, f" AND symbol NOT IN ({','.join('?' * len(FUNDS))})"
     for d, m in zip(days, moves):
         old, level = level, level * (1 + beta * m)
-        con.execute("UPDATE daily_bars SET open=open*?, high=high*?, low=low*?, close=close*?, prev_close=prev_close*? WHERE date=?",
-                    ((old + level) / 2, max(old, level), min(old, level), level, old, d))
+        con.execute("UPDATE daily_bars SET open=open*?, high=high*?, low=low*?, close=close*?, prev_close=prev_close*? WHERE date=?" + other,
+                    ((old + level) / 2, max(old, level), min(old, level), level, old, d, *FUNDS))
         con.execute("UPDATE index_bars SET close=close*? WHERE date=?", (level, d))
-    for t, cols in (("daily_bars", ("open", "high", "low", "close", "prev_close")), ("index_bars", ("close",))):
-        con.execute(f"UPDATE {t} SET " + ", ".join(f"{c}={c}*{level}" for c in cols) + " WHERE date>?", (days[len(moves) - 1],))
+    for t, cols, but in (("daily_bars", ("open", "high", "low", "close", "prev_close"), other), ("index_bars", ("close",), "")):
+        con.execute(f"UPDATE {t} SET " + ", ".join(f"{c}={c}*{level}" for c in cols) + " WHERE date>?" + but, (days[len(moves) - 1], *(FUNDS if but else ())))
 
 
 def check(con: sqlite3.Connection, d: str) -> list[str]:
@@ -102,7 +104,7 @@ def _fresh(src: str, start: str, sessions: int) -> tuple[sqlite3.Connection, lis
     return con, _MARKETS[k][1]
 
 
-def replay(src: str, start: str, how: str = "clean", seed: int = 1, sessions: int = SESSIONS) -> dict:
+def replay(src: str, start: str, how: str = "clean", seed: int = 1, sessions: int = SESSIONS, settings: dict | None = None) -> dict:
     rng = random.Random(seed)
     con, days = _fresh(src, start, sessions)
     n = len(days)
@@ -119,7 +121,8 @@ def replay(src: str, start: str, how: str = "clean", seed: int = 1, sessions: in
     elif how == "three limit-down days":
         shock(con, days[30:], [-0.10, -0.10, -0.10], beta=1.0)
     real_slip, real_cfg, real_close = charges.slippage_pct, mb.cfg, mb.BUY_AT_CLOSE
-    mb.cfg, mb.BUY_AT_CLOSE = lambda: real_cfg() | {"rule_from": ""}, ""      # past years are played with today's rule
+    idle = {} if con.execute("SELECT 1 FROM daily_bars WHERE symbol=? AND date<=?", (real_cfg().get("idle"), days[0])).fetchone() else {"idle": FUNDS[2]}
+    mb.cfg, mb.BUY_AT_CLOSE = lambda: real_cfg() | {"rule_from": "", "funds_from": ""} | (idle if real_cfg().get("idle") else {}) | (settings or {}), ""      # past years are played with today's rule
     if how == "costs three times higher":
         charges.slippage_pct = lambda product: real_slip(product) * 3
     problems, navs, hit, late = [], [], 0, []

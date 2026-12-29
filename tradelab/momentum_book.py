@@ -6,6 +6,9 @@ Main book since 30 Dec 2026, `rule = "own"` (tradelab/own_strength.py, research/
   - hold the top 20, equal money each; a stock that stays is only traded when it is more than a quarter away from its equal part
   - brakes: the money in stocks is 25% / yearly swing of these 20 (at most all of it) and half of that while Nifty closes below its 200-day
     average; looked at every 5 sessions, changed by 20 points or more. In 20 years the worst fall was 45% instead of 77%
+  - a quarter of the money is always in a gold fund (put back to a quarter with a new list when it is 5 points or more away), and money that
+    is not in stocks waits in an overnight fund (research/swing_gold_and_idle_money_2026-12-30.md): worst fall 31% instead of 44%, half-years
+    in profit 79% instead of 69%, for about the same gain. Both funds are bought and sold at the close
 Before that day, and still in the calm trial, `rule = "plain"` (research_edge 'mom12', adopted 27 Dec 2026):
   - score: 12-month return skipping the last month, on split/bonus-adjusted prices; names that stay in the top 20 are kept as they are
 Both rules:
@@ -46,10 +49,11 @@ CREATE TABLE IF NOT EXISTS mom_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, dec
 CREATE TABLE IF NOT EXISTS mom_nav (date TEXT NOT NULL, half INTEGER NOT NULL, cash REAL, invested REAL, nav REAL,
   PRIMARY KEY(date, half));
 """
-PRODUCT = "equity_delivery"
+PRODUCT, FUND = "equity_delivery", "fund_delivery"
 BUY_AT_CLOSE = "2026-12-30"               # from this day on new stocks are bought at the close; earlier days keep their fills at the open
 AT_LIMIT = 0.0475                         # a stock that moved this much in a day may stand at its price limit (5% or more)
 EXPIRE_SESSIONS = 5
+LEFT = 0.005                              # half a percent of a half's money stays cash, for charges and prices that move
 CRASH = 0.85                              # the average price of a real crash day is at least 15% below the close before
 GAP = 0.75                                # NSE's price bands end at 20%: whatever opens lower than this is a demerger, a rights issue or a split
 UNLISTED = "opened more than 25% lower: demerger, rights issue or a split missing in the list"
@@ -60,7 +64,7 @@ BOOKS = {"main": "half < 10", "calm": "half >= 10"}
 def cfg() -> dict:
     c = {"enabled": True, "capital": 2000000, "top": 20, "universe": 200, "halves": 2, "cycle": 21, "offset": 10, "stop_pct": 25,
          "calm_capital": 0, "calm_keep": 0.67, "rule": "own", "rule_from": "2026-12-30", "swing_target": 25, "weak_share": 0.5, "check": 5,
-         "step": 0.2, "band": 0.25}
+         "step": 0.2, "band": 0.25, "gold": "GOLDBEES", "gold_part": 0.25, "gold_band": 0.05, "idle": "LIQUIDCASE", "funds_from": "2026-12-30"}
     c.update(settings().get("momentum_book", {}))
     return c
 
@@ -69,6 +73,28 @@ def own_rule(half: int, d: str) -> bool:
     """The main book follows the own-strength rule from rule_from on (earlier days stay as they were); the calm trial keeps the plain rule."""
     c = cfg()
     return half < CALM and c.get("rule") == "own" and d >= c.get("rule_from", "")
+
+
+def funds() -> tuple[str, ...]:
+    """The gold fund and the overnight fund: money of the book, but no stocks of the list."""
+    c = cfg()
+    return tuple(x for x in (c.get("gold"), c.get("idle")) if x)
+
+
+def product(symbol: str) -> str:
+    """What the exchange charges for: funds that hold no shares pay no securities transaction tax."""
+    return FUND if symbol in funds() else PRODUCT
+
+
+def in_gold(half: int, d: str) -> float:
+    """The part of a half's money that belongs into the gold fund."""
+    c = cfg()
+    return c["gold_part"] if c.get("gold") and own_rule(half, d) and d >= c.get("funds_from", "") else 0.0
+
+
+def _stocks(con: sqlite3.Connection, half: int) -> list:
+    """What a half holds, without the two funds."""
+    return [r for r in con.execute("SELECT symbol, qty, avg_price, opened FROM mom_positions WHERE half=?", (half,)).fetchall() if r["symbol"] not in funds()]
 
 
 def _ensure(con: sqlite3.Connection) -> None:
@@ -145,6 +171,8 @@ def _fill_price(con, symbol: str, d: str, side: str):
     takes the other side (at the upper limit at the close there are no sellers, at the lower limit all day no buyers)."""
     if d < BUY_AT_CLOSE:
         return _price(con, symbol, d)
+    if symbol in funds():                             # their first trade of the day is often a stray price
+        return _price(con, symbol, d, "close")
     b = _bar(con, symbol, d)
     if b and b["close"] and b["high"] and b["low"] and b["prev_close"]:
         move = b["close"] / b["prev_close"] - 1
@@ -289,23 +317,24 @@ def _corp_actions(con, d: str) -> list[str]:
 
 def _fill(con, d: str, cash: dict) -> dict:
     """Fill the orders decided before d: sells at the open, then buys at the close with the money available."""
-    slip = ch.slippage_pct(PRODUCT) / 100
+    idle = cfg().get("idle")                                  # the overnight fund gets what is left after everything else is bought
     out = {"sold": 0, "bought": 0, "waiting": 0, "expired": 0}
     pend = con.execute("SELECT * FROM mom_orders WHERE status='pending' AND decided_on<? ORDER BY side DESC, id",
                        (d,)).fetchall()                       # SELL before BUY
     buys_left = {}                                            # money still wanted by each half: short cash is shared in proportion
     for o in pend:
         if o["side"] == "BUY":
-            buys_left[o["half"]] = buys_left.get(o["half"], 0) + o["target_value"]
-    for o in pend:
-        price = _fill_price(con, o["symbol"], d, o["side"])
+            buys_left[o["half"]] = buys_left.get(o["half"], 0) + (0 if o["symbol"] == idle else o["target_value"])
+    for o in sorted(pend, key=lambda o: o["side"] == "BUY" and o["symbol"] == idle):
+        price, kind = _fill_price(con, o["symbol"], d, o["side"]), product(o["symbol"])
+        slip = ch.slippage_pct(kind) / 100
         if not price:
             if o["side"] == "BUY" and _sessions(con, o["decided_on"], d) >= EXPIRE_SESSIONS:   # sells never give up
                 con.execute("UPDATE mom_orders SET status='expired', note='no price for 5 sessions' WHERE id=?", (o["id"],))
                 out["expired"] += 1
             else:
                 out["waiting"] += 1
-            if o["side"] == "BUY":
+            if o["side"] == "BUY" and o["symbol"] != idle:
                 buys_left[o["half"]] -= o["target_value"]
             continue
         h = o["half"]
@@ -315,9 +344,9 @@ def _fill(con, d: str, cash: dict) -> dict:
             if not pos:
                 con.execute("UPDATE mom_orders SET status='cancelled', note='not held' WHERE id=?", (o["id"],))
                 continue
-            px = price * (1 - slip)
+            px = price * (1 - slip) if kind == PRODUCT else round(price * (1 - slip), 2)        # thousands of units: a fund's price has only two decimals
             n = min(o["qty"], pos["qty"]) if o["qty"] else pos["qty"]            # a number of shares is written only when a part is sold
-            c = ch.fill_charges(PRODUCT, "SELL", px, n).total
+            c = ch.fill_charges(kind, "SELL", px, n).total
             cash[h] += n * px - c
             pnl = n * (px - pos["avg_price"]) - c
             if n == pos["qty"]:
@@ -328,14 +357,14 @@ def _fill(con, d: str, cash: dict) -> dict:
                         "WHERE id=?", (d, round(px, 2), n, c, round(pnl, 2), o["id"]))
             out["sold"] += 1
         else:
-            px = price * (1 + slip)
+            px = price * (1 + slip) if kind == PRODUCT else round(price * (1 + slip), 2)
             value = min(o["target_value"], cash[h] * o["target_value"] / max(buys_left[h], o["target_value"]))
             qty = math.floor(value / (px * 1.0015))
-            buys_left[h] -= o["target_value"]
+            buys_left[h] -= 0 if o["symbol"] == idle else o["target_value"]
             if qty <= 0:
                 con.execute("UPDATE mom_orders SET status='skipped', note='not enough cash' WHERE id=?", (o["id"],))
                 continue
-            c = ch.fill_charges(PRODUCT, "BUY", px, qty).total
+            c = ch.fill_charges(kind, "BUY", px, qty).total
             cash[h] -= qty * px + c
             con.execute("INSERT INTO mom_positions(half, symbol, qty, avg_price, opened) VALUES (?,?,?,?,?) "
                         "ON CONFLICT(half, symbol) DO UPDATE SET avg_price=(avg_price*qty+excluded.avg_price*excluded.qty)"
@@ -363,13 +392,14 @@ def _due(con, half: int, d: str) -> bool:
 def _decide(con, half: int, d: str, cash: float, top: list[dict], b: dict | None = None) -> dict:
     c, own = cfg(), own_rule(half, d)
     con.execute("UPDATE mom_orders SET status='cancelled', note='replaced by the new list' WHERE half=? AND status='pending' AND decided_on<?", (half, d))
-    held = {r["symbol"]: r["qty"] for r in con.execute("SELECT symbol, qty FROM mom_positions WHERE half=?", (half,))}
+    held = {r["symbol"]: r["qty"] for r in _stocks(con, half)}
+    room = in_gold(half, d) and held and not con.execute("SELECT 1 FROM mom_positions WHERE half=? AND symbol=?", (half, c["gold"])).fetchone()
     want = [p["symbol"] for p in top]
     why = {p["symbol"]: f"rank {p['rank']}: " + (f"rose {p['own_pct']:+.0f}% in a year on its own, beyond the market's move" if "own_pct" in p else
                                                 f"{p['mom_12_1_pct']:+.0f}% in the year to last month") for p in top}
     _, nav = _nav(con, half, d, cash)
     b = (b or brake(con, d, want)) if own else {"share": 1.0}
-    each = round(nav * b["share"] / c["top"], 2)
+    each = round(nav * (1 - in_gold(half, d)) * b["share"] / c["top"], 2)
     sells, buys = sorted(set(held) - set(want)), [s for s in want if s not in held]
     for s in sells:
         con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
@@ -382,7 +412,7 @@ def _decide(con, half: int, d: str, cash: float, top: list[dict], b: dict | None
     kv_set(con, "mom_last_decision", json.dumps(last))
     out = {"half": half, "sell": sells, "buy": buys, "keep": sorted(set(held) & set(want))}
     if own:
-        out["sized"] = [s for s in want if s in held and _resize(con, half, d, s, held[s], each, c["band"], "back to an equal part")]
+        out["sized"] = [s for s in want if s in held and _resize(con, half, d, s, held[s], each, c["band"], "makes room for the gold fund" if room else "back to an equal part")]
         state = _state(con)
         state[str(half)] = b | {"looked": d, "names": want}
         kv_set(con, "mom_share", json.dumps(state))
@@ -423,11 +453,11 @@ def _look(con, half: int, d: str, cash: float, decided: dict | None = None) -> d
         kv_set(con, "mom_share", json.dumps(state))
         return None
     busy = {r[0] for r in con.execute("SELECT symbol FROM mom_orders WHERE half=? AND status='pending'", (half,))}
-    held = [r for r in con.execute("SELECT symbol, qty FROM mom_positions WHERE half=?", (half,)) if r["symbol"] not in busy]
+    held = [r for r in _stocks(con, half) if r["symbol"] not in busy]
     value = {r["symbol"]: r["qty"] * (_last_close(con, r["symbol"], d) or 0) for r in held}
     _, nav = _nav(con, half, d, cash)
     now_in = sum(value.values())
-    factor = nav * b["share"] * len(held) / c["top"] / now_in if now_in else 1
+    factor = nav * (1 - in_gold(half, d)) * b["share"] * len(held) / c["top"] / now_in if now_in else 1
     note = f"money in stocks {s['share'] * 100:.0f}% -> {b['share'] * 100:.0f}%: {_because(b)}"
     sized = [r["symbol"] for r in held if _resize(con, half, d, r["symbol"], r["qty"], value[r["symbol"]] * factor, 0, note)]
     state[str(half)] = s | b
@@ -441,7 +471,7 @@ def _stops(con, half: int, d: str) -> list[str]:
     last = json.loads(kv_get(con, "mom_last_decision") or "{}").get(str(half))
     if not c.get("stop_pct") or not last or last == d:
         return out
-    for p in con.execute("SELECT symbol, avg_price, opened FROM mom_positions WHERE half=?", (half,)).fetchall():
+    for p in _stocks(con, half):
         b = con.execute("SELECT date, open FROM daily_bars WHERE symbol=? AND date>? AND date<=? ORDER BY date, "
                         "series!='EQ' LIMIT 1", (p["symbol"], last, d)).fetchone()
         close = _last_close(con, p["symbol"], d)
@@ -461,6 +491,46 @@ def _stops(con, half: int, d: str) -> list[str]:
             con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
                         "VALUES (?,?,?,'SELL','pending',?)", (d, half, p["symbol"], f"stop-loss: fell {c['stop_pct']:g}%"))
             out.append(p["symbol"])
+    return out
+
+
+def _park(con, half: int, d: str, cash: float, new_list: bool) -> list[str]:
+    """The last step of an evening: orders for the gold fund, and for the overnight fund, which holds what is not needed tomorrow.
+    A fund without a price today is left alone: its money stays cash."""
+    c, out = cfg(), []
+    con.execute(f"UPDATE mom_orders SET status='cancelled', note='worked out again' WHERE half=? AND status='pending' AND decided_on<? "
+                f"AND symbol IN ({','.join('?' * len(funds()))})", (half, d, *funds()))
+    _, nav = _nav(con, half, d, cash)
+    have = dict(con.execute("SELECT symbol, qty FROM mom_positions WHERE half=?", (half,)).fetchall())
+    price = {s: _last_close(con, s, d) for s in funds() if _bar(con, s, d)}
+
+    def order(symbol: str, money: float, note: str) -> None:
+        """money > 0: buy for that much; < 0: sell that much (everything when almost nothing would be left)."""
+        if money > 0:
+            con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, target_value, status, note) VALUES (?,?,?,'BUY',?,'pending',?)",
+                        (d, half, symbol, round(money, 2), note))
+        else:
+            n = min(math.ceil(-money / price[symbol]), have[symbol])
+            n = None if (have[symbol] - n) * price[symbol] < LEFT * nav else n
+            con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, qty, status, note) VALUES (?,?,?,'SELL',?,'pending',?)", (d, half, symbol, n, note))
+        out.append(symbol)
+    gold, idle, part = c.get("gold"), c.get("idle"), in_gold(half, d)
+    if price.get(gold):
+        value = have.get(gold, 0) * price[gold]
+        if not value or new_list and abs(value / nav - part) >= c["gold_band"]:
+            order(gold, part * nav - value, f"{part * 100:.0f}% of the money is kept in gold")
+    if price.get(idle):
+        buys, sells = 0.0, 0.0
+        for o in con.execute("SELECT symbol, side, qty, target_value FROM mom_orders WHERE half=? AND status='pending'", (half,)).fetchall():
+            if o["side"] == "BUY":
+                buys += o["target_value"]
+            else:
+                sells += min(o["qty"] or 9e9, have.get(o["symbol"], 0)) * (_last_close(con, o["symbol"], d) or 0)
+        free = cash + sells * .99 - buys - LEFT * nav                             # tomorrow's opening prices are not known yet: a little is kept back
+        if free > 2 * LEFT * nav:
+            order(idle, free, "money that is not needed now")
+        elif free < 0 and have.get(idle):
+            order(idle, free, "pays for the new stocks")
     return out
 
 
@@ -543,6 +613,8 @@ def run(con: sqlite3.Connection, d: date) -> dict:
             decided[f"{ds}:{h}"] = {"top": top} | ({"brake": b} if b else {})
             out["decisions"].append(_decide(con, h, ds, cash[h], top, b))
     kv_set(con, "mom_decided", json.dumps(decided))
+    new_lists = {x["half"] for x in out["decisions"]}
+    out["funds"] = sorted({s for h in _halves() if in_gold(h, ds) and "warning" not in out for s in _park(con, h, ds, cash[h], h in new_lists)})
     for h in _halves():
         inv, nav = _nav(con, h, ds, cash[h])
         con.execute("INSERT OR REPLACE INTO mom_nav(date, half, cash, invested, nav) VALUES (?,?,?,?,?)",
@@ -558,8 +630,8 @@ def long_test() -> dict | None:
     return json.loads(f.read_text()) if f.exists() else None
 
 
-def view(con: sqlite3.Connection, book: str = "main") -> dict:
-    """Everything the website shows for one book: main or calm."""
+def view(con: sqlite3.Connection, book: str = "main", upto: str = "9999") -> dict:
+    """Everything the website shows for one book: main or calm. upto: the day it is valued at (an old day may be booked again later)."""
     c, mine = cfg(), BOOKS[book]
     capital = c["capital"] if book == "main" else c.get("calm_capital", 0)
     _ensure(con)
@@ -568,9 +640,10 @@ def view(con: sqlite3.Connection, book: str = "main") -> dict:
     pos = [dict(r) for r in con.execute(
         f"SELECT half % 10 half, symbol, qty, avg_price, opened FROM mom_positions WHERE {mine} ORDER BY symbol")]
     for p in pos:
-        p["close"] = _last_close(con, p["symbol"], "9999")
+        p["close"] = _last_close(con, p["symbol"], upto)
         p["value"] = round(p["qty"] * (p["close"] or p["avg_price"]), 2)
         p["pnl"] = round(p["qty"] * ((p["close"] or p["avg_price"]) - p["avg_price"]), 2)
+        p["fund"] = {c.get("gold"): "gold", c.get("idle"): "overnight"}.get(p["symbol"])
     orders = [dict(r) for r in con.execute(f"SELECT * FROM mom_orders WHERE {mine} ORDER BY id DESC LIMIT 120")]
     for o in orders:
         o["half"] %= CALM

@@ -54,3 +54,14 @@ on ₹1 lakh. The day brain itself changes only at the quarterly training.
 | 29 Dec 2026 | Day trades: a stop-loss of its own for each stock | +₹26 to +₹44 a day (t = 2.2 at best) | no, 3% for all stays |
 | 29 Dec 2026 | Day trades: take the profit at 1 to 8% | none better | no |
 | 29 Dec 2026 | Day trades: the calm swing book beside them instead of the main one | no change | no |
+| 30 Dec 2026 | **Swing: a quarter of the money always in a gold fund** | 21.8% a year instead of 22.5%, worst fall 31% instead of 44%, 79 of 100 half-years in profit instead of 69 (4.3 points a year that the stocks do not explain, t = 4.6), see swing_gold_and_idle_money_2026-12-30.md | **yes, from 30 Dec** |
+| 30 Dec 2026 | **Swing: money that is not in stocks waits in an overnight fund** | +1.2 points a year, better in 20 of 20 years (t = 48.7) | **yes, from 30 Dec** |
+| 30 Dec 2026 | Swing: 15% or 35% in gold | 22.7% a year with a worst fall of 35%, 21.0% with 26% | a quarter is the middle |
+| 30 Dec 2026 | Swing: that quarter in the overnight fund, not in gold | 19.3% a year, worst fall 33% | no, gold gave more |
+| 30 Dec 2026 | Swing: gold put back to its part more often | almost the same | only with a new list, from 5 points on |
+| 30 Dec 2026 | Swing of 1 to 3 weeks: the same rule with a new list every 5, 10 or 15 days | -1.3 and -1.8, -0.3 and -0.6, +0.5 and 0.0 points a year | no, 21 days stay |
+| 30 Dec 2026 | Swing of 1 to 3 weeks: buy strong stocks after a dip of one or two weeks (6 versions) | -1.7 to +0.4 and -18 to -13 points a year | no |
+| 30 Dec 2026 | Swing: strong stocks, and a dip helps a little (4 versions) | +0.4 to +2.0 and -4.0 to -2.9 points a year | no |
+| 30 Dec 2026 | Swing of 1 to 3 weeks: breakout to a 60-day high, or the strongest of the week (6 versions) | -21 to -5 and -16 to -8 points a year | no |
+| 30 Dec 2026 | Swing of 1 to 3 weeks: strength of only 1 or 3 months (6 versions) | -17 to -4 and -19 to -9 points a year | no |
+| 30 Dec 2026 | Swing of 1 to 3 weeks: what fell or rose most this week among all 200 (6 versions) | -27 to -13 and -27 to -18 points a year | no |

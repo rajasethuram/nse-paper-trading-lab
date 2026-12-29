@@ -4,44 +4,44 @@
  "system": [
   {
    "name": "phone misses 1 evening in 5",
-   "ok": 7,
+   "ok": 8,
    "of": 10,
-   "worst_gap": 3.81,
+   "worst_gap": 4.29,
    "money_errors": 0
   },
   {
    "name": "phone dead for 10 days",
    "ok": 10,
    "of": 10,
-   "worst_gap": 0.96,
+   "worst_gap": 1.02,
    "money_errors": 0
   },
   {
    "name": "evening job runs twice",
    "ok": 10,
    "of": 10,
-   "worst_gap": 0.0,
+   "worst_gap": 0.02,
    "money_errors": 0
   },
   {
    "name": "wrong price printed for a day",
    "ok": 10,
    "of": 10,
-   "worst_gap": 0.56,
+   "worst_gap": 0.4,
    "money_errors": 0
   },
   {
    "name": "split announced 2 days late",
    "ok": 10,
    "of": 10,
-   "worst_gap": 1.38,
+   "worst_gap": 1.41,
    "money_errors": 0
   },
   {
    "name": "phone dead on split days",
    "ok": 10,
    "of": 10,
-   "worst_gap": 1.57,
+   "worst_gap": 1.54,
    "money_errors": 0
   },
   {
@@ -57,41 +57,41 @@
    "name": "nothing broken",
    "money_errors": 0,
    "main": {
-    "middle": 8.8,
-    "worst": -8.26,
-    "fall": -18.4
+    "middle": 13.6,
+    "worst": -2.56,
+    "fall": -12.3
    },
    "calm": {
-    "middle": 6.7,
-    "worst": -2.3,
-    "fall": -16.9
+    "middle": 7.5,
+    "worst": -2.31,
+    "fall": -17.1
    }
   },
   {
    "name": "covid crash",
    "money_errors": 0,
    "main": {
-    "middle": -16.0,
-    "worst": -23.68,
-    "fall": -30.9
+    "middle": -8.5,
+    "worst": -15.91,
+    "fall": -23.1
    },
    "calm": {
-    "middle": -19.9,
-    "worst": -30.22,
-    "fall": -36.3
+    "middle": -20.2,
+    "worst": -30.3,
+    "fall": -36.4
    }
   },
   {
    "name": "crash and fast rebound",
    "money_errors": 0,
    "main": {
-    "middle": 1.8,
-    "worst": -11.61,
-    "fall": -25.5
+    "middle": 7.4,
+    "worst": -6.33,
+    "fall": -19.5
    },
    "calm": {
-    "middle": -2.1,
-    "worst": -8.39,
+    "middle": -1.9,
+    "worst": -7.24,
     "fall": -24.6
    }
   },
@@ -99,13 +99,13 @@
    "name": "three limit-down days",
    "money_errors": 0,
    "main": {
-    "middle": -13.3,
-    "worst": -24.65,
-    "fall": -32.9
+    "middle": -5.9,
+    "worst": -16.06,
+    "fall": -23.4
    },
    "calm": {
-    "middle": -14.1,
-    "worst": -24.39,
+    "middle": -14.2,
+    "worst": -24.59,
     "fall": -32.8
    }
   },
@@ -113,28 +113,28 @@
    "name": "a holding stops trading",
    "money_errors": 0,
    "main": {
-    "middle": 8.8,
-    "worst": -6.57,
-    "fall": -17.9
+    "middle": 13.0,
+    "worst": -1.25,
+    "fall": -11.8
    },
    "calm": {
-    "middle": 6.7,
-    "worst": -1.81,
-    "fall": -16.8
+    "middle": 7.4,
+    "worst": -2.68,
+    "fall": -16.9
    }
   },
   {
    "name": "costs three times higher",
    "money_errors": 0,
    "main": {
-    "middle": 8.3,
-    "worst": -8.65,
-    "fall": -18.4
+    "middle": 13.2,
+    "worst": -2.86,
+    "fall": -12.3
    },
    "calm": {
-    "middle": 6.3,
-    "worst": -2.66,
-    "fall": -17.1
+    "middle": 7.2,
+    "worst": -2.67,
+    "fall": -17.3
    }
   }
  ]

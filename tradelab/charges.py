@@ -1,7 +1,7 @@
 """Brokerage and statutory charges for one fill or a round trip.
 
 Rates come from config/settings.toml [charges.*]. Products:
-  equity_delivery (CNC), equity_intraday (MIS), futures, options (on premium).
+  equity_delivery (CNC), fund_delivery (gold and overnight funds), equity_intraday (MIS), futures, options (on premium).
 """
 from __future__ import annotations
 
@@ -66,4 +66,6 @@ def slippage_pct(product: str) -> float:
         return s["intraday_round_trip_pct"] / 2
     if product == "equity_delivery":
         return s["delivery_per_side_pct"]
+    if product == "fund_delivery":
+        return s["fund_per_side_pct"]
     return s["fo_per_side_pct"]

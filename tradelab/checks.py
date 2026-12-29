@@ -43,15 +43,17 @@ def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
     buys = con.execute("SELECT o.*, (SELECT MAX(nav) FROM mom_nav n WHERE n.half=o.half) top FROM mom_orders o WHERE side='BUY' AND status='filled'").fetchall()
 
     # size: one oversized stock lost twice what it should have
+    funds = momentum_book.funds()
+    buys = [o for o in buys if o["symbol"] not in funds]
     big = max((o["qty"] * o["fill_price"] for o in buys if o["half"] < momentum_book.CALM), default=0)
     each = max((t["qty"] * t["entry_price"] for t in trades), default=0)
-    ok = all(o["qty"] * o["fill_price"] <= o["target_value"] * 1.001 and o["target_value"] <= o["top"] / c["top"] * 1.02 or o["half"] >= momentum_book.CALM for o in buys)
+    ok = all(o["qty"] * o["fill_price"] <= o["target_value"] * 1.001 and o["target_value"] <= o["top"] * (1 - momentum_book.in_gold(o["half"], o["decided_on"])) / c["top"] * 1.02 or o["half"] >= momentum_book.CALM for o in buys)
     say("Is every trade as small as planned?", ok and each <= 100_000 / day_brain.NAMES * 1.001, f"The largest swing buy was {_rs(big)}, the largest day trade {_rs(each)}")
 
     # the money: cash and stocks against what was won and lost
     gaps = []
     for b in ("main", "calm"):
-        v = momentum_book.view(con, b)
+        v = momentum_book.view(con, b, d)
         if v["nav"]:
             gaps.append(abs(v["nav"][-1]["nav"] - v["capital"] - v["realised"] - sum(p["pnl"] for p in v["positions"])))
     say("Does the money add up?", max(gaps) < 5 if gaps else None, f"Cash and stocks against all gains and losses: {_rs(max(gaps, default=0))} difference")
@@ -91,9 +93,20 @@ def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
         or "They start with the new rule")
     done = con.execute("SELECT o.symbol, o.side, o.fill_price, b.open, b.close FROM mom_orders o JOIN daily_bars b ON b.symbol=o.symbol AND b.date=o.fill_date AND b.series='EQ' "
                        "WHERE o.status='filled' AND o.fill_date>=?", (momentum_book.BUY_AT_CLOSE,)).fetchall()
-    s = charges.slippage_pct(momentum_book.PRODUCT) / 100
-    good = sum(abs(o["fill_price"] / (o["close"] * (1 + s) if o["side"] == "BUY" else o["open"] * (1 - s)) - 1) < 5e-4 for o in done)
+
+    def due(o) -> float:
+        s = charges.slippage_pct(momentum_book.product(o["symbol"])) / 100
+        return o["close"] * (1 + s) if o["side"] == "BUY" else (o["close"] if o["symbol"] in funds else o["open"]) * (1 - s)
+    good = sum(abs(o["fill_price"] / due(o) - 1) < 5e-4 for o in done)
     say("Swing: bought at the close, sold at the open?", good == len(done) if done else None, f"{good} of {len(done)} orders" if done else "The first such orders are for 31 December")
+    v = momentum_book.view(con, "main", d)
+    if v["nav"] and any(p["fund"] for p in v["positions"]):
+        nav, part = v["nav"][-1]["nav"], {k: sum(p["value"] for p in v["positions"] if p["fund"] == k) for k in ("gold", "overnight")}
+        cash = v["nav"][-1]["cash"]
+        say("Is a quarter in gold, and does no money lie idle?", abs(part["gold"] / nav - c["gold_part"]) < c["gold_band"] + .03 and cash / nav < .05,
+            f"{part['gold'] / nav * 100:.0f}% in the gold fund, {part['overnight'] / nav * 100:.0f}% in the overnight fund, {cash / nav * 100:.1f}% cash")
+    else:
+        say("Is a quarter in gold, and does no money lie idle?", None, "The two funds are bought for the first time on 31 December")
     lost = [p[0] for p in con.execute("SELECT DISTINCT symbol FROM mom_positions") if not momentum_book._bar(con, p[0], d)]
     say("Does every stock we hold have a price?", not lost, f"No price for {_names(lost)}" if lost else "Yes, splits, demergers and new company names included")
     new = con.execute("SELECT COUNT(*) FROM trades WHERE style='swing' AND session_date>?", (OLD_RULES_END,)).fetchone()[0]

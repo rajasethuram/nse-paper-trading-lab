@@ -114,6 +114,7 @@ min_turnover_cr = 5.0              # 20-day average traded value, Rs crore
 [slippage]
 intraday_round_trip_pct = 0.04
 delivery_per_side_pct = 0.05
+fund_per_side_pct = 0.02           # GOLDBEES and LIQUIDCASE trade Rs 200 crore a day with a gap of one paisa (0.01%)
 fo_per_side_pct = 0.03
 
 # Charges: Zerodha-style schedule. Source: india-day-trader-skill + market-lab (as of Oct-Nov 2026).
@@ -125,6 +126,19 @@ brokerage_pct = 0.0
 brokerage_cap = 0.0
 stt_buy_pct = 0.1
 stt_sell_pct = 0.1
+exchange_pct = 0.00297
+sebi_per_crore = 10.0
+stamp_buy_pct = 0.015
+gst_pct = 18.0
+dp_charge_per_sell = 15.93
+
+# Funds that hold no shares (gold, overnight): no securities transaction tax. Source: support.zerodha.com, charges for liquid ETFs (Dec 2026).
+[charges.fund_delivery]
+brokerage_flat = 0.0
+brokerage_pct = 0.0
+brokerage_cap = 0.0
+stt_buy_pct = 0.0
+stt_sell_pct = 0.0
 exchange_pct = 0.00297
 sebi_per_crore = 10.0
 stamp_buy_pct = 0.015
@@ -203,6 +217,11 @@ check = 5                          # the brakes are looked at every 5 sessions .
 step = 0.2                         # ... and money is moved only when the share changes by 20 points or more
 band = 0.25                        # a stock that stays is only traded when it is more than a quarter away from its equal part
 stop_pct = 25                      # stop-loss from the price of the day the list was bought; 25% cost nothing in the tests, 8-15% cut the profit
+gold = "GOLDBEES"                  # a part of the money is always in this gold fund ("" = none)
+gold_part = 0.25                   # 20-year test with every start day: worst fall 31% instead of 44%, half-years in profit 79% instead of 69%, about the same gain
+gold_band = 0.05                   # put back to that part with a new list, when it is 5 points or more away
+idle = "LIQUIDCASE"                # money that is not in stocks waits in this overnight fund (about 5% a year; "" = it stays cash)
+funds_from = "2026-12-30"          # first evening of both (research/swing_gold_and_idle_money_2026-12-30.md)
 capital = 2000000
 top = 20
 universe = 200

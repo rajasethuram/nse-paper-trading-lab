@@ -95,6 +95,25 @@ def test_an_evening_fills_the_day_what_we_hold_and_tomorrow(booked):
     assert nxt["start"]["held"] == [["AAA", 100, 51.0]] and nxt["start"]["old"] == [] and booked["old"][0]["state"] == "sold" and booked["old"][0]["why"] == "its old rule is switched off"
 
 
+def test_the_two_funds_stand_apart_from_the_stocks(con, booked):
+    out = evening()
+    main = out["momentum"]["main"]
+    fund = {"half": 0, "symbol": "GOLDBEES", "qty": 900, "avg_price": 100.0, "opened": D, "close": 101.0, "value": 90900.0, "pnl": 900.0, "fund": "gold"}
+    main["positions"] += [fund, fund | {"half": 1}, fund | {"symbol": "LIQUIDCASE", "avg_price": 118.0, "close": 118.1, "pnl": 90.0, "fund": "overnight"}]
+    order = main["orders"][0]
+    main["orders"] += [order | {"symbol": "LIQUIDCASE", "qty": 300, "note": "pays for the new stocks"}, order | {"symbol": "TWICE", "side": "BUY", "target_value": 1000.4, "note": "x"},
+                       order | {"symbol": "TWICE", "side": "BUY", "half": 1, "target_value": 2000.4, "note": "x"},
+                       order | {"symbol": "BBB", "half": 1, "status": "filled", "fill_date": D, "qty": 60, "fill_price": 10.0, "pnl": 1.0}]
+    w.book(con, booked, out)
+    now, nxt = booked["now"], booked["days"][NEXT]
+    assert [x["s"] for x in now["held"]] == ["AAA"] and [(x["s"], x["fund"], x["q"], x["pnl"]) for x in now["funds"]] == [("LIQUIDCASE", "overnight", 900, 90), ("GOLDBEES", "gold", 1800, 1800)]
+    assert ["GOLDBEES", 1800, 101.0] in nxt["start"]["held"] and {"do": "sell", "s": "LIQUIDCASE", "q": 300, "of": 900, "why": "Pays for the new stocks"} in nxt["plan"]["swing"]
+    assert {"do": "buy", "s": "TWICE", "money": 3000, "why": "X"} in nxt["plan"]["swing"]                                    # an order of both halves is one line
+    assert [(o["s"], o["q"], o["px"], o["pnl"]) for o in booked["days"][D]["orders"]] == [("BBB", 80, 9.75, -20.0)]
+    x = w.lists(nxt)
+    assert ("LIQUIDCASE", 600, 118.1) in x["hold"] and ("LIQUIDCASE", 300, 118.1) in x["sell"]
+
+
 def test_words_stay_when_the_evening_is_worked_out_again(con, booked):
     assert w.note(booked, {"day": D, "why": {"SHRT": "a big order"}, "learn": {"SHRT": "nothing"}, "learned": ["one", "one"], "news": {"SHRT": "an order", "AAA": "a vote"}, "head": "A day", "learnt": 1})["not_found"] == []
     w.note(booked, {"day": D, "learned": ["one", "two"]})
@@ -115,6 +134,7 @@ def test_the_morning_writes_the_plan_and_keeps_the_swing_orders(con, data, monke
     got, plan = w.morning(con, data, date.fromisoformat(D)), data["days"][D]["plan"]
     assert [t["s"] for t in plan["trades"]] == list("PQRS")[:day_brain.NAMES] and [t["out"] for t in plan["trades"]] == ["15:00", "15:00", "15:10", "15:10"]
     assert plan["expected"] == 335 and len(plan["swing"]) == 4 and got["spares"] == ["T", "U"] and set("PQRS") | {"AAA", "CCC", "OLDY"} <= set(seen)
+    assert w.morning(con, data, date.fromisoformat(D), ["Q"])["spares"] == ["U"] and [t["s"] for t in data["days"][D]["plan"]["trades"]] == list("PRST")        # Q is suspended today
     monkeypatch.setattr(cloud_day, "picks", lambda con, d: {"error": "NSE has not published it"})
     assert w.morning(con, data, date.fromisoformat(D))["error"] and data["days"][D]["plan"]["expected"] == 335                  # a failure takes nothing away
 
@@ -134,6 +154,9 @@ def test_missed_evenings_are_made_up_for_one_by_one(con, data, monkeypatch):
     data["days"]["2026-12-29"] = {"k": "day", "day": "2026-12-29", "state": "official", "net": 5, "swing": {"before": 2_000_000, "gain": 0}}
     out = w.evening(con, data, date(2026, 12, 31))
     assert [r[0] for r in ran] == [D, NEXT] and ran[0][3] == ["SHRT"] and ran[0][1] == [date(2026, 12, 30)] and out["booked"] == [D, NEXT] and data["days"]["2026-12-29"]["net"] == 5
+    data["days"]["2026-12-29"]["trades"] = [{"s": "OLD1"}, {"s": "OLD2"}]
+    w.evening(con, data, date(2026, 12, 29))
+    assert ran[-1][3] == ["OLD1", "OLD2"]                                                                                    # booked again, but without a written plan: its trades stay
     monkeypatch.setattr(cloud_day, "run", lambda con, d, *a, **k: {"not_published": [d.isoformat()], "day_trades": []})
     assert w.evening(con, data, date(2026, 12, 31)) == {"booked": [], "not_published": [NEXT]}
 
@@ -156,6 +179,15 @@ def test_checks_find_a_fault(con, booked):
     got = {c["what"]: c for c in checks.run(con, booked, D)}
     assert got["Is every trade as small as planned?"]["ok"] is False and got["Is every result explained to the rupee?"]["ok"] is False
     assert got["Are the old swing rules off?"]["ok"] is True and got["Is every trading day booked?"]["ok"] is False and got["Do all automatic tests pass?"]["ok"] is None
+    gold = "Is a quarter in gold, and does no money lie idle?"
+    assert got[gold]["ok"] is None
+    con.execute("UPDATE mom_nav SET cash=1000 WHERE half<10")
+    con.executemany("INSERT INTO mom_positions(half, symbol, qty, avg_price, opened) VALUES (0,?,?,100,?)", [("GOLDBEES", 5000, D), ("LIQUIDCASE", 9000, D)])
+    seen = {c["what"]: c for c in checks.run(con, booked, D)}[gold]
+    assert seen["ok"] is True and seen["seen"].startswith("25% in the gold fund, 45% in the overnight fund")
+    con.execute("UPDATE mom_positions SET qty=1000 WHERE symbol='GOLDBEES'")
+    assert {c["what"]: c for c in checks.run(con, booked, D)}[gold]["ok"] is False
+    con.execute("DELETE FROM mom_positions")
     booked["now"]["checks"] = list(got.values())
     w.note(booked, {"tests": {"passed": 9, "failed": 0}})
     assert len(booked["now"]["checks"]) == len(got) and booked["now"]["checks"][-1]["ok"] is True and checks.run(con, booked, D)[-1]["ok"] is True

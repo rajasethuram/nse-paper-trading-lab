@@ -8,18 +8,22 @@
 The main book now follows `own_strength.py` (strength beyond the market, two brakes) and buys at the close, as it does live. The calm trial keeps the older rule.
 No money error in any replay. `break_tests.json` holds these results.
 
-| Six months with | Main, middle / worst fall | Before (old rule) | Calm, middle / worst fall |
-|---|---|---|---|
-| Nothing broken | +8.8% / −18.4% | +11.4% / −27.4% | +6.7% / −16.9% |
-| Covid crash (Nifty's own moves of 20 Feb to 23 Mar 2020, stocks 1.2 times) | −16.0% / −30.9% | −31.0% / −48.7% | −19.9% / −36.3% |
-| Crash and fast rebound | +1.8% / −25.5% | +1.8% / −32.2% | −2.1% / −24.6% |
-| Three days of −10% | −13.3% / −32.9% | −14.7% / −44.2% | −14.1% / −32.8% |
-| Trading costs three times higher | +8.3% / −18.4% | +11.0% / −27.5% | +6.3% / −17.1% |
+| Six months with | Main with gold and overnight fund | Main, stocks only | Before (old rule) | Calm |
+|---|---|---|---|---|
+| Nothing broken | **+13.6% / −12.3%** | +8.8% / −18.4% | +11.4% / −27.4% | +7.5% / −17.1% |
+| Covid crash (Nifty's own moves of 20 Feb to 23 Mar 2020, stocks 1.2 times) | **−8.5% / −23.1%** | −16.0% / −30.9% | −31.0% / −48.7% | −20.2% / −36.4% |
+| Crash and fast rebound | **+7.4% / −19.5%** | +1.8% / −25.5% | +1.8% / −32.2% | −1.9% / −24.6% |
+| Three days of −10% | **−5.9% / −23.4%** | −13.3% / −32.9% | −14.7% / −44.2% | −14.2% / −32.8% |
+| Trading costs three times higher | **+13.2% / −12.3%** | +8.3% / −18.4% | +11.0% / −27.5% | +7.2% / −17.3% |
+
+(Middle result / worst fall of ten half-years since 2021. Run again on 30 December after a quarter of the money went into gold: 130 replays, no money error. In these
+made-up crashes gold and the overnight fund do not fall with the stocks. In 2008 and 2020 gold fell a little too, see `swing_gold_and_idle_money_2026-12-30.md`. Gold rose
+strongly from 2024 to 2026, so a normal half-year looks better here than it can be expected to be: over 20 years the gain was about the same with and without gold.)
 
 The brakes work where they should: the Covid crash costs half as much. They cannot help against three days of −10% in a row, because the evening check
-comes after the fall. In these ten stretches the old rule earned a little more in a normal half-year (+11.4% against +8.8%); over 20 years the new one earns more.
+comes after the fall. In these ten stretches the old rule earned a little more in a normal half-year than the new one with stocks only (+11.4% against +8.8%); over 20 years the new one earns more.
 
-System breaks: 67 of 70 within 3 points of the normal run. The other three (1 evening in 5 missed) were 3.2 to 3.8 points lower, because a missed evening moves the
+System breaks: 68 of 70 within 3 points of the normal run. The other two (1 evening in 5 missed) were 4.0 and 4.3 points lower, because a missed evening moves the
 trades to other days. This concerns a phone or laptop only: the cloud job plays every evening again from the daily prices, so a missed evening changes nothing there.
 
 New faults found while building the rule, all fixed with a test: a demerger, rights issue or a split missing in NSE's list counted as a loss; two notices on one day

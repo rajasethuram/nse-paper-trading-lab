@@ -267,5 +267,20 @@
    "beat_nifty_pct": 56,
    "worst_pct": -64.1
   }
+ },
+ "with_gold_and_overnight_fund": {
+  "what": "the new rule with a quarter in a gold fund and unused money in an overnight fund, the middle of all 21 start days, April 2007 to 28 December 2026",
+  "a_year_pct": 21.8,
+  "worst_fall_pct": -30.5,
+  "sharpe": 1.55,
+  "half_years_in_profit_pct": 79,
+  "worst_half_year_pct": -20,
+  "stocks_only": {
+   "a_year_pct": 22.5,
+   "worst_fall_pct": -44.4,
+   "sharpe": 1.29,
+   "half_years_in_profit_pct": 69,
+   "worst_half_year_pct": -33
+  }
  }
 }

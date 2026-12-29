@@ -36,7 +36,8 @@ Jobs run only while the Mac is awake. To wake it on weekdays: `sudo pmset repeat
 
 Three separate paper books: **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only), the **swing book ₹20 lakh**
 (20 of the 200 most traded stocks: since the evening of 30 Dec 2026 those that rose beyond the market, with two brakes, `tradelab/own_strength.py` and
-`research/swing_own_strength_2026-12-30.md`; before that the biggest 12-month rise, `research/momentum_2026-12-27.md`; sold at the open and bought at the
+`research/swing_own_strength_2026-12-30.md`; a quarter of the money in a gold fund and unused money in an overnight fund,
+`research/swing_gold_and_idle_money_2026-12-30.md`; before that the biggest 12-month rise, `research/momentum_2026-12-27.md`; sold at the open and bought at the
 close, `research/buy_at_the_close_2026-12-29.md`) and the **old swing trades ₹20 lakh** (first rules, switched off) · 1% risk per trade · stop new entries after a 3% daily loss · max 5 swing entries a day ·
 reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at real traded prices after the trigger.
 

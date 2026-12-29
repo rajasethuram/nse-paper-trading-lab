@@ -36,6 +36,24 @@ def own(monkeypatch):
     return c
 
 
+def _funds(con, own, days, jump=None):
+    """A gold fund (its first trade of the day is a stray price; from `jump` on it is worth 39% more) and an overnight fund."""
+    own |= {"gold": "GOLD", "gold_part": .25, "gold_band": .05, "idle": "NIGHT", "funds_from": ""}
+    for s, rise in (("GOLD", .0004), ("NIGHT", .0002)):
+        px = [100 * (1 + rise) ** i * (1.39 if jump and s == "GOLD" and i >= jump else 1) for i in range(len(days) + 1)]
+        con.executemany("INSERT INTO daily_bars(symbol, date, series, open, high, low, close, prev_close, volume, turnover, trades, isin) VALUES (?,?,'EQ',?,?,?,?,?,?,?,10,?)",
+                        [(s, d.isoformat(), a * .93, b * 1.01, a * .93, b, a, 10000, 10000 * b, "INF" + s) for d, a, b in zip(days, px, px[1:])])
+
+
+def _parts(con, half, d):
+    """Shares of the half's money: (stocks, gold, overnight, cash)."""
+    cash = mb._cash(con)[half]
+    nav = mb._nav(con, half, d, cash)[1]
+    worth = {r[0]: r[1] * mb._last_close(con, r[0], d) for r in con.execute("SELECT symbol, qty FROM mom_positions WHERE half=?", (half,)).fetchall()}
+    gold, night = worth.pop("GOLD", 0), worth.pop("NIGHT", 0)
+    return sum(worth.values()) / nav, gold / nav, night / nav, cash / nav
+
+
 def _adds_up(con, d):
     for h, cash in mb._cash(con).items():
         saved = con.execute("SELECT nav, cash FROM mom_nav WHERE date=? AND half=?", (d, h)).fetchone()
@@ -310,10 +328,84 @@ def test_the_test_itself(con, own):
     assert set(one) == {"old", "new", "beyond_the_old_rule"} and one["new"]["worst_fall_pct"] <= 0
 
 
-def test_the_loss_check_explains_every_rupee_of_every_day(con, own):
+def test_a_quarter_is_in_gold_and_no_money_lies_idle(con, own):
+    days = _market(con)
+    _funds(con, own, days)
+    for k in range(270, 300):
+        d, r = days[k].isoformat(), mb.run(con, days[k])
+        _adds_up(con, d)
+        assert not {"GOLD", "NIGHT"} & {s for x in r["decisions"] for s in (*x["buy"], *x["sell"], *x["keep"], *x["sized"])} and not r["stops"]
+        first, second = _parts(con, 0, d), _parts(con, 1, d)
+        if k == 270:
+            assert first == second == (0, 0, 0, 1) and r["funds"] == ["GOLD", "NIGHT"]
+        elif k <= 280:                                                                  # the second half still waits for its first list, its money does not
+            assert first == pytest.approx((.75, .25, 0, 0), abs=.03) and second == pytest.approx((0, .25, .745, .005), abs=.01)
+        else:                                                                           # the overnight fund paid for its stocks on the day they were bought
+            assert first == pytest.approx((.75, .25, 0, 0), abs=.04) and second == pytest.approx((.75, .25, 0, 0), abs=.04)
+    o1 = con.execute("SELECT fill_price, charges, qty FROM mom_orders WHERE symbol='GOLD' AND side='BUY' AND status='filled'").fetchone()
+    assert o1["fill_price"] == round(100 * 1.0004 ** 272 * 1.0002, 2) and o1["charges"] / (o1["qty"] * o1["fill_price"]) < .0003       # at the close, no securities tax
+    assert con.execute("SELECT COUNT(*) FROM mom_orders WHERE symbol IN ('GOLD', 'NIGHT') AND status='filled'").fetchone()[0] <= 6       # no trading back and forth
+
+
+def test_gold_is_put_back_to_a_quarter_only_with_a_new_list(con, own):
+    days = _market(con)
+    _funds(con, own, days, jump=286)
+    for k in range(270, 293):
+        mb.run(con, days[k])
+        if 286 <= k < 292:
+            assert _parts(con, 0, days[k].isoformat())[1] > .29
+    assert _parts(con, 0, days[292].isoformat())[1] == pytest.approx(.25, abs=.02)
+    (sale,) = con.execute("SELECT * FROM mom_orders WHERE symbol='GOLD' AND side='SELL'").fetchall()
+    assert sale["decided_on"] == days[291].isoformat() and sale["half"] == 0 and sale["pnl"] > 0
+
+
+def test_the_brakes_move_money_into_the_overnight_fund(con, own):
+    days = _market(con)
+    _funds(con, own, days)
+    con.execute("UPDATE index_bars SET close=90 WHERE date>=?", (days[272].isoformat(),))
+    for k in range(270, 279):
+        mb.run(con, days[k])
+    assert _parts(con, 0, days[278].isoformat()) == pytest.approx((.375, .25, .37, .005), abs=.03)
+    con.execute("DELETE FROM daily_bars WHERE symbol IN ('GOLD', 'NIGHT') AND date>=?", (days[279].isoformat(),))        # both funds stop trading: nothing breaks
+    con.execute("UPDATE index_bars SET close=110 WHERE date>=?", (days[279].isoformat(),))
+    for k in range(279, 300):
+        mb.run(con, days[k])
+        _adds_up(con, days[k].isoformat())
+    assert not con.execute("SELECT 1 FROM mom_positions WHERE qty<=0").fetchone()
+
+
+def test_a_split_of_the_gold_fund_is_no_loss(con, own):
+    """19 Dec 2019: one unit became 100, NSE's list did not have it, and the first trade was 10% off."""
+    days = _market(con)
+    _funds(con, own, days)
+    con.execute("UPDATE daily_bars SET open=open*.01, high=high*.01, low=low*.01, close=close*.01, prev_close=prev_close*.01, volume=volume*100 WHERE symbol='GOLD' AND date>=?", (days[285].isoformat(),))
+    for k in range(270, 285):
+        mb.run(con, days[k])
+    before = _parts(con, 0, days[284].isoformat())
+    assert mb.run(con, days[285])["unlisted"] == ["GOLD"] and _parts(con, 0, days[285].isoformat()) == pytest.approx(before, abs=.01)
+    mb.run(con, days[286])
+    assert _parts(con, 0, days[286].isoformat()) == pytest.approx(before, abs=.02)
+
+
+def test_the_test_program_knows_gold_and_unused_money(con, own):
+    _market(con, n_days=400)
+    t = o.tables(con)
+    names, g, n = t.own(o.FIRST, 5), np.full(400, .001), np.full(400, .0002)
+    x = o.book(t, 0, True, top=5, cycle=1000, check=1000, stop=None, cost=0.0, gold=g, part=.25, idle=n)
+    stocks, gold = (t.growth[-1, names] / t.growth[o.FIRST + 1, names]).mean(), 1.001 ** (400 - o.FIRST - 2)
+    assert np.prod(1 + x) == pytest.approx(.75 * stocks + .25 * gold, abs=.002)
+    t.weak = np.ones(400, bool)                                                           # only half of it may be in stocks: the rest waits in the overnight fund
+    x = o.book(t, 0, True, top=5, cycle=1000, check=1000, stop=None, cost=0.0, gold=g, part=.25, idle=n)
+    assert np.prod(1 + x) == pytest.approx(.375 * stocks + .25 * gold + .375 * 1.0002 ** (400 - o.FIRST - 2), abs=.002)
+
+
+@pytest.mark.parametrize("funds", [False, True])
+def test_the_loss_check_explains_every_rupee_of_every_day(con, own, funds):
     """Stocks bought twice, sold in parts, split, stopped: the rows of the day still add up to the change of the book's money."""
     from tradelab import autopsy
     days = _market(con)
+    if funds:
+        _funds(con, own, days)
     con.execute("UPDATE index_bars SET close=90 WHERE date>=? AND date<?", (days[272].isoformat(), days[286].isoformat()))
     s = "S38"
     con.execute("UPDATE daily_bars SET open=open*.5, high=high*.5, low=low*.5, close=close*.5 WHERE symbol=? AND date>=?", (s, days[279].isoformat()))
