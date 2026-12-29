@@ -87,6 +87,7 @@ def test_why_a_call_went_wrong(con, monkeypatch):
     assert [x["reason"] for x in r["list"]] == ["industry", "stock alone", "company news", "small move"] and r["count"]["industry"] == 1
     assert "Banks +2.0%" in r["list"][0]["why"] and "without company news" in r["list"][1]["why"] and "Bagged an order" in r["list"][2]["why"]
     assert "company news" not in why.wrong(con, D, [("S5", "DOWN")])["list"][0]["why"]          # not looked up, so nothing is said about it
+    assert r["list"][1]["why"].startswith("rose more than most stocks (+3.0%, middle stock +0.1%)")
 
 
 def test_why_a_whole_market_or_the_stop_was_the_reason(con):
@@ -101,3 +102,9 @@ def test_a_short_that_fell_less_than_the_charges(con):
     _fill(con)
     _today(con, {"all": 0.0, "S0": -0.05})
     assert why.wrong(con, D, [("S0", "SHORT")])["list"][0]["why"] == "fell less than the charges"
+
+
+def test_a_stock_that_fell_while_the_market_rose(con):
+    _fill(con)
+    _today(con, {"all": 0.5, "S5": -3.0})
+    assert why.wrong(con, D, [("S5", "UP")])["list"][0]["why"].startswith("fell against the market (-3.0%, middle stock +0.5%)")

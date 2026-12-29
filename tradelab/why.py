@@ -169,7 +169,8 @@ def wrong(con: sqlite3.Connection, d: date, items: list[tuple[str, str]], filed:
         elif ind * bad >= own * bad / 2:
             reason, text = "industry", f"its whole industry {way} ({group[s]} {ind:+.1f}%, this one {own:+.1f}%)"
         else:
-            reason, text = "stock alone", f"only this stock {way} ({own:+.1f}%, middle stock {market:+.1f}%)" + ("" if filed is None else ", without company news")
+            alone = "more than most stocks" if own * market > 0 else "against the market"
+            reason, text = "stock alone", f"{way} {alone} ({own:+.1f}%, middle stock {market:+.1f}%)" + ("" if filed is None else ", without company news")
         out.append({"symbol": s, "call": side, "move_pct": round(float(own), 2), "reason": reason, "why": text})
     count = pd.Series([x["reason"] for x in out], dtype=object).value_counts().to_dict()
     return {"count": {k: int(v) for k, v in count.items()}, "list": out}
