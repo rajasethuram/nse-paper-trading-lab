@@ -14,7 +14,7 @@ import time
 from datetime import datetime
 
 from ..config import path
-from .nse_http import shared
+from .nse_http import archive, shared
 
 NEW = "https://www.nseindia.com/api/integrated-filing-results?index=equities&symbol={s}&type=Integrated%20Filing-%20Financials"
 OLD = "https://www.nseindia.com/api/corporates-financial-results?index=equities&symbol={s}&period=Quarterly"
@@ -60,7 +60,7 @@ def _figures(xbrl_url: str) -> dict:
     f = _cache(re.sub(r"[^A-Za-z0-9_.]", "_", xbrl_url.rsplit("/", 1)[-1]) + ".json")
     if f.exists():
         return json.loads(f.read_text())
-    x = shared().get(re.sub(r"^https?://[a-z]*archives\.nseindia\.(in|com)", "https://nsearchives.nseindia.com", xbrl_url)).text     # one of NSE's names for the same files
+    x = shared().get(archive(xbrl_url)).text
     vals = {}
     for k, tag in TAGS.items():
         m = re.search(rf'<[A-Za-z\-]+:{tag}\b[^>]*contextRef="OneD"[^>]*>([^<]+)<', x)

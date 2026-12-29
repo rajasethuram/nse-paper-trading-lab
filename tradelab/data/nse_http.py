@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import re
 import time
 
 import httpx
@@ -83,3 +84,8 @@ def shared() -> NseHttp:
     if _shared is None:
         _shared = NseHttp()
     return _shared
+
+
+def archive(url: str) -> str:
+    """NSE's file archive has several names for the same files; this one is always reachable."""
+    return re.sub(r"^https?://[a-z]*archives\.nseindia\.(in|com)", "https://nsearchives.nseindia.com", url)

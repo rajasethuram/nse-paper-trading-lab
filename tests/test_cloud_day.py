@@ -64,6 +64,17 @@ def test_old_swing_trades_end_by_their_own_rules(lab):
     assert a["status"] == "closed" and a["sold_on"] == D and a["pnl"] < -39
 
 
+def test_old_swing_trades_of_a_switched_off_rule_are_sold_at_the_open(lab):
+    row = {"symbol": "AAA", "setup": "old", "qty": 10, "bought": PREV, "entry": 101, "stop": 96, "target": 120, "plan": {"max_days": 20}}
+    a = c.old_swing(lab, [{**row, "sell_on": D}, {**row, "symbol": "BBB", "stop": 90}], date.fromisoformat(D))
+    assert a[0]["status"] == "closed" and a[0]["sold_on"] == D and a[0]["why"] == "rule_switched_off" and 99.8 < a[0]["price"] < 100       # the open, not the stop at 96
+    assert a[1]["status"] == "open"
+    lab.execute("DELETE FROM trades")
+    assert c.old_swing(lab, [{**row, "stop": 99.5, "sell_on": D}], date.fromisoformat(D))[0]["sold_on"] == PREV                                  # its own stop came first
+    lab.execute("DELETE FROM trades")
+    assert c.old_swing(lab, [{**row, "sell_on": "2026-12-29"}], date.fromisoformat(D))[0]["why"] != "rule_switched_off"                          # not before its day
+
+
 def test_calls_are_scored_on_official_closes(lab, monkeypatch):
     monkeypatch.setattr(day_brain, "pick", lambda con, d, refresh=False: {"calls": {"up": ["AAA"], "down": ["BBB", "GONE"]}})
     r = c.score_calls(lab, date.fromisoformat(D))

@@ -157,12 +157,21 @@ def went_wrong(con: sqlite3.Connection, d: date, trades: list[dict], calls: list
 
 
 def old_swing(con: sqlite3.Connection, rows: list[dict], d: date) -> list[dict]:
-    """Finish the open swing trades by their own rules. rows: symbol, setup, qty, bought, entry, stop, target, plan."""
+    """Finish the open swing trades by their own rules. rows: symbol, setup, qty, bought, entry, stop, target, plan;
+    with "sell_on": "2026-12-30" the trade ends at that session's opening price (its rule is switched off)."""
     for r in rows:
         con.execute("INSERT INTO trades(symbol,setup,style,product,direction,qty,entry_time,entry_price,stop,target,risk_per_unit,plan,"
                     "session_date) VALUES (?,?,'swing','equity_delivery','LONG',?,?,?,?,?,?,?,?)",
                     (r["symbol"], r["setup"], r["qty"], r["bought"] + "T09:15:00", r["entry"], r["stop"], r["target"],
                      r["entry"] - r["stop"], json.dumps(r["plan"]), r["bought"]))
+    for day, names in sorted({r["sell_on"]: [x["symbol"] for x in rows if x.get("sell_on") == r["sell_on"]] for r in rows if r.get("sell_on")}.items()):
+        if day > d.isoformat():
+            continue
+        engine.swing_manage(con, previous_trading_day(date.fromisoformat(day)))          # a stop before that morning comes first
+        for t in con.execute("SELECT * FROM trades WHERE style='swing' AND status='open'").fetchall():
+            bar = con.execute("SELECT open FROM daily_bars WHERE symbol=? AND date=?", (t["symbol"], day)).fetchone()
+            if t["symbol"] in names and bar:
+                paper.close_trade(con, engine._split_trade(con, t, day), day + "T09:15:00", float(bar["open"]), "rule_switched_off")
     engine.swing_manage(con, d)
     out = []
     for t in con.execute("SELECT * FROM trades WHERE style='swing' ORDER BY id").fetchall():

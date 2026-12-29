@@ -69,6 +69,8 @@ def test_swing_adds_up_and_a_split_is_no_loss(lab):
     p = lab.execute("SELECT qty, avg_price FROM mom_positions").fetchone()
     assert p["qty"] == 200 and x["net"] == pytest.approx(200 * (56 - p["avg_price"]), abs=.05) and x["net"] > 1100
     assert x["parts"]["market"] == pytest.approx(200, abs=2) and sum(x["parts"].values()) == pytest.approx(x["net"], abs=.011)
+    t = a.swing_trades(lab, D1, today=True)[0]                                                 # the day alone: 52.5 (105 before the split) to 56, no buying costs
+    assert t["net"] == pytest.approx(200 * 3.5, abs=.01) and t["parts"]["charges"] == t["parts"]["slippage"] == 0 and t["from"] == D0
 
 
 def test_a_sold_swing_stock_and_the_two_books_stay_apart(lab):
@@ -82,6 +84,8 @@ def test_a_sold_swing_stock_and_the_two_books_stay_apart(lab):
     assert x["net"] == pytest.approx(-1045.8, abs=1) and x["how"].startswith("stop-loss") and x["to"] == D1
     assert x["parts"]["market"] == pytest.approx(0, abs=1) and x["cause"] == "stock"          # judged at the open, before the others rose
     assert a.swing_trades(lab, D1, "calm") == [] and a.swing_trades(lab, D1, sold_since=D1) == []
+    t = a.swing_trades(lab, D1, today=True)[0]
+    assert t["net"] == pytest.approx(100 * (89.96 - 100) - 25, abs=.01) and a.swing_trades(lab, "2026-12-31", today=True) == []    # sold today: from the close before to the opening price
 
 
 def older(con, s, qty, entry, stop, exit_=None, why=None, day=D1):
@@ -106,13 +110,24 @@ def test_an_older_trade_that_was_too_big(lab):
 
 
 def test_insiders_and_warnings(monkeypatch):
-    class R:
-        def json(self):
-            return {"data": [{"personCategory": "Director", "acqMode": "Market Purchase", "secVal": "2500000"}, {"personCategory": "Promoter Group", "acqMode": "Invocation of pledge", "secVal": "90000000"},
-                             {"personCategory": "Employees/Designated Employees", "acqMode": "Market Sale", "secVal": "9000000"}, {"personCategory": "Promoters", "acqMode": "Market Sale", "secVal": "-"}]}
+    old = {"data": [{"personCategory": "Director", "acqMode": "Market Purchase", "secVal": "2500000"}, {"personCategory": "Promoter Group", "acqMode": "Invocation of pledge", "secVal": "90000000"},
+                    {"personCategory": "Employees/Designated Employees", "acqMode": "Market Sale", "secVal": "9000000"}, {"personCategory": "Promoters", "acqMode": "Market Sale", "secVal": "-"}]}
+    new = {"data": [{"xmlFileName": "https://nsearchives.nseindia.in/corporate/xbrl/x.xml"}]}
+    person = '<in:CategoryOfPerson contextRef="{i}">{who}</in:CategoryOfPerson><in:ModeOfAcquisitionOrDisposal contextRef="{i}">{how}</in:ModeOfAcquisitionOrDisposal>' \
+             '<in:SecuritiesAcquiredOrDisposedTransactionType contextRef="{i}">{side}</in:SecuritiesAcquiredOrDisposedTransactionType><in:SecuritiesAcquiredOrDisposedValueOfSecurity contextRef="{i}">{v}</in:SecuritiesAcquiredOrDisposedValueOfSecurity>'
+    xml = person.format(i="D1", who="Directors Immediate Relative", how="Market Purchase", side="Buy", v=700000) + person.format(i="D2", who="Promoter and Director", how="Block Deal", side="Sell", v=30000000) \
+        + person.format(i="D3", who="Director", how="ESOP", side="Buy", v=5000000)
+    asked = []
+
+    class H:
+        def get(self, url, **k):
+            asked.append(url)
+            return type("R", (), {"text": xml, "json": lambda self: new if "pit-gg" in url else old})()
     from tradelab.data import nse_http
-    monkeypatch.setattr(nse_http, "shared", lambda: type("H", (), {"get": lambda self, *x, **k: R()})())
-    i = a.insiders("X", date(2026, 12, 1), date(2026, 12, 29))
+    monkeypatch.setattr(nse_http, "shared", H)
+    assert a.insiders("X", date(2026, 12, 1), date(2026, 12, 29)) == {"directors bought": 700000, "owners sold": 30000000}
+    assert asked[-1].startswith("https://nsearchives.nseindia.com/")
+    i = a.insiders("X", date(2026, 3, 1), date(2026, 4, 29))
     assert i == {"directors bought": 2500000, "owners lost to lenders": 90000000}
     w = a.warnings({"insiders": i, "business": {"profit_cr": -3, "revenue_yoy_pct": -12.0}, "size_rank": 800})
     assert w == ["the company makes a loss", "sales -12% against the year before", "owners lost to lenders shares worth Rs 9.0 crore", "a small stock (number 800 by trading)"]

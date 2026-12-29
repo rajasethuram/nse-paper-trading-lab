@@ -4,7 +4,7 @@
 
 Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10,
 swing buys (--long) are filled at the closing price and swing sales (--sell) at the opening price, all with charges and slippage. --hold shows
-the day's gain of the momentum stocks already held (shares and yesterday's close), --hold-old that of older swing trades, --up and --down score our 20 calls. "on_1_lakh" is the number to watch: the
+the day's gain of the momentum stocks already held (shares and yesterday's close), --hold-old that of older swing trades (--sell-old: those sold at the opening price), --up and --down score our 20 calls. "on_1_lakh" is the number to watch: the
 day's result on Rs 1 lakh, half in the day trades and half in the momentum book. From 15:41 NSE shows the official closing price, so the swing figures are final then. The books
 themselves are written later from NSE's daily file (cloud-day). Paper trading only: nothing here places an order.
 """
@@ -128,13 +128,13 @@ def filings(symbols: list[str], d: date) -> list[dict]:
 
 
 def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[tuple] | None = None, up: list[str] | None = None,
-        down: list[str] | None = None, old: list[tuple] | None = None, sell: list[tuple] | None = None) -> dict:
-    hold, old, sell = hold or [], old or [], sell or []
+        down: list[str] | None = None, old: list[tuple] | None = None, sell: list[tuple] | None = None, sell_old: list[tuple] | None = None) -> dict:
+    hold, old, sell, sell_old = hold or [], old or [], sell or [], sell_old or []
     d = d or now().date()
     out: dict = {"day": d.isoformat(), "time": now().strftime("%H:%M"), "trading_day": is_trading_day(d)}
     if not out["trading_day"]:
         return out
-    out["filings"] = filings(shorts + longs + [h[0] for h in hold + old + sell], d)
+    out["filings"] = filings(shorts + longs + [h[0] for h in hold + old + sell + sell_old], d)
     today = d == now().date()
     if today and out["time"] < "09:08":
         return out | {"note": "the market has not opened"}
@@ -155,7 +155,7 @@ def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[t
     out["sold_result"] = sum(t.get("result", 0) for t in out["sold"])
     swings = out["swing_result"] + out["held_result"] + out["sold_result"]
     out["on_1_lakh"] = round((out["day_trades_net"] / CAPITAL + swings / momentum_book.cfg()["capital"]) / 2 * 100_000)
-    out["old_swing"] = [held(s, q, p, d) for s, q, p in old]
+    out["old_swing"] = [held(s, q, p, d) for s, q, p in old] + [sold(s, q, p, d, pre.get(s)) for s, q, p in sell_old]
     out["old_swing_result"] = sum(t.get("result", 0) for t in out["old_swing"])
     if up or down:
         out["calls"] = calls(up or [], down or [], d)

@@ -16,6 +16,7 @@ One loss proves nothing. A rule changes only when the change passes the old year
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
@@ -109,8 +110,9 @@ def day_trades(con: sqlite3.Connection, d: str, m: Moves | None = None, late: di
     return out
 
 
-def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves | None = None, sold_since: str = "") -> list[dict]:
-    """The momentum book: what is held, valued at d's close, and what was sold since `sold_since`."""
+def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves | None = None, sold_since: str = "", today: bool = False) -> list[dict]:
+    """The momentum book: what is held, valued at d's close, and what was sold since `sold_since`.
+    today: only what happened on d (from the close before), which adds up to the book's gain or loss of the day."""
     m, out, slip = m or Moves(con), [], charges.slippage_pct(SWING) / 100
     mine = momentum_book.BOOKS[book]
     held = [dict(r) | {"sold": None} for r in con.execute(f"SELECT half, symbol, qty, avg_price, opened FROM mom_positions WHERE {mine}")]
@@ -120,9 +122,22 @@ def swing_trades(con: sqlite3.Connection, d: str, book: str = "main", m: Moves |
         if b:
             f = m.splits(b["fill_date"], s["fill_date"]).get(s["symbol"], 1.0)
             held.append({"symbol": s["symbol"], "qty": s["qty"], "avg_price": (b["qty"] * b["fill_price"] + (b["charges"] or 0)) / b["qty"] * f, "opened": b["fill_date"], "sold": dict(s)})
+    before = con.execute("SELECT MAX(date) FROM daily_bars WHERE date<?", (d,)).fetchone()[0]
     for h in held:
         s, sale = h["symbol"], h["sold"]
         at = "close" if h["opened"] >= momentum_book.BUY_AT_CLOSE else "open"
+        if today:
+            if sale and sale["fill_date"] != d:
+                continue
+            if h["opened"] < d:                                                                      # held since an earlier day: no buying costs today
+                p, q, end_at = m.prices(before), m.prices(d), "open" if sale else "close"
+                if s not in p.index or s not in q.index:
+                    continue
+                start, end = p.loc[s, "close"] * m.splits(before, d).get(s, 1.0), q.loc[s, end_at]
+                x = split(s, 1, h["qty"], start, end, end, start, sale["fill_price"] if sale else end, (sale["charges"] or 0) if sale else 0,
+                          *m.others(s, (before, "close"), (d, end_at)))
+                out.append(x | {"kind": "swing", "from": before, "to": d if sale else None, "how": sale["note"] if sale else "held", "amount": round(h["qty"] * start)})
+                continue
         a, b = (h["opened"], at), (sale["fill_date"], "open") if sale else (d, "close")
         p, q = m.prices(a[0]), m.prices(b[0])
         if s not in p.index or s not in q.index or a[0] > b[0]:
@@ -183,24 +198,43 @@ def total(rows: list[dict]) -> dict:
 
 # ------------------------------------------------------------------ outside facts about a loser
 
+PIT = "https://www.nseindia.com/api/{feed}?index=equities&symbol={s}&from_date={a:%d-%m-%Y}&to_date={b:%d-%m-%Y}"
+NEW_FEED = date(2026, 5, 3)              # until then NSE's old list, from then on one small file for each disclosure
+
+
+def _disclosures(symbol: str, since: date, until: date) -> list[tuple]:
+    """(person, how, bought or sold, rupees) of every insider disclosure."""
+    from .data.nse_http import archive, shared
+    ref, out = {"Referer": "https://www.nseindia.com/companies-listing/corporate-filings-insider-trading"}, []
+
+    def rows(feed: str) -> list[dict]:
+        j = shared().get(PIT.format(feed=feed, s=symbol.replace("&", "%26"), a=since, b=until), api=True, headers=ref).json()
+        return (j.get("data") if isinstance(j, dict) else j) or []
+    if since < NEW_FEED:
+        out = [(x.get("personCategory"), x.get("acqMode"), x.get("tdpTransactionType"), x.get("secVal")) for x in rows("corporates-pit")]
+    for x in (rows("corporates-pit-gg") if until >= NEW_FEED else [])[:40]:
+        groups: dict = {}
+        for tag, group, v in re.findall(r'<(?:[A-Za-z\-]+:)?([A-Za-z0-9]+)\b[^>]*contextRef="([^"]*)"[^>]*>([^<]{1,200})<', shared().get(archive(x["xmlFileName"]), headers=ref).text):
+            groups.setdefault(group, {})[tag] = v
+        out += [(g["CategoryOfPerson"], g.get("ModeOfAcquisitionOrDisposal"), g.get("SecuritiesAcquiredOrDisposedTransactionType"), g.get("SecuritiesAcquiredOrDisposedValueOfSecurity"))
+                for g in groups.values() if g.get("CategoryOfPerson")]
+    return out
+
+
 def insiders(symbol: str, since: date, until: date) -> dict:
-    """What the company's own people did with their shares (NSE's insider disclosures), in rupees."""
-    from .data.nse_http import shared
-    r = shared().get(f"https://www.nseindia.com/api/corporates-pit?index=equities&symbol={symbol.replace('&', '%26')}&from_date={since:%d-%m-%Y}&to_date={until:%d-%m-%Y}",
-                     api=True, headers={"Referer": "https://www.nseindia.com/companies-listing/corporate-filings-insider-trading"})
-    rows = (r.json() or {}).get("data") or []
+    """What the company's own people did with their shares, in rupees: {"directors bought": 2500000, "owners pledged": ...}."""
     out: dict = {}
-    for x in rows:
-        who = "owners" if (x.get("personCategory") or "").startswith("Promoter") else "directors" if x.get("personCategory") in (
-            "Director", "Key Managerial Personnel", "Immediate relative") else None
-        how = (x.get("acqMode") or "").lower()
-        what = "bought" if how == "market purchase" else "sold" if how == "market sale" else "pledged" if how == "pledge creation" else \
-            "lost to lenders" if "invo" in how and "pledge" in how else None
+    for person, how, side, value in _disclosures(symbol, since, until):
+        person, how, side = (person or "").lower(), (how or "").lower(), (side or "").lower()
+        who = "owners" if person.startswith("promoter") else "directors" if re.search("director|key managerial|relative", person) else None
+        what = "lost to lenders" if "invo" in how and "pledge" in how else "pledged" if how == "pledge creation" else \
+            ("sold" if "sale" in how or side.startswith("sel") else "bought") if re.search("market|block|bulk", how) and "off market" not in how else None
+        try:
+            v = float(value or 0)
+        except ValueError:
+            continue
         if who and what:
-            try:
-                out[f"{who} {what}"] = out.get(f"{who} {what}", 0) + float(x.get("secVal") or 0)
-            except ValueError:
-                pass
+            out[f"{who} {what}"] = out.get(f"{who} {what}", 0) + v
     return {k: round(v) for k, v in out.items() if v >= 1e5}
 
 
@@ -256,6 +290,10 @@ def report(con: sqlite3.Connection, d: date | str, late: dict[str, float] | None
                        ("older swing", older_trades(con, d, m, plan_money))):
         if rows:
             out[name] = total(rows) | {"list": sorted(rows, key=lambda x: x["net"])}
+    for name, book in (("swing", "main"), ("swing, calm", "calm")):                                   # the day alone: why did the book rise or fall today?
+        rows = swing_trades(con, d, book, m, today=True)
+        if rows and name in out:
+            out[name]["today"] = total(rows) | {"worst": [{k: x[k] for k in ("symbol", "net", "cause")} for x in sorted(rows, key=lambda x: x["net"])[:3] if x["net"] < 0]}
     if look_up:
         for name in ("day trades", "swing", "older swing"):
             for x in [x for x in out.get(name, {}).get("list", []) if x["net"] < 0][:5]:
