@@ -197,8 +197,8 @@ def brake(con, d: str, symbols: list[str]) -> dict:
     from .momentum import _panel
     c = cfg()
     days = [r[0] for r in con.execute("SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC LIMIT ?", (d, own_strength.SWING_DAYS))][::-1]
-    df = _panel(con, days[0])
-    df = df[(df["date"] <= d) & df["symbol"].isin(symbols)]
+    df = _panel(con, days[0], symbols)
+    df = df[df["date"] <= d]
     x = df.pivot(index="date", columns="symbol", values="ret").reindex(index=days, columns=symbols).fillna(0).to_numpy()
     swing, weak = own_strength.swing(x), weak_market(con, d)
     return {"share": round(own_strength.share(swing, weak, c["swing_target"] / 100, c["weak_share"]), 3), "swing_pct": round(swing * 100, 1), "weak": weak}

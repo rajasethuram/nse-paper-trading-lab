@@ -3,6 +3,31 @@
 `python -m tradelab simulate` replays past years day by day through the real momentum code and makes things go wrong.
 10 stretches of 122 sessions, starting from February 2021, 13 versions each = 130 replays. Result: `break_tests.json`, also on the website.
 
+## 30 December 2026: all 130 replays again with the new swing rule
+
+The main book now follows `own_strength.py` (strength beyond the market, two brakes) and buys at the close, as it does live. The calm trial keeps the older rule.
+No money error in any replay. `break_tests.json` holds these results.
+
+| Six months with | Main, middle / worst fall | Before (old rule) | Calm, middle / worst fall |
+|---|---|---|---|
+| Nothing broken | +8.8% / −18.4% | +11.4% / −27.4% | +6.7% / −16.9% |
+| Covid crash (Nifty's own moves of 20 Feb to 23 Mar 2020, stocks 1.2 times) | −16.0% / −30.9% | −31.0% / −48.7% | −19.9% / −36.3% |
+| Crash and fast rebound | +1.8% / −25.5% | +1.8% / −32.2% | −2.1% / −24.6% |
+| Three days of −10% | −13.3% / −32.9% | −14.7% / −44.2% | −14.1% / −32.8% |
+| Trading costs three times higher | +8.3% / −18.4% | +11.0% / −27.5% | +6.3% / −17.1% |
+
+The brakes work where they should: the Covid crash costs half as much. They cannot help against three days of −10% in a row, because the evening check
+comes after the fall. In these ten stretches the old rule earned a little more in a normal half-year (+11.4% against +8.8%); over 20 years the new one earns more.
+
+System breaks: 67 of 70 within 3 points of the normal run. The other three (1 evening in 5 missed) were 3.2 to 3.8 points lower, because a missed evening moves the
+trades to other days. This concerns a phone or laptop only: the cloud job plays every evening again from the daily prices, so a missed evening changes nothing there.
+
+New faults found while building the rule, all fixed with a test: a demerger, rights issue or a split missing in NSE's list counted as a loss; two notices on one day
+(bonus and split) counted only once; a renamed company lost its price; repaired old prices or a new name would have changed decisions already made; an order that
+could not be filled would have been added to the next list's order.
+
+# The first run, 28 December 2026 (old rule)
+
 ## Faults found and fixed
 
 | Fault | What it did | Now |

@@ -61,7 +61,7 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
 - 6-month test (28 Dec 2026 to 30 Jun 2027, `tradelab/scoreboard.py`, top of the **Everything** page): pass or fail rules written before
   the first trade. Do not loosen them during the test. F&O has no paper book because none of 108 methods passed (`research/fno_2026-12-27.md`).
 - Break-it simulator: `python -m tradelab simulate` replays past years through the real swing code while phones die, prices are wrong and
-  markets crash (about 8 minutes, needs several years of bars). Results: `research/break_tests_2026-12-28.md`.
+  markets crash (about 15 minutes, needs several years of bars). Results: `research/break_tests_2026-12-28.md`.
 - Swing, calm trial: the older rule (12-month rise) without the wildest third of stocks, half invested while Nifty is below its 200-day average.
 - Where the money went: `scripts/cloud.sh where-money` (and every evening run) splits each result into market, industry, the stock itself, stop or exit time,
   slippage and charges (`tradelab/autopsy.py`). Every idea ever tried, passed or failed: `research/ideas_log.md`.

@@ -22,11 +22,11 @@ UNIVERSE = 200
 COST_PER_SIDE = 0.00125
 
 
-def _panel(con: sqlite3.Connection, start: str | None = None) -> pd.DataFrame:
+def _panel(con: sqlite3.Connection, start: str | None = None, symbols: list[str] | None = None) -> pd.DataFrame:
     q = ("SELECT symbol, date, open, close, prev_close, turnover, volume FROM daily_bars WHERE series='EQ' "
          "AND (isin IS NULL OR isin NOT LIKE 'INF%')"
-         + (" AND date>=?" if start else "") + " ORDER BY symbol, date")
-    df = pd.read_sql_query(q, con, params=[start] if start else [])
+         + (" AND date>=?" if start else "") + (f" AND symbol IN ({','.join('?' * len(symbols))})" if symbols else "") + " ORDER BY symbol, date")
+    df = pd.read_sql_query(q, con, params=([start] if start else []) + list(symbols or []))
     df = fix_prev_close(df, factors(con))
     df["ret"] = (df["close"] / df["prev_close"] - 1).where(df["prev_close"] > 0).fillna(0)
     hidden = (df["open"] < 0.75 * df["prev_close"]) & (df["close"] < 0.85 * df["prev_close"])      # no stock may open that low: a demerger, rights issue or
