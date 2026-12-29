@@ -104,6 +104,22 @@ def test_brake_sells_half_in_a_weak_market_and_buys_back_later(con, own):
     assert inv / nav > .95 and {r[0] for r in con.execute("SELECT symbol FROM mom_positions WHERE half=0")} == set(q0)
 
 
+def test_a_company_that_changed_its_name_keeps_its_history(con, own):
+    """HEG is HEGAM since September 2026. Without its old prices it would be missing from the list for a year."""
+    days = _market(con)
+    d = days[290].isoformat()
+    want, brake = mb.picks(con, d, own=True), mb.brake(con, d, [f"S{j}" for j in range(30, 40)])
+    plain = [p["symbol"] for p in mb.picks(con, d)]
+    for name, first, last in (("A39", 0, 150), ("B39", 150, 260), ("OLD38", 0, 270)):                     # S39 had two older names, one of them inside the brake's 60 days
+        con.execute("UPDATE daily_bars SET symbol=? WHERE symbol=? AND date>=? AND date<?", (name, "S39" if "39" in name else "S38", days[first].isoformat(), days[last].isoformat()))
+    con.execute("INSERT INTO daily_bars(symbol, date, series, open, high, low, close, prev_close, volume, turnover, trades, isin) VALUES ('A39',?,'EQ',5,5,5,5,5,10,50,1,'INEOTHER')",
+                (days[285].isoformat(),))                                                        # another company uses the free symbol later
+    assert mb.picks(con, d, own=True) == want and [p["symbol"] for p in mb.picks(con, d)] == plain and "S39" in [p["symbol"] for p in want]
+    assert mb.brake(con, d, [f"S{j}" for j in range(30, 40)]) == brake
+    t = o.tables(con)
+    assert {"B39", "OLD38"}.isdisjoint(t.names) and [t.names[j] for j in t.own(290, 5)] == [p["symbol"] for p in want]
+
+
 def test_wild_stocks_get_less_money(con, own):
     days = _market(con)
     con.execute("UPDATE daily_bars SET close=prev_close*(1+(close/prev_close-1)*6) WHERE date>=?", (days[205].isoformat(),))

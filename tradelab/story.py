@@ -250,6 +250,7 @@ BUILT = [
 FOUND_WRONG = [
     ["Our test skipped real crashes", "One-day falls of more than 40%, like Satyam in 2009 or Yes Bank in 2020, counted as zero because they looked like splits.", "The day's average price now tells a real crash from a split, in the test and in the live book."],
     ["A demerger looked like a loss", "Tata Motors in 2025 and Vedanta in 2026 opened 40 to 63% lower, because holders got shares of a new company. Our swing book would have sold them with its stop-loss.", "Such a day now counts as zero. Rights issues, renamed companies and splits missing in NSE's list are recognised too."],
+    ["A new name made a company invisible", "HEG is HEGAM since September 2026. It looked like a new company, so the swing book could not choose it for a year.", "Old and new names are joined now: half a point a year better in the 20-year test."],
     ["A bonus and a split on the same day", "Only one of the two was counted, as with Bosch in December 2026.", "Both count now. Checked on 30 past cases: right in all of them."],
     ["A test that knew the future", "Some new facts mixed the day's prices with prices corrected for later splits, so the test could know that a split was coming.", "Everything is now compared on the day's own scale, and a check deletes all later data and compares."],
     ["Four day trades stuck open from 15 Dec", "They held the whole ₹1 lakh, so no day trades from 16 to 24 Dec.", "Trades left open are now closed at their own day's prices."],

@@ -109,8 +109,11 @@ The score brings the money, the brakes keep it. Settings that look a little bett
   opened 40 and 63% lower because holders got shares of a new company. The live book would have sold them with its stop-loss. Such a day now counts as zero.
 - **Splits missed or read wrongly.** NSE words its notices in many ways ("Fv Splt Frm Rs 10 To Rs 2", "Bonus1:1"). Of 42,033 notices 58 were missed and 30 read wrongly.
   Two notices on one day (Bosch, 23 December 2026: bonus and split) counted only once; now both count (right in 30 of 30 past cases).
-- **Renamed companies.** A held stock with a new symbol looked like a stock without a price. It now stays in the book under its new name.
-- All of it is in the numbers above. It changed them by less than half a point a year.
+- All of this is in the numbers above. It changed them by less than half a point a year.
+- **Renamed companies.** A held stock with a new symbol looked like a stock without a price. It now stays in the book under its new name. And a renamed company
+  counted as a new one, so it could not be chosen for a year (HEG is HEGAM since September 2026, LTIMindtree is LTM since February). Old and new names are now
+  joined by their ISIN. In the 20-year test (446 name changes from NSE's list) that brings 0.5 points a year, +0.2 until June 2016 and +0.8 after. The numbers above are
+  without this repair: with it the new rule makes 22.2% a year and the old one 16.0%.
 
 The live program was replayed evening by evening on eight half-years between 2017 and 2026: no money errors, and its daily results follow the test closely (correlation 0.97 to 1.00).
 

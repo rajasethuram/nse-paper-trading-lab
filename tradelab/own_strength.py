@@ -160,9 +160,9 @@ def study(t: Tables, starts: tuple = (0, 5), periods: list[tuple[str, str]] | No
 
 
 def tables(con: sqlite3.Connection) -> Tables:
-    from .momentum import _panel, _wide
+    from .momentum import _panel, _wide, join_names, new_names
     nifty = pd.Series(dict(con.execute("SELECT date, close FROM index_bars WHERE name='Nifty 50' AND close>0 ORDER BY date").fetchall()), dtype=float)
-    return Tables(*_wide(_panel(con)), nifty)
+    return Tables(*_wide(join_names(_panel(con), new_names(con))), nifty)
 
 
 def main() -> None:

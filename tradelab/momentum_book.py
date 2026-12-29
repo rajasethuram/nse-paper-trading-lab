@@ -156,14 +156,14 @@ def _fill_price(con, symbol: str, d: str, side: str):
 def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int | None = None,
           calm: bool = False, own: bool = False) -> list[dict]:
     """Today's top names, using only data up to d's close. calm: leave out the wildest third first. own: the own-strength rule."""
-    from .momentum import _panel, _wide
+    from .momentum import _panel, _wide, join_names, new_names
     from .research_edge import scores
     c = cfg()
     top, universe = top or c["top"], universe or c["universe"]
     start = con.execute("SELECT date FROM (SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC "
                         "LIMIT 300) ORDER BY date LIMIT 1", (d,)).fetchone()
     df = _panel(con, start[0] if start else None)
-    df = df[df["date"] <= d]
+    df = join_names(df[df["date"] <= d], new_names(con, d, start[0] if start else "0"))
     ret, turn, _, cls = _wide(df)
     if len(ret) < 260:
         return []
@@ -194,11 +194,13 @@ def weak_market(con, d: str, days: int = 200) -> bool:
 
 def brake(con, d: str, symbols: list[str]) -> dict:
     """How much of the money may be in these stocks at d's close: less when they swing wildly together, half of that in a weak market."""
-    from .momentum import _panel
+    from .momentum import _panel, join_names, new_names
     c = cfg()
     days = [r[0] for r in con.execute("SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC LIMIT ?", (d, own_strength.SWING_DAYS))][::-1]
-    df = _panel(con, days[0], symbols)
-    df = df[df["date"] <= d]
+    new = new_names(con, d, days[0])
+    df = _panel(con, days[0], [*symbols, *new])
+    df = join_names(df[df["date"] <= d], new)
+    df = df[df["symbol"].isin(symbols)]
     x = df.pivot(index="date", columns="symbol", values="ret").reindex(index=days, columns=symbols).fillna(0).to_numpy()
     swing, weak = own_strength.swing(x), weak_market(con, d)
     return {"share": round(own_strength.share(swing, weak, c["swing_target"] / 100, c["weak_share"]), 3), "swing_pct": round(swing * 100, 1), "weak": weak}

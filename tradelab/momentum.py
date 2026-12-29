@@ -36,6 +36,35 @@ def _panel(con: sqlite3.Connection, start: str | None = None, symbols: list[str]
     return df.drop(columns="volume")
 
 
+def new_names(con: sqlite3.Connection, upto: str = "9999", since: str = "0") -> dict[str, tuple[str, str]]:
+    """{old symbol: (new symbol, its first day)} of companies that changed their symbol. The ISIN stays the same and the new symbol was not used before."""
+    x = con.execute("SELECT symbol, isin, MIN(date), MAX(date) FROM daily_bars WHERE isin<>'' AND isin NOT LIKE 'INF%' AND date>=? AND date<=? "
+                    "GROUP BY symbol, isin ORDER BY 3", (since, upto)).fetchall()
+    first: dict = {}
+    by_isin: dict = {}
+    for s, i, a, b in x:
+        first.setdefault(s, a)
+        by_isin.setdefault(i, []).append((s, a, b))
+    out: dict = {}
+    for rows in by_isin.values():
+        for (old, _, last), (new, start, _) in zip(rows, rows[1:]):
+            if old != new and last < start == first[new]:
+                out.setdefault(old, (new, start))
+    return out
+
+
+def join_names(df: pd.DataFrame, new: dict[str, tuple[str, str]]) -> pd.DataFrame:
+    """A company that changed its symbol keeps its history: the old rows get the new symbol. Otherwise it would count as a new company for a year."""
+    df, name, start = df.copy(), {k: v[0] for k, v in new.items()}, {k: v[1] for k, v in new.items()}
+    for _ in range(5):                                                       # A became B, later C
+        old = df.loc[df["symbol"].isin(list(new)), ["symbol", "date"]]
+        old = old[old["date"] < old["symbol"].map(start)] if len(old) else old
+        if old.empty:
+            break
+        df.loc[old.index, "symbol"] = old["symbol"].map(name)
+    return df.drop_duplicates(["symbol", "date"], keep="last")
+
+
 def _wide(df: pd.DataFrame):
     ret = df.pivot(index="date", columns="symbol", values="ret").sort_index()
     turn = df.pivot(index="date", columns="symbol", values="turnover").sort_index()
