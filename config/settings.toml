@@ -195,7 +195,7 @@ phone_wait_until = "09:14"      # old setting, used only when primary = "laptop"
 stop_pct = 25                      # stop-loss from the price at the last re-decision; 25% cost nothing in 7 years, 8-15% cut the profit
 # Separate Rs 20 lakh paper book for the one rule that passed the 7-year test (tradelab/research_edge.py, 27 Dec 2026):
 # top 20 of the 200 most traded stocks by 12-month return (skip last month); two halves re-decide every 21 sessions,
-# 10 sessions apart; filled at the next open with delivery charges.
+# 10 sessions apart; the next session sold at the open and bought at the close, with delivery charges.
 enabled = true
 capital = 2000000
 top = 20

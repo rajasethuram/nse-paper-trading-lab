@@ -81,6 +81,23 @@ def test_swing_is_counted_like_the_momentum_book(con, monkeypatch):
     assert s["result"] == pytest.approx((405 - o["fill_price"]) * o["qty"] - o["charges"], abs=2)
 
 
+def test_swing_buys_wait_for_the_close_from_the_new_rule_on(con, monkeypatch):
+    from tradelab import momentum_book as m
+    monkeypatch.setattr(m, "BUY_AT_CLOSE", "2026-12-28")
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 99)))                    # still trading
+    r = v.run([], ["CCC"], D, sell=[("DDD", 100, 99.0)])
+    assert r["swing"][0]["status"] == "will be bought at the close" and r["swing_result"] == 0
+    assert 50 < r["sold_result"] < 100 and r["on_1_lakh"] == round(r["sold_result"] / 40)                 # sold at the open: +1 a share, less the charges
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 99), (386, 103)))        # the closing auction
+    s = v.run([], ["CCC"], D)["swing"][0]
+    m._ensure(con)
+    con.execute("INSERT INTO daily_bars(symbol,date,series,open,high,low,close,volume,turnover) VALUES ('CCC','2026-12-28','EQ',100,103,99,103,1,1)")
+    con.execute("INSERT INTO mom_orders(decided_on,half,symbol,side,target_value,status) VALUES ('2026-12-24',0,'CCC','BUY',50000,'pending')")
+    m._fill(con, "2026-12-28", {0: 1e6})
+    o = con.execute("SELECT qty, fill_price FROM mom_orders").fetchone()
+    assert (s["qty"], s["bought"], s["change_pct"]) == (o["qty"], o["fill_price"], 3.0) and -160 < s["result"] < -60
+
+
 def test_our_calls_against_the_close_before(monkeypatch):
     now_, before = {"A": 103, "B": 99, "C": 98, "D": 50}, {"A": 100, "B": 100, "C": 100, "D": 100}
     monkeypatch.setattr(v, "previous_trading_day", lambda d: date(2026, 12, 24))

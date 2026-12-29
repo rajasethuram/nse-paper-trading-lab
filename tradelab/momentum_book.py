@@ -8,8 +8,10 @@ Rule (research_edge 'mom12', adopted 27 Dec 2026):
     test: 25% changed nothing, 15% cost about 3 points a year, 8% cost about 12)
   - the book is two halves; each half re-decides every 21 sessions, the second half 10 sessions after the
     first, so no single rebalance day decides the result (timing luck)
-  - decided at a session's close (evening job), filled at the NEXT session's open with delivery charges
-    and slippage; names that stay in the top 20 are kept as they are (no extra trading)
+  - decided at a session's close (evening job), filled in the NEXT session with delivery charges and slippage: sold at
+    the open, bought at the close (until 29 Dec 2026 also at the open). Stocks tend to rise at night and slip during the
+    day: 0.6 to 0.9 points a year better in both test periods (research/buy_at_the_close_2026-12-29.md)
+  - names that stay in the top 20 are kept as they are (no extra trading)
 Paper only. Evidence, not a promise: the 7-year test had drops of about 40% along the way.
 
 Calm version (trial from 28 Dec 2026, research/momentum_calm_2026-12-28.md): the same rule, but the wildest third of the 200
@@ -41,6 +43,8 @@ CREATE TABLE IF NOT EXISTS mom_nav (date TEXT NOT NULL, half INTEGER NOT NULL, c
   PRIMARY KEY(date, half));
 """
 PRODUCT = "equity_delivery"
+BUY_AT_CLOSE = "2026-12-30"               # from this day on new stocks are bought at the close; earlier days keep their fills at the open
+AT_LIMIT = 0.0475                         # a stock that moved this much in a day may stand at its price limit (5% or more)
 EXPIRE_SESSIONS = 5
 CALM = 10                                 # halves from 10 up belong to the calm version
 BOOKS = {"main": "half < 10", "calm": "half >= 10"}
@@ -79,7 +83,7 @@ def _set_cash(con, cash: dict) -> None:
 
 def _bar(con, symbol: str, d: str):
     """The day's bar; a stock moved to another series (BE trade-for-trade, BZ...) still has a price to sell at."""
-    return con.execute("SELECT open, close FROM daily_bars WHERE symbol=? AND date=? ORDER BY series!='EQ', series "
+    return con.execute("SELECT open, high, low, close, prev_close FROM daily_bars WHERE symbol=? AND date=? ORDER BY series!='EQ', series "
                        "LIMIT 1", (symbol, d)).fetchone()
 
 
@@ -106,13 +110,26 @@ def _last_close(con, symbol: str, d: str):
     return good
 
 
-def _open(con, symbol: str, d: str):
-    """The day's opening price, or None when it cannot be right (then the order waits)."""
+def _price(con, symbol: str, d: str, kind: str = "open"):
+    """The day's opening (or closing) price, or None when it cannot be right (then the order waits)."""
     b = _bar(con, symbol, d)
-    if not b or not b["open"]:
+    if not b or not b[kind]:
         return None
     known = _last_close(con, symbol, d)
-    return b["open"] if known and abs(b["open"] / known - 1) <= JUMP else None
+    return b[kind] if known and abs(b[kind] / known - 1) <= JUMP else None
+
+
+def _fill_price(con, symbol: str, d: str, side: str):
+    """What an order gets on d: sold at the open, bought at the close. None: it waits, because the price cannot be right or nobody
+    takes the other side (at the upper limit at the close there are no sellers, at the lower limit all day no buyers)."""
+    if d < BUY_AT_CLOSE:
+        return _price(con, symbol, d)
+    b = _bar(con, symbol, d)
+    if b and b["close"] and b["high"] and b["low"] and b["prev_close"]:
+        move = b["close"] / b["prev_close"] - 1
+        if (move >= AT_LIMIT and b["close"] >= b["high"]) if side == "BUY" else (move <= -AT_LIMIT and b["high"] <= b["low"]):
+            return None
+    return _price(con, symbol, d, "close" if side == "BUY" else "open")
 
 
 def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int | None = None,
@@ -174,7 +191,7 @@ def _corp_actions(con, d: str) -> list[str]:
 
 
 def _fill(con, d: str, cash: dict) -> dict:
-    """Fill orders decided before d at d's open: sells first, then buys with the money available."""
+    """Fill the orders decided before d: sells at the open, then buys at the close with the money available."""
     slip = ch.slippage_pct(PRODUCT) / 100
     out = {"sold": 0, "bought": 0, "waiting": 0, "expired": 0}
     pend = con.execute("SELECT * FROM mom_orders WHERE status='pending' AND decided_on<? ORDER BY side DESC, id",
@@ -184,8 +201,8 @@ def _fill(con, d: str, cash: dict) -> dict:
         if o["side"] == "BUY":
             buys_left[o["half"]] = buys_left.get(o["half"], 0) + 1
     for o in pend:
-        opened = _open(con, o["symbol"], d)
-        if not opened:
+        price = _fill_price(con, o["symbol"], d, o["side"])
+        if not price:
             if o["side"] == "BUY" and _sessions(con, o["decided_on"], d) >= EXPIRE_SESSIONS:   # sells never give up
                 con.execute("UPDATE mom_orders SET status='expired', note='no price for 5 sessions' WHERE id=?", (o["id"],))
                 out["expired"] += 1
@@ -201,7 +218,7 @@ def _fill(con, d: str, cash: dict) -> dict:
             if not pos:
                 con.execute("UPDATE mom_orders SET status='cancelled', note='not held' WHERE id=?", (o["id"],))
                 continue
-            px = opened * (1 - slip)
+            px = price * (1 - slip)
             c = ch.fill_charges(PRODUCT, "SELL", px, pos["qty"]).total
             cash[h] += pos["qty"] * px - c
             pnl = pos["qty"] * (px - pos["avg_price"]) - c
@@ -210,7 +227,7 @@ def _fill(con, d: str, cash: dict) -> dict:
                         "WHERE id=?", (d, round(px, 2), pos["qty"], c, round(pnl, 2), o["id"]))
             out["sold"] += 1
         else:
-            px = opened * (1 + slip)
+            px = price * (1 + slip)
             n = max(buys_left.get(h, 1), 1)
             value = min(o["target_value"], cash[h] / n)
             qty = math.floor(value / (px * 1.0015))
@@ -272,7 +289,7 @@ def _stops(con, half: int, d: str) -> list[str]:
         close = _last_close(con, p["symbol"], d)
         if not b or not b["open"] or not close or not _bar(con, p["symbol"], d):
             continue
-        ref = _open(con, p["symbol"], b["date"]) or _last_close(con, p["symbol"], b["date"])
+        ref = _price(con, p["symbol"], b["date"]) or _last_close(con, p["symbol"], b["date"])
         for f in con.execute("SELECT factor FROM corp_actions WHERE symbol=? AND ex_date>? AND ex_date<=?",
                              (p["symbol"], b["date"], d)).fetchall():
             if f["factor"] and 0 < f["factor"] < 1:
@@ -327,7 +344,7 @@ def _year_of_splits(con: sqlite3.Connection, d: date) -> None:
 
 
 def run(con: sqlite3.Connection, d: date) -> dict:
-    """Evening step: fill yesterday's decisions at today's open, splits, mark to market, decide if due."""
+    """Evening step: fill yesterday's decisions at today's prices, splits, mark to market, decide if due."""
     c = cfg()
     if not c["enabled"]:
         return {"enabled": False}

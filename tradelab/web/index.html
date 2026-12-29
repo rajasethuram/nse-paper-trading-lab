@@ -563,7 +563,7 @@ section{scroll-margin-top:240px}
   <div class="card c3"><h2>Booked profit / loss</h2><div class="money" id="mo-real">—</div><div class="sub">from names already sold</div></div>
   <div class="card c3"><h2>Next swap</h2><div class="money" id="mo-next">—</div><div class="sub" id="mo-next-sub"></div></div>
   <div class="card c12"><h2>Holdings</h2><div id="mo-pos"></div></div>
-  <div class="card c12"><h2>Orders (decided at a close, filled at the next open)</h2><div id="mo-ord"></div></div>
+  <div class="card c12"><h2>Orders (decided at a close; the next day sold at the open, bought at the close)</h2><div id="mo-ord"></div></div>
   <div class="card c12"><h2>The 7-year test: every method tried</h2><div class="sub" id="mo-rs-sub"></div><div id="mo-rs"></div>
     <h2 style="margin-top:16px">Timing luck: the same method decided on every day of the 21-day cycle</h2><div id="mo-tl"></div></div>
 </main></section>
@@ -2066,7 +2066,7 @@ async function loadMomentum(){
   document.getElementById("mo-next-sub").textContent = nx.map(([h,n])=>`half ${+h+1}: in ${Math.max(0,n)}`).join(" · ");
   document.getElementById("mo-pos").innerHTML = v.positions.length ? table([["Stock",p=>`<a href="#chart/${encodeURIComponent(p.symbol)}"><b>${esc(p.symbol)}</b></a>`],["Half",p=>+p.half+1],
     ["Bought",p=>esc(fdate(p.opened))],["Qty",p=>p.qty],["Buy price",p=>inr(p.avg_price,2)],["Now",p=>inr(p.close,2)],["Value",p=>inr(p.value)],
-    ["Profit / loss",p=>`<span class="${sign(p.pnl)}">${inr(p.pnl)}</span>`]], v.positions) : '<div class="empty">No holdings yet: the first buys are decided at the next evening run and filled at the following open.</div>';
+    ["Profit / loss",p=>`<span class="${sign(p.pnl)}">${inr(p.pnl)}</span>`]], v.positions) : '<div class="empty">No holdings yet: the first buys are decided at the next evening run and bought at the next day's close.</div>';
   document.getElementById("mo-ord").innerHTML = v.orders.length ? table([["Decided",o=>esc(fdate(o.decided_on))],["Half",o=>+o.half+1],["Stock",o=>`<b>${esc(o.symbol)}</b>`],
     ["Side",o=>o.side==="BUY"?'<span class="up">buy</span>':'<span class="down">sell</span>'],["Filled",o=>o.fill_date?esc(fdate(o.fill_date)):"—"],["Price",o=>o.fill_price?inr(o.fill_price,2):"—"],
     ["Why",o=>`<div style="min-width:170px">${esc(o.note||"")}</div>`],["Qty",o=>o.qty??"—"],["Charges",o=>o.charges!=null?inr(o.charges):"—"],["Profit / loss",o=>o.pnl!=null?`<span class="${sign(o.pnl)}">${inr(o.pnl)}</span>`:"—"],["Status",o=>esc(o.status)]], v.orders) : '<div class="empty">No orders yet.</div>';

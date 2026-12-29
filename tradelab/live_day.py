@@ -3,8 +3,8 @@
   python -m tradelab paper-now --short HEROMOTORS,IIFL --long CUPID,MCX --hold TMB:203:614.5      (from 07:00; --date for an earlier day)
 
 Same rules as the paper book: day trades are sold at NSE's opening price with a 3% stop and bought back at 15:00 (F&O stocks) or 15:10,
-swing buys are filled at the opening price, both with charges and slippage. --hold shows the day's gain of the momentum stocks already held
-(shares and yesterday's close), --hold-old that of older swing trades, --up and --down score our 20 calls. "on_1_lakh" is the number to watch: the
+swing buys (--long) are filled at the closing price and swing sales (--sell) at the opening price, all with charges and slippage. --hold shows
+the day's gain of the momentum stocks already held (shares and yesterday's close), --hold-old that of older swing trades, --up and --down score our 20 calls. "on_1_lakh" is the number to watch: the
 day's result on Rs 1 lakh, half in the day trades and half in the momentum book. From 15:41 NSE shows the official closing price, so the swing figures are final then. The books
 themselves are written later from NSE's daily file (cloud-day). Paper trading only: nothing here places an order.
 """
@@ -70,13 +70,16 @@ def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: b
 
 
 def swing(symbol: str, d: date, opening: float | None) -> dict:
-    """One new swing buy at the opening price, counted like the momentum book: slippage and buying charges are taken off."""
-    a = _all(symbol, d)
+    """One new swing buy, counted like the momentum book: at the closing price (before momentum_book.BUY_AT_CLOSE at the opening price),
+    slippage and buying charges are taken off."""
+    a, late = _all(symbol, d), d.isoformat() >= momentum_book.BUY_AT_CLOSE
     b, z = [x for x in a if 555 <= x[0] < 930], _last(a)
     o = opening or (b[0][1] if b else None)
     if not o or not z:
         return {"symbol": symbol, "opening_price": o, "status": "no trades yet"}
-    px = o * (1 + charges.slippage_pct(LONG) / 100)
+    if late and not z[2]:
+        return {"symbol": symbol, "opening_price": o, "price": z[0], "time": z[1], "status": "will be bought at the close"}
+    px = (z[0] if late else o) * (1 + charges.slippage_pct(LONG) / 100)
     qty = int(SWING_EACH // (px * 1.0015))
     cost = charges.fill_charges(LONG, "BUY", px, qty).total if qty else 0.0
     return {"symbol": symbol, "qty": qty, "opening_price": o, "bought": round(px, 2), "price": z[0], "time": z[1], "official_close": z[2],
@@ -90,6 +93,17 @@ def held(symbol: str, qty: int, before: float, d: date) -> dict:
         return {"symbol": symbol, "qty": qty, "status": "no trades yet"}
     return {"symbol": symbol, "qty": qty, "before": before, "price": z[0], "time": z[1], "official_close": z[2],
             "change_pct": round((z[0] / before - 1) * 100, 2), "result": round((z[0] - before) * qty)}
+
+
+def sold(symbol: str, qty: int, before: float, d: date, opening: float | None) -> dict:
+    """A momentum stock sold at the opening price: its gain since yesterday's close, after slippage and selling charges."""
+    b = _bars(symbol, d)
+    o = opening or (b[0][1] if b else None)
+    if not o:
+        return {"symbol": symbol, "qty": qty, "status": "no trades yet"}
+    px = o * (1 - charges.slippage_pct(LONG) / 100)
+    return {"symbol": symbol, "qty": qty, "before": before, "sold": round(px, 2),
+            "result": round((px - before) * qty - charges.fill_charges(LONG, "SELL", px, qty).total)}
 
 
 def calls(up: list[str], down: list[str], d: date) -> dict:
@@ -114,13 +128,13 @@ def filings(symbols: list[str], d: date) -> list[dict]:
 
 
 def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[tuple] | None = None, up: list[str] | None = None,
-        down: list[str] | None = None, old: list[tuple] | None = None) -> dict:
-    hold, old = hold or [], old or []
+        down: list[str] | None = None, old: list[tuple] | None = None, sell: list[tuple] | None = None) -> dict:
+    hold, old, sell = hold or [], old or [], sell or []
     d = d or now().date()
     out: dict = {"day": d.isoformat(), "time": now().strftime("%H:%M"), "trading_day": is_trading_day(d)}
     if not out["trading_day"]:
         return out
-    out["filings"] = filings(shorts + longs + [h[0] for h in hold + old], d)
+    out["filings"] = filings(shorts + longs + [h[0] for h in hold + old + sell], d)
     today = d == now().date()
     if today and out["time"] < "09:08":
         return out | {"note": "the market has not opened"}
@@ -137,7 +151,10 @@ def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[t
     out["swing_result"] = sum(t.get("result", 0) for t in out["swing"])
     out["held"] = [held(s, q, p, d) for s, q, p in hold]
     out["held_result"] = sum(t.get("result", 0) for t in out["held"])
-    out["on_1_lakh"] = round((out["day_trades_net"] / CAPITAL + (out["swing_result"] + out["held_result"]) / momentum_book.cfg()["capital"]) / 2 * 100_000)
+    out["sold"] = [sold(s, q, p, d, pre.get(s)) for s, q, p in sell]
+    out["sold_result"] = sum(t.get("result", 0) for t in out["sold"])
+    swings = out["swing_result"] + out["held_result"] + out["sold_result"]
+    out["on_1_lakh"] = round((out["day_trades_net"] / CAPITAL + swings / momentum_book.cfg()["capital"]) / 2 * 100_000)
     out["old_swing"] = [held(s, q, p, d) for s, q, p in old]
     out["old_swing_result"] = sum(t.get("result", 0) for t in out["old_swing"])
     if up or down:

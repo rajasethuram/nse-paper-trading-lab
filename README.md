@@ -35,7 +35,8 @@ Jobs run only while the Mac is awake. To wake it on weekdays: `sudo pmset repeat
 ## Rules (config/settings.toml)
 
 Three separate paper books: **momentum ₹20 lakh** (the one method that passed the 7-year test, see
-`research/momentum_2026-12-27.md`), **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only) and
+`research/momentum_2026-12-27.md`; since 30 Dec 2026 it buys at the close and sells at the open,
+`research/buy_at_the_close_2026-12-29.md`), **day trades ₹1 lakh** (fresh start 15 Dec 2026; older intraday trades are history only) and
 **swing ₹20 lakh** · 1% risk per trade · stop new entries after a 3% daily loss · max 5 swing entries a day ·
 reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at real traded prices after the trigger.
 

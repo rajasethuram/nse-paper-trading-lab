@@ -193,9 +193,53 @@ def test_one_wrong_price_is_ignored_but_a_real_collapse_is_believed(con):
     for i, c in enumerate((100, 101, 10, 102, 40, 41, 42)):
         con.execute("INSERT INTO daily_bars(symbol, date, series, open, close) VALUES ('X', ?, 'EQ', ?, ?)", (f"2026-01-0{i + 1}", c, c))
     assert [mb._last_close(con, "X", f"2026-01-0{i}") for i in range(1, 8)] == [100, 101, 101, 102, 102, 102, 42]
-    assert mb._open(con, "X", "2026-01-03") is None and mb._open(con, "X", "2026-01-02") == 101
+    assert mb._price(con, "X", "2026-01-03", "close") is None and mb._price(con, "X", "2026-01-02") == 101
 
 
 def test_the_strategies_page_opens_before_any_prices_are_there(con):
     from tradelab import momentum
     assert momentum.current_picks(con) == []
+
+
+def test_new_stocks_are_bought_at_the_close_and_sold_at_the_open(con, small, monkeypatch):
+    days = _market(con)
+    monkeypatch.setattr(mb, "BUY_AT_CLOSE", days[271].isoformat())
+    mb.run(con, days[270])
+    assert mb.run(con, days[271])["fills"]["bought"] == 5
+    bar = con.execute("SELECT open, close FROM daily_bars WHERE symbol='S29' AND date=?", (days[271].isoformat(),)).fetchone()
+    o = con.execute("SELECT fill_price FROM mom_orders WHERE symbol='S29'").fetchone()[0]
+    assert o == pytest.approx(bar["close"] * (1 + mb.ch.slippage_pct(mb.PRODUCT) / 100), abs=.01) and o > bar["open"] * 1.001
+    con.execute("INSERT INTO mom_orders(decided_on, half, symbol, side, status) VALUES (?, 0, 'S29', 'SELL', 'pending')", (days[271].isoformat(),))
+    mb.run(con, days[272])
+    bar = con.execute("SELECT open FROM daily_bars WHERE symbol='S29' AND date=?", (days[272].isoformat(),)).fetchone()
+    assert con.execute("SELECT fill_price FROM mom_orders WHERE symbol='S29' AND side='SELL'").fetchone()[0] < bar["open"]
+
+
+def test_a_stock_at_its_price_limit_waits(con, small, monkeypatch):
+    days = _market(con)
+    monkeypatch.setattr(mb, "BUY_AT_CLOSE", "2025-01-01")
+    d, before = days[271].isoformat(), con.execute("SELECT close FROM daily_bars WHERE symbol='S29' AND date=?", (days[270].isoformat(),)).fetchone()[0]
+    up, down = before * 1.05, before * .95
+    con.execute("UPDATE daily_bars SET open=?, high=?, low=?, close=? WHERE symbol='S29' AND date=?", (before, up, before, up, d))
+    assert mb._fill_price(con, "S29", d, "BUY") is None and mb._fill_price(con, "S29", d, "SELL") == before       # no sellers left at the close
+    con.execute("UPDATE daily_bars SET open=?, high=?, low=?, close=? WHERE symbol='S29' AND date=?", (down, down, down, down, d))
+    assert mb._fill_price(con, "S29", d, "SELL") is None and mb._fill_price(con, "S29", d, "BUY") == down         # no buyers all day
+    monkeypatch.setattr(mb, "BUY_AT_CLOSE", "2027-01-01")
+    assert mb._fill_price(con, "S29", d, "SELL") == down                                                          # days before the rule keep their fills
+
+
+def test_buying_time_research_finds_a_known_effect():
+    from tradelab import research_buy_time as bt
+    rng = np.random.default_rng(3)
+    dates = [d.date().isoformat() for d in pd.bdate_range("2021-01-01", periods=600)]
+    syms, better = [f"S{i}" for i in range(40)], {}
+    turn = pd.DataFrame(1e8, index=dates, columns=syms)
+    for name, slip in (("slips by day", .004), ("no pattern", 0.0)):
+        night, day = rng.normal(slip, .006, (600, 40)), rng.normal(-slip, .006, (600, 40))
+        ret = pd.DataFrame((1 + night) * (1 + day) - 1, index=dates, columns=syms)
+        cls = 100 * (1 + ret).cumprod()
+        res = bt.compare(ret, turn, cls / (1 + day), cls, top=5, starts=range(0, 21, 3))
+        better[name] = res["ways"]["open/close"]["points_better"]
+        assert (res["new_stocks_open_to_close_pct"]["mean"] < -.3) == (slip > 0)
+        assert res["ways"]["open"]["points_better"] == 0
+    assert better["slips by day"] > 1 and abs(better["no pattern"]) < better["slips by day"] / 2
