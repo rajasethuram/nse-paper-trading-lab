@@ -318,6 +318,8 @@ def note(data: dict, x: dict) -> dict:
     """Texts for one day. Lists are added to (the same text only once), a text replaces the one before, an empty text takes it away."""
     if x.get("tests"):
         data["now"]["tests"] = x["tests"] | {"at": now().strftime("%Y-%m-%dT%H:%M")}
+        new = checks.tests(data["now"])
+        data["now"]["checks"] = [c for c in data["now"].get("checks", []) if c["what"] != new["what"]] + [new]
     if not x.get("day"):
         return {"tests": data["now"].get("tests")}
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", x["day"]):

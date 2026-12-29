@@ -156,8 +156,9 @@ def test_checks_find_a_fault(con, booked):
     got = {c["what"]: c for c in checks.run(con, booked, D)}
     assert got["Is every trade as small as planned?"]["ok"] is False and got["Is every result explained to the rupee?"]["ok"] is False
     assert got["Are the old swing rules off?"]["ok"] is True and got["Is every trading day booked?"]["ok"] is False and got["Do all automatic tests pass?"]["ok"] is None
-    booked["now"]["tests"] = {"passed": 9, "failed": 0}
-    assert {c["what"]: c for c in checks.run(con, booked, D)}["Do all automatic tests pass?"]["ok"] is True
+    booked["now"]["checks"] = list(got.values())
+    w.note(booked, {"tests": {"passed": 9, "failed": 0}})
+    assert len(booked["now"]["checks"]) == len(got) and booked["now"]["checks"][-1]["ok"] is True and checks.run(con, booked, D)[-1]["ok"] is True
 
 
 def test_the_page_is_one_working_script():

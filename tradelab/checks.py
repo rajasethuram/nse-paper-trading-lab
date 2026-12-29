@@ -24,10 +24,16 @@ def _names(rows: list[str], most: int = 3) -> str:
     return ", ".join(rows[:most]) + (f" and {len(rows) - most} more" if len(rows) > most else "")
 
 
+def tests(now: dict) -> dict:
+    """The result of the automatic tests, written down each time the program is changed."""
+    t = now.get("tests") or {}
+    return {"what": "Do all automatic tests pass?", "ok": t["failed"] == 0 if t else None, "seen": f"{t['passed']} passed, {t['failed']} failed" if t else "Not yet written down"}
+
+
 def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
     """data: the website's records (website.load), d: the newest day that is booked."""
     out: list[dict] = []
-    c, day, now = momentum_book.cfg(), data["days"].get(d) or {}, data["now"]
+    c, day = momentum_book.cfg(), data["days"].get(d) or {}
     plan = day.get("plan") or {}
 
     def say(what: str, ok: bool | None, seen: str) -> None:
@@ -98,6 +104,4 @@ def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
     want = [x.isoformat() for x in cloud_day.sessions(x)]
     have = [w for w in want if (data["days"].get(w) or {}).get("state") == "official"]
     say("Is every trading day booked?", have == want, f"{len(have)} of {len(want)} days")
-    t = now.get("tests") or {}
-    say("Do all automatic tests pass?", t["failed"] == 0 if t else None, f"{t['passed']} passed, {t['failed']} failed" if t else "Not yet written down")
-    return out
+    return out + [tests(data["now"])]

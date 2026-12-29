@@ -52,7 +52,7 @@ ul{list-style:none;margin:8px 0 0;padding:0}
 .rows>li{border-top:1px solid var(--line);padding:11px 0}
 .rows>li:last-child{border-bottom:1px solid var(--line)}
 .head{display:flex;justify-content:space-between;gap:14px;font-weight:600}
-.head span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.head>span:last-child{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rows p{margin:3px 0 0;font-size:15px;overflow-wrap:anywhere}
 .dots li{padding-left:18px;position:relative;margin:6px 0;max-width:68ch}
 .dots li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:9px;background:var(--good)}
@@ -79,7 +79,7 @@ summary{cursor:pointer;list-style:none;min-height:44px}summary::-webkit-details-
 .tick svg{width:24px;height:24px;margin-top:1px}
 .tag{font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;background:var(--soft);white-space:nowrap}
 footer.in{margin:52px auto 30px;border-top:1px solid var(--line);padding-top:14px}
-@media(min-width:760px){.wide{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols{height:250px}nav a{flex:none;padding:0 20px}.day>summary{grid-template-columns:15em 1fr auto}.day>summary .say{grid-column:2;grid-row:1}.day>summary .r{grid-column:3}}
+@media(min-width:760px){.wide{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols{height:250px}nav a{flex:none;padding:0 20px}.day>summary{grid-template-columns:18em 1fr auto}.day>summary .say{grid-column:2;grid-row:1}.day>summary .r{grid-column:3}}
 @media(max-width:600px){table{font-size:15px}}
 </style>
 </head>
@@ -97,7 +97,7 @@ const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const num = (v, dec = 0) => Math.abs(v).toLocaleString("en-IN", {minimumFractionDigits: dec, maximumFractionDigits: dec});
 const rs = v => v == null ? "" : (Math.round(v) < 0 ? "−" : "") + "₹" + num(Math.round(v));
-const pm = v => v == null ? "" : `<span class="${v < 0 ? "dn" : "up"}">${Math.round(v) < 0 ? "−" : "+"}₹${num(Math.round(v))}</span>`;
+const pm = v => v == null ? "" : !Math.round(v) ? "₹0" : `<span class="${v < 0 ? "dn" : "up"}">${Math.round(v) < 0 ? "−" : "+"}₹${num(Math.round(v))}</span>`;
 const px = v => v == null ? "" : "₹" + num(v, 2);
 const pct = v => v == null ? "" : (v < 0 ? "−" : "+") + num(v, 1) + "%";
 const M = "January February March April May June July August September October November December".split(" ");
@@ -148,7 +148,7 @@ function planned(d) {
   const news = x => x.news && x.news !== "Nothing new" ? "News: " + esc(x.news) : "";
   return (t.length ? `${p.at ? `<p class="mute">Written at ${esc(p.at)}${p.at < "06:30" ? ", checked again at about 7:00 with the news of the night" : ""}.</p>` : ""}<h3>Day trades: sell at the open, buy back the same day</h3><ul class="rows">${t.map(x => row(esc(x.s), "₹25,000", [esc(x.why), news(x), `Bought back by ${esc(x.out)}, or earlier at a 3% loss`])).join("")}</ul>
       ${p.strength?.won_pct ? `<p>The brain sees a ${esc(p.strength.day)} day. In the test years ${p.strength.won_pct} of 100 such days ended in profit, ${rs(p.strength.avg_day)} on average.</p>` : ""}
-      ${Object.keys(p.refused || {}).length ? `<p>Left out, because no broker lets us sell them today: ${Object.entries(p.refused).map(([s, w]) => `${esc(s)} (${esc(w)})`).join(", ")}</p>` : ""}`
+      ${Object.keys(p.refused || {}).length ? `<p>Left out, because no broker lets us sell them short today: ${Object.entries(p.refused).map(([s, w]) => `${esc(s)}, ${esc(w)}`).join("; ")}.</p>` : ""}`
     : "<p>The 4 day trades are chosen at about 7:00 in the morning, when all of NSE's files of the evening are in.</p>") +
     (sell.length || buy.length ? `<h3>Swing</h3><ul class="rows">${sell.map(x => row(`Sell ${esc(x.s)} at the open`, `${x.q < x.of ? x.q + " of " : ""}${x.of ?? x.q} shares`, [esc(x.why), news(x)])).join("")}${buy.map(x => row(`Buy ${esc(x.s)} at the close`, rs(x.money), [esc(x.why), news(x)])).join("")}</ul>` : "") +
     (old.length ? `<h3>Old swing trades: sold at the open</h3><ul class="rows">${old.map(x => row(esc(x.s), many(x.q, "share"), [esc(x.why), news(x)])).join("")}</ul>` : "") +
@@ -182,7 +182,7 @@ function day(d) {
   return out.join("");
 }
 function lossRow(x) {
-  return row(`${esc(x.s)} <span class="tag">${BOOK[x.b]}</span>`, pm(x.net), [esc(x.say || x.why), x.p?.length ? `<span class="mute">${PART.map((n, i) => x.p[i] ? `${n} ${pm(x.p[i])}` : "").filter(Boolean).join(", ")}</span>` : "",
+  return row(`${esc(x.s[0].toUpperCase() + x.s.slice(1))} <span class="tag">${BOOK[x.b]}</span>`, pm(x.net), [esc(x.say || x.why), x.p?.length ? `<span class="mute">${PART.map((n, i) => x.p[i] ? `${n} ${pm(x.p[i])}` : "").filter(Boolean).join(", ")}</span>` : "",
     x.too_big ? `Bigger than planned: this alone made ${rs(x.too_big)}` : "", x.learn ? "What we changed: " + esc(x.learn) : ""]);
 }
 function brief(d) {
@@ -194,7 +194,7 @@ function brief(d) {
 }
 function days(open) {
   const r = [...DAYS].reverse(), first = open || r.find(d => d.earned != null)?.day;
-  $("hero").innerHTML = `<h1>Every day in one place</h1><p>${many(r.length, "day")}, the newest on top. Tap a day to open it.</p>`;
+  $("hero").innerHTML = `<h1>Every day in one place</h1><p>${many(r.length, "day")}, the newest on top. Tap a day to open it. The big figure is its result on ₹1 lakh. Before 28 December it is that of the old swing trades sold that day.</p>`;
   $("main").innerHTML = r.map(d => `<details class="day" id="day-${d.day}" ${d.day === first ? "open" : ""}><summary><b>${long(d.day)}</b><span class="r">${d.earned != null ? pm(d.earned) : d.sold_old && !d.plan ? pm(d.sold_old.reduce((a, x) => a + x.pnl, 0)) : ""}</span><span class="say">${brief(d)}</span></summary><div class="body">${day(d)}</div></details>`).join("");
   if (open) $("day-" + open)?.scrollIntoView();
 }
