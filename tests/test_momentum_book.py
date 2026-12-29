@@ -194,3 +194,8 @@ def test_one_wrong_price_is_ignored_but_a_real_collapse_is_believed(con):
         con.execute("INSERT INTO daily_bars(symbol, date, series, open, close) VALUES ('X', ?, 'EQ', ?, ?)", (f"2026-01-0{i + 1}", c, c))
     assert [mb._last_close(con, "X", f"2026-01-0{i}") for i in range(1, 8)] == [100, 101, 101, 102, 102, 102, 42]
     assert mb._open(con, "X", "2026-01-03") is None and mb._open(con, "X", "2026-01-02") == 101
+
+
+def test_the_strategies_page_opens_before_any_prices_are_there(con):
+    from tradelab import momentum
+    assert momentum.current_picks(con) == []

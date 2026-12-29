@@ -197,14 +197,15 @@ def goal(con: sqlite3.Connection, new_day: list[dict]) -> dict:
                       "fill_worse_pct": round(sum(slip) / len(slip), 3) if slip else None}}
 
 
-DAY_TEST = {                               # research/new_facts_2026-12-29.md
-    "text": "We tested 603 ideas on 7 years of NSE prices, after all charges: 457 published formulas, 61 candle patterns and "
-            "85 classic chart strategies. No candle pattern or chart strategy was good enough alone. But 452 formulas scored together by one brain, with 80 facts from futures, "
-            "options, delivery and company news, made money in every year the brain had not seen. It picks 4 stocks to sell in the morning and buy back the same day.",
-    "years": [["2022", 375], ["2023", 316], ["2024", 442], ["2025", 417], ["2026", 365]],
-    "after": "Average ₹ a day on ₹1 lakh, with a 3% stop-loss. 58% of trades won. Only about half of the days made ₹100 or more, "
-             "the worst day was about −₹9,400 and the worst fall about ₹12,400. It needs the exact opening price: 0.2% worse "
-             "takes half of the profit away. That is why it runs on paper first."}
+DAY_TEST = {                               # research/years_never_seen_2026-12-29.md and research/day_brain.json ("as traded")
+    "text": "We tested 603 ideas on NSE prices, after all charges: 457 published formulas, 61 candle patterns and "
+            "85 classic chart strategies. No candle pattern or chart strategy was good enough alone. But 452 formulas and 80 facts from futures, "
+            "options, delivery and company news, judged together by two learners, made money in every year they had not seen. "
+            "They pick 4 stocks to sell in the morning and buy back the same day, only stocks that a broker lets us sell short.",
+    "years": [["2022", 554], ["2023", 398], ["2024", 597], ["2025", 319], ["2026", 338]],
+    "after": "Average ₹ a day on ₹1 lakh, with a 3% stop-loss. 59% of trades won. Only about half of the days made ₹100 or more, "
+             "the worst day was about −₹8,100 and the worst fall about ₹11,200. It needs the exact opening price: every 0.1% worse "
+             "takes about ₹100 a day away. That is why it runs on paper first."}
 
 
 BUILT = [
@@ -228,7 +229,14 @@ BUILT = [
     ["29 Dec", "The brain learns more than prices", "80 new facts from futures, options, delivery and one million company announcements. In the 5-year test ₹383 a day instead of ₹289, better in every year."],
     ["29 Dec", "Safety rule: at most 2 of 4", "Stocks without futures can lock at their price limit, and then a sold stock cannot be bought back. At most 2 of the 4 day trades may be such stocks. It cost nothing in the test."],
     ["29 Dec", "How many trades a day?", "From 2 to 40 tested. More trades mean weaker picks: with 40 a day only 51% of days won, with 4 it was 58%. Four stays."],
-    ["29 Dec", "Strong and weak days", "When the brain is surer than usual, the day was better in the test: 61% of days in profit against 55%. The morning plan says which kind of day it is."],
+    ["29 Dec", "Strong and weak days", "When the brain is surer than usual, the day was better in the test: ₹513 a day against ₹335. The morning plan says which kind of day it is."],
+    ["29 Dec", "Years the brain had never seen", "NSE's data of 2015 to 2019 loaded and the brain tested on it: every year in profit, 46 of 48 months. The brain now learns from these years too."],
+    ["29 Dec", "A second learner", "Decision trees see combinations that single signals miss. In both test periods, 2016 to 2019 and 2022 to 2026, half and half beat the old brain by about ₹80 to ₹95 a day. In use from 30 December."],
+    ["29 Dec", "Only trades a broker accepts", "Brokers refuse to sell stocks short that are on NSE's watch lists. They were 1 in 8 of our trades and our most profitable ones. We leave them out: paper must show only what real money could do."],
+    ["29 Dec", "Day trades and swing together: 13 good days in 20", "Swing turned almost half of the losing day-trade days into profit days. Half and half, 66% of days ended in profit in the 2022 to 2026 test and 69% in 2016 to 2019."],
+    ["29 Dec", "Stop for the day at +200 or +500 rupees?", "It gives 15 to 16 good days in 20 instead of 11 to 12, but less than half of the money. Beside swing it gives no extra good days. So we let the profit run."],
+    ["29 Dec", "Trades after the open", "A brain that starts at 9:16 or later earned money in 2018 to 2020 but lost at every start time in December 2026. Not used."],
+    ["29 Dec", "Why was a call wrong?", "Every evening each wrong call and each losing day trade gets its most likely reason: a tiny move, company news, the whole market, its industry or the stock alone."],
     ["29 Dec", "Live day", "Each trading day: news and plan before the open, a check of the entries just after 9:15, and the result right after the close."],
     ["29 Dec", "What a minute costs", "Entering one minute late cost almost half the profit. A minute late at the stop or the exit cost little."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
@@ -259,11 +267,12 @@ PLAN = [
     ["done", "Test methods on 7 years of data and keep only what passes"],
     ["done", "Diary of mistakes and this page"],
     ["now", "6-month test, 28 December to 30 June: day trades, momentum and swing against rules fixed before the start"],
-    ["now", "Day trades: paper trial of our brain (452 formulas, 80 other facts), 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
+    ["now", "Day trades: paper trial of our brain (452 formulas, 80 other facts, two learners), 3% stop-loss. Check the real opening prices after 100 trades, the profit after 400"],
     ["now", "Swing trades: collect 30+ trades for each method"],
     ["next", "Look for a second proven method that earns when momentum falls"],
     ["now", "Save 1-minute prices of 200 stocks every day. After about 250 days, test a minute-by-minute brain"],
     ["next", "Limit how much sits in one sector"],
+    ["later", "Before real money: a loss limit for the whole day (about ₹2,000 on ₹1 lakh), watched every minute. In the test it cost nothing and made the worst day smaller"],
     ["later", "Real money: only a method that passes the 6-month test, starting with about ₹25,000, and only you place orders"],
 ]
 QUIZ = [

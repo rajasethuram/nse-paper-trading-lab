@@ -127,3 +127,49 @@ def _from_prices(con: sqlite3.Connection, d: date, symbols: list[str], most: int
         best = sorted(good, key=lambda k: -good[k])[:most]
         out[s] = "; ".join(_words(k, x) for k in best) if best else NOTHING + ", none stands out"
     return out
+
+
+SMALL = 0.25                           # a move under a quarter of the stock's normal daily move is chance
+
+
+def wrong(con: sqlite3.Connection, d: date, items: list[tuple[str, str]], filed: dict[str, str] | None = None) -> dict:
+    """Why calls and day trades of d went wrong, as far as prices and company filings show it after the close.
+
+    items: (symbol, "UP", "DOWN" or "SHORT") that went wrong. A call is judged from the close before, a short sale from the open. filed: real company
+    news since the close before ({symbol: subject}; None = not looked up). The first reason that fits counts: a small move, company news, the whole
+    market (at least half of the move), its industry (at least half), otherwise the stock alone."""
+    from .day_facts import industry
+    days = [r[0] for r in con.execute("SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC LIMIT 22", (d.isoformat(),))]
+    if days[:1] != [d.isoformat()] or len(days) < 3 or not items:
+        return {"count": {}, "list": []}
+    df = pd.read_sql_query("SELECT symbol, date, open, high, close, turnover FROM daily_bars WHERE series='EQ' AND date>=? AND date<=? "
+                           "AND (isin IS NULL OR isin NOT LIKE 'INF%')", con, params=[days[-1], d.isoformat()])
+    big = set(df.groupby("symbol")["turnover"].sum().nlargest(200).index)
+    o, h, c = (df[df["symbol"].isin(big | {s for s, _ in items})].pivot(index="date", columns="symbol", values=k).astype(float) for k in ("open", "high", "close"))
+    moves = {"SHORT": c / o - 1, "CALL": c / c.shift(1) - 1}
+    out, group = [], industry()
+    for s, side in items:
+        x = moves["SHORT" if side == "SHORT" else "CALL"]
+        x = x.where(x.abs() < .25) * 100                                                     # a split is not a move
+        if s not in x or pd.isna(x[s].iloc[-1]):
+            continue
+        own, normal, bad = x[s].iloc[-1], x[s].iloc[:-1].std(), -1 if side == "UP" else 1     # bad: the direction that hurts
+        others = x[[k for k in x if k in big and k != s]].iloc[-1]
+        market, same = others.median(), others[[k for k in others.index if group.get(k) and group.get(k) == group.get(s)]].dropna()
+        ind, way = same.mean() if len(same) >= 3 else np.nan, "rose" if own > 0 else "fell"
+        if side == "SHORT" and own * bad <= 0.15:
+            stopped = h[s].iloc[-1] / o[s].iloc[-1] - 1 >= .03
+            reason, text = ("stopped", "jumped over the 3% stop-loss during the day, then came back") if stopped else ("small move", "fell less than the charges")
+        elif abs(own) < SMALL * normal:
+            reason, text = "small move", f"moved only {own:+.1f}% (normal for it: {normal:.1f}% a day), that is chance"
+        elif (filed or {}).get(s):
+            reason, text = "company news", f"{way} {abs(own):.1f}% with company news: {filed[s]}"
+        elif market * bad >= own * bad / 2:
+            reason, text = "whole market", f"the whole market {way} (middle stock {market:+.1f}%, this one {own:+.1f}%)"
+        elif ind * bad >= own * bad / 2:
+            reason, text = "industry", f"its whole industry {way} ({group[s]} {ind:+.1f}%, this one {own:+.1f}%)"
+        else:
+            reason, text = "stock alone", f"only this stock {way} ({own:+.1f}%, middle stock {market:+.1f}%)" + ("" if filed is None else ", without company news")
+        out.append({"symbol": s, "call": side, "move_pct": round(float(own), 2), "reason": reason, "why": text})
+    count = pd.Series([x["reason"] for x in out], dtype=object).value_counts().to_dict()
+    return {"count": {k: int(v) for k, v in count.items()}, "list": out}

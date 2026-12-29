@@ -50,11 +50,13 @@ reward:risk ≥ 1.5 · full Zerodha-style charges and slippage · fills only at 
 - The mistake book blocks day-trade patterns that lost (15+ trades, ≤ 25% won).
 - Portfolio rules are judged on 6+ years with every rule tried counted (`python -m tradelab edge`), on every
   rebalance day of the cycle (timing luck), and need 3+ full years before they can be called proven.
-- Day trades: 603 published ideas tested on 7 years (`research/day_brain_2026-12-27.md`). No candle or chart strategy passes alone; 452 formulas
-  scored together (`tradelab/day_brain.py`) made money in every unseen year, and 80 facts from futures, options, delivery and company news
-  (`tradelab/day_facts.py`, `research/new_facts_2026-12-29.md`) made it better in each of them. Paper trial (`[intraday] day_brain`): 4 shorts a
-  day at the opening price, 3% stop-loss. Retrain every quarter: `python -m tradelab brain-train` (needs 7 years of bars).
-- Without a phone or laptop: `scripts/cloud.sh cloud-picks` before the open, `paper-now` during the day, `cloud-day` after 16:35.
+- Day trades: 603 published ideas tested on 7 years (`research/day_brain_2026-12-27.md`). No candle or chart strategy passes alone. 452 formulas and
+  80 facts from futures, options, delivery and company news (`tradelab/day_facts.py`) judged together (`tradelab/day_brain.py`) made money in every
+  year the brain had not seen, 2016 to 2019 included. Two learners decide half each, weights and decision trees
+  (`research/years_never_seen_2026-12-29.md`). Paper trial (`[intraday] day_brain`): 4 shorts a day at the opening price, 3% stop-loss.
+  Retrain every quarter: `python -m tradelab brain-train` (45 minutes, 10 GB of memory, `requirements.txt` installed; the first time it loads 2015 to 2019 too).
+- Without a phone or laptop: `scripts/cloud.sh cloud-picks` before the open, `paper-now` during the day, `cloud-day` after 16:35. The evening run also
+  names the most likely reason for every wrong call and losing day trade (`tradelab/why.py`).
 - 6-month test (28 Dec 2026 to 30 Jun 2027, `tradelab/scoreboard.py`, top of the **Everything** page): pass or fail rules written before
   the first trade. Do not loosen them during the test. F&O has no paper book because none of 108 methods passed (`research/fno_2026-12-27.md`).
 - Break-it simulator: `python -m tradelab simulate` replays past years through the real momentum code while phones die, prices are wrong and

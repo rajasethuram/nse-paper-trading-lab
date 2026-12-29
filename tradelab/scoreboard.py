@@ -1,6 +1,8 @@
 """The 6-month test: 28 December 2026 to 30 June 2027. Which method has earned the right to a little real money?
 
 The rules were written on 27 December 2026, before the first trade, and must not be loosened during the test.
+From 30 December (day 3) the day trades come from the brain with two learners, and stocks that brokers do not let us sell short are left out; the rules
+stayed the same. After that the brain only changes at the quarterly training.
 Everything is after charges and read from this device's own records. Each result is also shown per Rs 1 lakh, so books
 of different sizes compare. The lab never places a real order: "ready" only means the owner may decide to start small.
 """

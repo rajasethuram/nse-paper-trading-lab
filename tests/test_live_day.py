@@ -58,7 +58,8 @@ def test_money_never_passes_the_limit(monkeypatch):
 
 def test_the_closing_auction_gives_the_final_price(monkeypatch):
     monkeypatch.setattr(nse_chart, "candles", lambda s, d: bars((0, 100), (374, 99), (386, 103)))     # 15:29 at 99, 15:41 at 103
-    r = v.run([], ["CCC"], D, [("DDD", 10, 98.0)])
+    r = v.run(["AAA"], ["CCC"], D, [("DDD", 10, 98.0)], old=[("EEE", 5, 100.0)])
+    assert r["old_swing_result"] == 15 and r["on_1_lakh"] == round((r["day_trades_net"] + (r["swing_result"] + 50) / 20) / 2)    # the older trades do not count
     s, h = r["swing"][0], r["held"][0]
     assert (s["price"], s["time"], s["official_close"]) == (103, "15:41", True)
     assert (h["result"], h["change_pct"], r["held_result"]) == (50, 5.1, 50) and r["nifty_from_open_pct"] == 3.0

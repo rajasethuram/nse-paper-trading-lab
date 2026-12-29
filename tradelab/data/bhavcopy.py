@@ -25,6 +25,10 @@ LEGACY_CM_COLS = {
 LEGACY_FO_URL = ("https://nsearchives.nseindia.com/content/historical/DERIVATIVES/{yyyy}/{mon}/"
                  "fo{dd}{mon}{yyyy}bhav.csv.zip")
 DELIVERY_URL = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{ddmmyyyy}.csv"
+BAND_URL = "https://nsearchives.nseindia.com/content/equities/sec_list_{ddmmyyyy}.csv"          # both hold for the next session
+WATCH_URL = "https://nsearchives.nseindia.com/content/cm/REG_IND{ddmmyy}.csv"
+FIRST_BAND, FIRST_WATCH = date(2020, 1, 1), date(2024, 1, 20)                                    # older ones are not in the archive
+WATCH_LISTS = {"GSM": "GSM", "(Long Term ASM)": "long-term ASM", "(Short Term ASM)": "short-term ASM", "ESM": "ESM", "Unsolicited_SMS": "SMS tips"}
 LEGACY_FO_TYPES = {"OPTSTK": "STO", "OPTIDX": "IDO", "FUTSTK": "STF", "FUTIDX": "IDF"}
 INDEX_CLOSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{ddmmyyyy}.csv"
 
@@ -66,6 +70,15 @@ def _fetch(url: str, cache_file) -> bytes:
         raise NotPublished(f"{url} returned non-zip content")
     cache_file.write_bytes(r.content)
     return r.content
+
+
+def _fetch_csv(url: str, cache_file, starts: bytes) -> bytes:
+    """As _fetch, but a page that is not the file is not kept, so the next try asks again."""
+    blob = _fetch(url, cache_file)
+    if not blob[:40].strip().upper().startswith(starts.upper()):
+        cache_file.unlink(missing_ok=True)
+        raise NotPublished(f"{url} returned unexpected content")
+    return blob
 
 
 def _read_zip_csv(blob: bytes) -> pd.DataFrame:
@@ -193,10 +206,35 @@ def parse_delivery(df: pd.DataFrame, d: date) -> pd.DataFrame:
 
 def load_delivery(d: date) -> pd.DataFrame:
     url = DELIVERY_URL.format(ddmmyyyy=f"{d:%d%m%Y}")
-    blob = _fetch(url, _cache("deliv", d, "csv"))
-    if not blob[:6].upper().startswith(b"SYMBOL"):
-        raise NotPublished(f"{url} returned unexpected content")
-    return parse_delivery(pd.read_csv(io.BytesIO(blob), dtype=str), d)
+    return parse_delivery(pd.read_csv(io.BytesIO(_fetch_csv(url, _cache("deliv", d, "csv"), b"SYMBOL")), dtype=str), d)
+
+
+def parse_limits(band: pd.DataFrame, watch: pd.DataFrame | None, d: date) -> pd.DataFrame:
+    """date, symbol, band (how far the price may move in a day, in %; 0 = delivery only) and watch (NSE's watch lists with the stage, e.g.
+    "long-term ASM 1"). Stocks with a band of 20% or none, and on no list, are left out."""
+    band = band.rename(columns=str.strip)
+    name, series = band["Symbol"].str.strip(), band["Series"].str.strip()
+    eq = pd.Series(pd.to_numeric(band["Band"], errors="coerce").to_numpy(), index=name)[(series == "EQ").to_numpy()]      # "No Band" becomes empty
+    b = {**dict.fromkeys(set(name[series.isin(["BE", "BZ"])]) - set(eq.index), 0.0), **eq[eq < 20].to_dict()}
+    w: dict[str, list[str]] = {}
+    if watch is not None:
+        watch = watch[watch["Series"].str.strip() == "EQ"]
+        for part, label in WATCH_LISTS.items():
+            x = watch[next(c for c in watch.columns if c.strip() == part or c.strip().endswith(part))].str.strip()
+            for s, stage in zip(watch["Symbol"].str.strip(), x):
+                if isinstance(stage, str) and stage not in ("", "100"):                                                  # 100 = not on this list
+                    w.setdefault(s, []).append(f"{label} {stage}")
+    keys = sorted({*b, *w})
+    return pd.DataFrame({"date": d.isoformat(), "symbol": keys, "band": [b.get(k) for k in keys], "watch": [", ".join(w.get(k, [])) for k in keys]})
+
+
+def load_limits(d: date) -> pd.DataFrame:
+    """Price bands (published about 18:00) and watch lists (19:00 to 20:00) that hold from the session after d."""
+    if d < FIRST_BAND:
+        raise NotPublished(f"no price bands before {FIRST_BAND}")
+    read = lambda url, kind, starts: pd.read_csv(io.BytesIO(_fetch_csv(url, _cache(kind, d, "csv"), starts)), dtype=str, encoding="latin-1")  # noqa: E731
+    return parse_limits(read(BAND_URL.format(ddmmyyyy=f"{d:%d%m%Y}"), "band", b"Symbol"),
+                        read(WATCH_URL.format(ddmmyy=f"{d:%d%m%y}"), "watch", b"ScripCode") if d >= FIRST_WATCH else None, d)
 
 
 def load_index_close(d: date) -> pd.DataFrame:

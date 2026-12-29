@@ -111,6 +111,8 @@ def research(con: sqlite3.Connection) -> dict:
 def current_picks(con: sqlite3.Connection, asof: str | None = None, lookback: int = 250, top: int = 10) -> list[dict]:
     df = _panel(con)
     ret, turn, _, cls = _wide(df)
+    if ret.empty:
+        return []
     asof = asof or ret.index[-1]
     k = list(ret.index).index(asof)
     if k < lookback:

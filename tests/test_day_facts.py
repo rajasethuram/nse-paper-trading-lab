@@ -20,6 +20,7 @@ def market(con, monkeypatch):
     """36 stocks, 110 sessions; S01 splits 2 for 1 near the end; the first 20 have futures and options."""
     monkeypatch.setattr(f, "ALIKE_DAYS", 50)
     monkeypatch.setattr(f, "industry", lambda: {s: "ABC"[j % 3] for j, s in enumerate(NAMES)})
+    monkeypatch.setattr(f.bhavcopy, "load_limits", lambda d: pd.DataFrame([{"date": d.isoformat(), "symbol": f"Y{i}", "band": 5.0, "watch": ""} for i in range(120)]))
     con.executescript(f.SCHEMA)
     rng, d, days = np.random.default_rng(5), previous_trading_day(D), []
     for _ in range(110):
@@ -129,13 +130,18 @@ def test_the_brain_uses_the_new_facts_and_falls_back_to_prices(market, monkeypat
     w = {"anchor": {"date": days[-2], "level": {}}, "columns": [], "weights": dict.fromkeys(names, .01), "next_day": dict.fromkeys(names, .01),
          "full": {**{n: [0, 0, 0, 0] for n in names}, "fact:deliv%": [-1, 0, 1, 0], "fact:put money share": [0, -9, 0, 0]}}
     monkeypatch.setattr(b, "weights", lambda: w)
+    monkeypatch.setattr(b, "trees", dict)                                         # their own test: test_day_brain.py
     monkeypatch.setattr(b, "MIN_WINDOW", 100)
     monkeypatch.setattr(f, "MANY", 20)
     r = b.pick(con, D)
     low = [x[0] for x in con.execute("SELECT symbol FROM fo_facts WHERE date=? ORDER BY pval/(pval+cval) LIMIT 4", (days[-1],))]
     assert r["brain"].startswith("prices, futures") and set(low) <= {s for s, _ in r["picks"]} and r["facts"][low[0]][0][0] == "put money share"
     assert json.dumps(r) and len(r["calls"]["up"]) == b.CALLS
-    assert "strength" not in r
+    assert "strength" not in r and r["refused"] == {}
+    con.execute("DELETE FROM kv")
+    con.execute("INSERT INTO limits VALUES (?,?,5,'')", (days[-1], low[0]))       # a broker would not take this order: the next best stock instead
+    r = b.pick(con, D)
+    assert low[0] not in {s for s, _ in r["picks"]} and r["refused"] == {low[0]: "price limit 5%"} and len(r["picks"]) == b.NAMES + b.SPARES
     con.execute("DELETE FROM kv")
     w["strength"] = {"middle": 1e-9, "strong_from": 1.0, "strong": {"won_pct": 61}, "weak": {"won_pct": 53}}
     assert b.pick(con, D)["strength"]["day"] == "strong"
@@ -149,3 +155,58 @@ def test_industry_list_is_readable():
     f.industry.cache_clear()
     x = f.industry()
     assert len(x) > 1000 and x["RELIANCE"] and x["SBIN"] == "Financial Services"
+
+
+BANDS = """Symbol,Series,Security Name,Band,Remarks
+TIGHT,EQ,A,5,-
+TEN,EQ,B,10,-
+FREE,EQ,C,20,-
+FUT,EQ,D,No Band,-
+FUT2,EQ,D,No Band,-
+LOCKED,BE,E,5,-
+SMALL,SM,F,20,-
+WATCHED,EQ,G,20,-"""
+WATCH = """ScripCode,Symbol,Nse Exclusive,Status,Series,GSM,Long_Term_Additional_Surveillance_Measure (Long Term ASM),Unsolicited_SMS,Short_Term_Additional_Surveillance_Measure (Short Term ASM),ESM
+NA,TIGHT,N,A,EQ,100,100,100,100,100
+NA,FREE,N,A,EQ,100,100,100,100,100
+NA,FUT,N,A,EQ,100,100,100,1,100
+NA,FUT2,N,A,EQ,100,100,100,2,100
+NA,TEN,N,A,EQ,100,100,100,1,100
+NA,WATCHED,N,A,EQ,0,1,100,100,100
+NA,LOCKED,N,A,BE,100,4,100,100,100"""
+
+
+def test_only_stocks_that_a_broker_lets_us_sell_short(con):
+    con.executescript(f.SCHEMA)
+    read = lambda t: pd.read_csv(io.StringIO(t), dtype=str)  # noqa: E731
+    x = f.bhavcopy.parse_limits(read(BANDS), read(WATCH), date(2026, 12, 24))
+    assert list(x["symbol"]) == ["FUT", "FUT2", "LOCKED", "TEN", "TIGHT", "WATCHED"] and x.set_index("symbol")["watch"]["WATCHED"] == "GSM 0, long-term ASM 1"
+    f.store._upsert(con, "limits", ["date", "symbol", "band", "watch"], x)
+    for s in ("FUT", "FUT2"):
+        con.execute("INSERT INTO fo_facts(date, symbol, foi) VALUES ('2026-12-24', ?, 5)", (s,))
+    want = {"FUT2": "on NSE's watch list (short-term ASM 2)", "LOCKED": "delivery only", "TEN": "on NSE's watch list (short-term ASM 1)",
+            "TIGHT": "price limit 5%", "WATCHED": "on NSE's watch list (GSM 0, long-term ASM 1)"}
+    assert b.refused(con, D) == want and b.refused(con, date(2026, 12, 24)) == {}          # known in the evening, so it counts from the next session on
+    from tradelab.research_brain import banned
+    m = banned(con, ["2026-12-23", "2026-12-24", "2026-12-28"], ["FREE", "TIGHT", "FUT", "FUT2"])
+    assert m.tolist() == [[False] * 4, [False] * 4, [False, True, False, True]]
+    old = f.bhavcopy.parse_limits(read(BANDS), None, date(2021, 1, 5))                     # no watch lists in the archive then
+    assert list(old["symbol"]) == ["LOCKED", "TEN", "TIGHT"] and set(old["watch"]) == {""}
+
+
+def test_a_page_that_is_not_the_file_is_asked_for_again(monkeypatch, tmp_path):
+    bh, asked = f.bhavcopy, []
+
+    def fetch(url, file):
+        asked.append(url)
+        file.write_bytes(b"<html>busy</html>")
+        return file.read_bytes()
+    monkeypatch.setattr(bh, "_fetch", fetch)
+    monkeypatch.setattr(bh, "_cache", lambda kind, d, suffix: tmp_path / f"{kind}.{suffix}")
+    with pytest.raises(bh.NotPublished):
+        bh.load_limits(date(2026, 12, 24))
+    with pytest.raises(bh.NotPublished):
+        bh.load_delivery(date(2026, 12, 24))
+    with pytest.raises(bh.NotPublished):
+        bh.load_limits(date(2019, 12, 24))
+    assert len(asked) == 2 and not list(tmp_path.iterdir())

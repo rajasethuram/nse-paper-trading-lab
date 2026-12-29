@@ -52,9 +52,11 @@ UNIVERSE, MARKET = 300, 200                       # the brain's ranking list; th
 FO_COLS = ["s1", "f2", "foi", "fdoi", "fval", "dte", "coi", "poi", "cdoi", "pdoi", "cval", "pval", "straddle", "atm_gap", "pwing", "cwing"]
 PRICE_DAYS, DELIVERY_DAYS, FO_DAYS, NEWS_DAYS, ALIKE_DAYS = 160, 62, 26, 7, 125
 MANY = 100                                        # a file with fewer stocks than this is not complete
+ALLOWED = "what brokers allow"
 SCHEMA = f"""CREATE TABLE IF NOT EXISTS fo_facts (date TEXT NOT NULL, symbol TEXT NOT NULL, {' REAL, '.join(FO_COLS)} REAL, PRIMARY KEY (date, symbol));
 CREATE TABLE IF NOT EXISTS announcements (at TEXT NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL, bad INTEGER, subject TEXT,
-  PRIMARY KEY (at, symbol, kind));"""
+  PRIMARY KEY (at, symbol, kind));
+CREATE TABLE IF NOT EXISTS limits (date TEXT NOT NULL, symbol TEXT NOT NULL, band REAL, watch TEXT NOT NULL, PRIMARY KEY (date, symbol));"""
 
 
 @lru_cache(1)
@@ -160,15 +162,20 @@ def fetch_news(con: sqlite3.Connection, first: date, last: date) -> int:
 
 def prepare(con: sqlite3.Connection, days: list[str], upcoming: date, fetch: bool = True, everything: bool = False) -> dict:
     """Get what is missing for the newest sessions (everything: for all days, before a training). Returns what is still missing;
-    the brain then uses prices only."""
+    the brain then uses prices only (futures, delivery) or the last list it has (what brokers allow)."""
     con.executescript(SCHEMA)
     out = {}
     for name, table, need, load, save in (
             ("futures and options", "fo_facts", FO_DAYS, lambda d: fo_day(fo_blob(d), d),
              lambda x: store._upsert(con, "fo_facts", ["date", "symbol", *FO_COLS], x)),
-            ("delivery", "delivery", DELIVERY_DAYS, bhavcopy.load_delivery, lambda x: store.save_delivery(con, x))):
-        need = len(days) if everything else need
-        want = days[-need:]
+            ("delivery", "delivery", DELIVERY_DAYS, bhavcopy.load_delivery, lambda x: store.save_delivery(con, x)),
+            (ALLOWED, "limits", 1, bhavcopy.load_limits, lambda x: store._upsert(con, "limits", ["date", "symbol", "band", "watch"], x))):
+        want = days if everything else days[-need:]
+        if name == ALLOWED:                                      # NSE's archive of these lists starts later
+            want = [x for x in want if x >= bhavcopy.FIRST_BAND.isoformat()]
+        need = len(want)
+        if not want:
+            continue
         have = {r[0] for r in con.execute(f"SELECT date FROM {table} WHERE date>=? GROUP BY date HAVING COUNT(*)>=?", (want[0], MANY))}
         with ThreadPoolExecutor(4) as pool:                      # files are read side by side, stored one after the other
             jobs = [(x, pool.submit(load, date.fromisoformat(x))) for x in want if x not in have] if fetch else []
@@ -195,6 +202,19 @@ def prepare(con: sqlite3.Connection, days: list[str], upcoming: date, fetch: boo
         out["news"] = f"only {n} announcements since {days[-1]}"
     con.commit()
     return out
+
+
+def refused(con: sqlite3.Connection, first: str, last: str) -> pd.DataFrame:
+    """date, symbol, why: stocks that brokers do not let us sell short on the session after `date`, by NSE's lists of that evening. Brokers refuse
+    same-day (MIS) orders in stocks on a watch list (GSM, ASM, ESM; stocks with futures are fine in stage 1 of the short-term list), with a price
+    limit of 5% or less, and in delivery-only stocks."""
+    x = pd.read_sql_query("SELECT l.*, f.foi FROM limits l LEFT JOIN fo_facts f ON f.date=l.date AND f.symbol=l.symbol AND f.foi>0 "
+                          "WHERE l.date BETWEEN ? AND ?", con, params=[first, last])
+    x["band"] = x["band"].astype(float)
+    watched = (x["watch"] != "") & ~((x["watch"] == "short-term ASM 1") & x["foi"].notna())
+    x["why"] = np.where(watched, "on NSE's watch list (" + x["watch"] + ")",
+                        np.where(x["band"] == 0, "delivery only", "price limit " + x["band"].map("{:g}%".format)))
+    return x.loc[watched | (x["band"] < 10), ["date", "symbol", "why"]]
 
 
 def _wide(con: sqlite3.Connection, table: str, fields: list[str], days: list[str], cols: list[str], where: str = "") -> dict[str, pd.DataFrame]:

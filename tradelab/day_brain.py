@@ -1,16 +1,18 @@
-"""Day-trade brain: 452 published formulas and our own 80 facts scored together, then short the 4 weakest-looking stocks for one day.
+"""Day-trade brain: 452 published formulas and our own 80 facts, judged by two learners together, then short the 4 weakest-looking stocks for one day.
 
 Before the open: every formula (tradelab/formulas) ranks the 300 most traded stocks from daily prices, and day_facts.py adds what
-prices do not show (futures and options, delivery, trade sizes, industry, look-alike stocks, company news). The learned weights
-(tradelab/day_brain_weights.json, made by tradelab/research_brain.py) turn all ranks into one score: how likely the stock is to fall
-between the open and the close. Stocks with futures and options have their own weights. If NSE's futures or delivery file is missing, the
-older weights for prices only are used and the answer says so. Picks are fixed before the market opens.
+prices do not show (futures and options, delivery, trade sizes, industry, look-alike stocks, company news). Two learners turn these ranks
+into one score, how likely the stock is to fall between the open and the close: weights (day_brain_weights.json; stocks with futures and
+options have their own) and decision trees (day_brain_trees.npz), which also see combinations. Both are made by tradelab/research_brain.py from
+the years since 2015 and count half each. If NSE's futures or delivery file is missing, the older weights for prices only are used and the
+answer says so. Picks are fixed before the market opens.
 Morning: the 4 highest scores among the 200 most traded are sold in NSE's opening auction (a market order between
 9:00 and 9:05, so the fill is the opening price: research/opening_price_2026-12-28.md), with a 3% stop-loss, and bought back the same day.
+Only stocks that brokers let us sell short for the day count (day_facts.refused): not on NSE's watch lists, price limit above 5%.
 Safety: at most 2 of the picks are stocks without futures. Those have a daily price limit, and a stock locked at its upper limit cannot be bought back.
 
-Evidence and its limits: research/day_brain_2026-12-27.md and research/new_facts_2026-12-29.md. The profit sits in the exact opening price: a fill
-0.1% worse roughly halves it and 0.2% worse removes it. Paper only.
+Evidence and its limits: research/day_brain_2026-12-27.md, research/new_facts_2026-12-29.md and research/years_never_seen_2026-12-29.md. The profit
+sits in the exact opening price: every 0.1% worse costs about Rs 100 a day on Rs 1 lakh, and one minute late costs almost half of it. Paper only.
 """
 from __future__ import annotations
 
@@ -40,11 +42,34 @@ ZOOS = ("academic", "alpha101", "gtja191", "qlib158")
 SKIP = {"alpha101.alpha_045", "gtja191.alpha_113", "gtja191.alpha_143", "gtja191.alpha_149",
         "gtja191.alpha_030", "academic.corr_rewire"}
 WEIGHTS = Path(__file__).with_name("day_brain_weights.json")
+TREES = Path(__file__).with_name("day_brain_trees.npz")
 
 
 @lru_cache(1)
 def weights() -> dict:
     return json.loads(WEIGHTS.read_text())
+
+
+@lru_cache(1)
+def trees() -> dict:
+    """Decision trees, one row per node: input (-1 = end of the branch), cut, left, right, mean; root and target of each tree."""
+    if not TREES.exists():
+        return {}
+    with np.load(TREES) as z:
+        return {k: z[k] for k in z.files}
+
+
+def climb(t: dict, x: np.ndarray, target: int) -> tuple[np.ndarray, np.ndarray]:
+    """(score of every row of x, how much each input moved it). target 0: the day trade, 1: the next close."""
+    node = np.repeat(t["root"][t["target"] == target][None, :], len(x), 0)
+    rows, share = np.broadcast_to(np.arange(len(x))[:, None], node.shape), np.zeros(x.shape)
+    while (inner := t["input"][node] >= 0).any():
+        r, k = rows[inner], node[inner]
+        f = t["input"][k]
+        to = np.where(x[r, f] <= t["cut"][k], t["left"][k], t["right"][k])
+        np.add.at(share, (r, f), t["mean"][to] - t["mean"][k])
+        node[inner] = to
+    return t["mean"][node].sum(1), share
 
 
 def formula_names() -> list[str]:
@@ -105,14 +130,22 @@ def _with_facts(con: sqlite3.Connection, d: date, w: dict, p: dict, rank: pd.Dat
         return missing
     t, fo, plain = f.table(con, p, rank, upcoming=d.isoformat(), last_only=True)
     m = np.hstack([v, np.column_stack([t[n][-1][live] for n in f.NAMES])])
-    a = np.array([w["full"].get(n, [0, 0, 0, 0]) for n in [*names, *("fact:" + n for n in f.NAMES)]], dtype=float)
+    every = [*names, *("fact:" + n for n in f.NAMES)]
+    a = np.array([w["full"].get(n, [0, 0, 0, 0]) for n in every], dtype=float)
     own = fo[-1][live][:, None]                                    # stocks with futures and options: own weights on top
-    parts = m * (a[:, 0] + own * a[:, 1])
+    parts, tree = m * (a[:, 0] + own * a[:, 1]), trees()
+    score, up = parts.sum(1), (m * (a[:, 2] + own * a[:, 3])).sum(1)
+    if tree:
+        if list(tree["names"]) != [*every, "has futures"]:
+            raise ValueError("the decision trees do not fit these inputs: retrain with `python -m tradelab brain-train`")
+        x, k = np.hstack([m, own]).astype("float32"), tree["scale"]                    # half weights, half trees, on the same scale
+        (s0, moved), (s1, _) = climb(tree, x, 0), climb(tree, x, 1)
+        score, up, parts = (score + k[0] * s0) / 2, (up + k[1] * s1) / 2, (parts + k[0] * moved[:, :-1]) / 2
     syms, facts = rank.columns[live], parts[:, len(names):]
     r = m[:, len(names):]                                          # [fact, share of the score, its rank (-0.5 lowest .. 0.5 highest), its value]
     why = {s: [[f.NAMES[j], round(float(facts[i, j]) * 100, 3), round(float(r[i, j]), 2), f.number(plain[f.NAMES[j]].get(s)) if f.NAMES[j] in plain else None]
                for j in np.argsort(-facts[i])[:12] if facts[i, j] > 0] for i, s in enumerate(syms)}
-    return parts.sum(1), (m * (a[:, 2] + own * a[:, 3])).sum(1), {"why": why, "missing": missing}
+    return score, up, {"why": why, "missing": missing}
 
 
 def futures_stocks(con: sqlite3.Connection, d: date) -> set[str]:
@@ -121,6 +154,16 @@ def futures_stocks(con: sqlite3.Connection, d: date) -> set[str]:
         return {r[0] for r in con.execute("SELECT symbol FROM fo_facts WHERE foi>0 AND date=(SELECT MAX(date) FROM fo_facts WHERE date<?)", (d.isoformat(),))}
     except sqlite3.OperationalError:                               # table not there yet
         return set()
+
+
+def refused(con: sqlite3.Connection, d: date) -> dict[str, str]:
+    """{stock: why} brokers would not let us sell short on d, by NSE's newest lists before d."""
+    from . import day_facts as f
+    try:
+        last = con.execute("SELECT MAX(date) FROM limits WHERE date<?", (d.isoformat(),)).fetchone()[0]
+        return dict(f.refused(con, last, last)[["symbol", "why"]].itertuples(index=False, name=None)) if last else {}
+    except (sqlite3.OperationalError, pd.errors.DatabaseError):    # tables not there yet
+        return {}
 
 
 def safest(ranked: list[str], futures: set[str], n: int) -> list[str]:
@@ -152,11 +195,11 @@ def pick(con: sqlite3.Connection, d: date, refresh: bool = False) -> dict:
         return {"error": f"only {len(p['close'])} sessions of prices, {MIN_WINDOW} needed"}
     live = (rank.iloc[-1] <= RANK_UNIVERSE).to_numpy()
     names, failed = list(w["weights"]), []
-    v = np.zeros((live.sum(), len(names)))
+    v = np.zeros((live.sum(), len(names)), "float32")
     for i, name in enumerate(names):
         try:
             x = compute(name, p).reindex(columns=rank.columns).iloc[-1].astype(float).replace([np.inf, -np.inf], np.nan)
-            v[:, i] = np.nan_to_num(x[live].rank(pct=True).to_numpy(dtype=float) - 0.5)       # no value = neutral
+            v[:, i] = np.nan_to_num(x[live].rank(pct=True).to_numpy("float32") - 0.5)         # no value = neutral; exactly as in the training
         except Exception as exc:  # noqa: BLE001
             failed.append(f"{name}: {exc!r}"[:120])
     used, nxt = len(names) - len(failed), w.get("next_day") or {}
@@ -169,9 +212,10 @@ def pick(con: sqlite3.Connection, d: date, refresh: bool = False) -> dict:
         score, up, extra = more[0], more[1], {"brain": "prices, futures and options, delivery and news", **more[2]}
     s = pd.Series(score, index=rank.columns[live])
     s = s[rank.iloc[-1][s.index] <= TRADE_UNIVERSE].sort_values(ascending=False)
-    futures = futures_stocks(con, d)
+    futures, no = futures_stocks(con, d), refused(con, d)
     out = {"day": d.isoformat(), "prices_to": last, "formulas": used, "failed": failed, "brain": extra["brain"], "missing": extra["missing"],
-           "picks": [[k, round(float(s[k]) * 100, 3)] for k in safest(list(s.index), futures, NAMES + SPARES)]}
+           "picks": [[k, round(float(s[k]) * 100, 3)] for k in safest([k for k in s.index if k not in no], futures, NAMES + SPARES)],
+           "refused": {k: no[k] for k in s.index[:NAMES] if k in no}}
     out["with_futures"] = [k for k, _ in out["picks"] if k in futures]
     if "why" in extra:
         out["facts"] = {k: extra["why"][k] for k, _ in out["picks"]}

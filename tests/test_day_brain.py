@@ -163,3 +163,31 @@ def test_strong_days_are_told_from_weak_ones():
     score, picked, yr = np.tile(power[:, None], (1, 4)), np.ones((n, 4), bool), np.where(np.arange(n) < 100, 2021, 2022)
     r = strength(score, picked, np.where(power > 1, 100.0, -50.0), yr)
     assert r["strong"] == {"days": 180, "avg_day": 100, "won_pct": 100} and r["weak"] == {"days": 120, "avg_day": -50, "won_pct": 0}
+
+
+def test_trees_fit_the_inputs_and_every_branch_ends():
+    from tradelab import day_facts as f
+    t, n = b.trees(), len(b.formula_names()) + len(f.NAMES) + 1
+    assert list(t["names"]) == [*b.formula_names(), *("fact:" + k for k in f.NAMES), "has futures"]
+    assert set(t["target"]) == {0, 1} and t["input"].max() < n and t["left"].max() < len(t["input"]) and (t["scale"] > 0).all()
+    x = np.random.default_rng(1).random((5, n)).astype("float32") - .5
+    for target in (0, 1):
+        score, moved = b.climb(t, x, target)
+        assert np.ptp(score) > 0 and np.allclose(moved.sum(1), score, atol=1e-6)                   # the reasons add up to the score
+
+
+def test_climbing_the_trees_gives_the_same_as_scikit_learn():
+    pytest.importorskip("sklearn")
+    from threadpoolctl import threadpool_limits
+
+    from tradelab import research_brain as r
+    rng = np.random.default_rng(0)
+    x = (rng.integers(0, 40, (8000, 6)) / 40 - .5).astype("float32")                               # many equal values, like ranks
+    y, z = x[:, 0] * x[:, 1] + .1 * rng.normal(size=8000), x[:, 2] + .1 * rng.normal(size=8000)
+    y[:50] = np.nan
+    with threadpool_limits(1):
+        models = [r.grow(x, y, (1, 2)), r.grow(x, z, (1,))]
+    t = r.as_arrays(models, list("abcdef"), [1.0, 1.0])
+    for i, group in enumerate(models):
+        want = np.mean([h.predict(x[:200]) - h._baseline_prediction.item() for h in group], 0)
+        assert np.allclose(b.climb(t, x[:200], i)[0], want, atol=1e-6)

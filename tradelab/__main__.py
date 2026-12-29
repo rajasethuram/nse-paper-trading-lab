@@ -56,7 +56,8 @@ def main() -> None:
     ap.add_argument("--sessions", help="cloud-day: day trades of these dates only, comma separated")
     ap.add_argument("--short", default="", help="paper-now, cloud-day: the day trades written down before the open, comma separated")
     ap.add_argument("--long", default="", help="paper-now: today's swing buys, comma separated")
-    ap.add_argument("--hold", default="", help="paper-now: stocks already held as SYMBOL:SHARES:YESTERDAY'S CLOSE, comma separated")
+    ap.add_argument("--hold", default="", help="paper-now: momentum stocks already held as SYMBOL:SHARES:YESTERDAY'S CLOSE, comma separated")
+    ap.add_argument("--hold-old", default="", help="paper-now: older swing trades still open, in the same form")
     ap.add_argument("--up", default="", help="paper-now, cloud-day: the UP calls, comma separated")
     ap.add_argument("--down", default="", help="paper-now, cloud-day: the DOWN calls, comma separated")
     ap.add_argument("--port", type=int, default=8765)
@@ -92,8 +93,8 @@ def main() -> None:
         print(f"(saved in {failover.key_file()}; type the same key on the phone during setup. Keep it secret.)")
     elif a.cmd == "paper-now":
         from . import live_day
-        hold = [(s, int(q), float(p)) for s, q, p in (x.split(":") for x in names(a.hold))]
-        print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None, hold, names(a.up), names(a.down)),
+        hold, old = ([(s, int(q), float(p)) for s, q, p in (x.split(":") for x in names(y))] for y in (a.hold, a.hold_old))
+        print(json.dumps(live_day.run(names(a.short), names(a.long), _d(a.date) if a.date else None, hold, names(a.up), names(a.down), old),
                          indent=1, default=str))
     elif a.cmd == "cloud-day":
         from . import cloud_day

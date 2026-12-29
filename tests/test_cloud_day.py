@@ -17,6 +17,7 @@ def lab(con, monkeypatch):
         con.executemany("INSERT INTO daily_bars(symbol,date,series,open,high,low,close,turnover) VALUES (?,?,'EQ',?,?,?,?,1e9)",
                         [(s, PREV, 100, 101, 99, 100), (s, D, 100, 105, 95, 98)])
     monkeypatch.setattr(c.news, "preopen", lambda key="FO": {})
+    monkeypatch.setattr(c.news, "overnight_filings", lambda since, until: [])
     monkeypatch.setattr(c, "previous_trading_day", lambda d: date.fromisoformat(PREV))
     monkeypatch.setattr(day_brain, "pick", lambda con, d, refresh=False: {"picks": [[s, 1.0] for s in names]})
     monkeypatch.setattr(c.day_facts, "prepare", lambda con, days, d: {})

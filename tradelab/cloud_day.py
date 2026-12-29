@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from . import day_brain, day_facts, engine, momentum_book, news, paper, why
 from .data import nse_chart, store
@@ -146,6 +146,16 @@ def score_calls(con: sqlite3.Connection, d: date, planned: dict | None = None) -
             "hits": {k: f"{sum(c['hit'] for c in out if c['call'] == k)}/{sum(c['call'] == k for c in out)}" for k in ("UP", "DOWN")}}
 
 
+def went_wrong(con: sqlite3.Connection, d: date, trades: list[dict], calls: list[dict]) -> dict:
+    """The losing day trades and the wrong calls of d, each with the most likely reason."""
+    since, until = (datetime.combine(x, time(15, 30)) for x in (previous_trading_day(d), d))
+    filed: dict[str, str] = {}
+    for x in news.overnight_filings(since, until):
+        if day_facts.kind_of(x["subject"], x["text"])[0] != "routine":
+            filed.setdefault(x["symbol"], x["subject"])
+    return why.wrong(con, d, [(t["symbol"], "SHORT") for t in trades if (t["net"] or 0) < 0] + [(c["symbol"], c["call"]) for c in calls if not c["hit"]], filed)
+
+
 def old_swing(con: sqlite3.Connection, rows: list[dict], d: date) -> list[dict]:
     """Finish the open swing trades by their own rules. rows: symbol, setup, qty, bought, entry, stop, target, plan."""
     for r in rows:
@@ -198,6 +208,9 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
             out["calls"].append(score_calls(con, d, {k: now_.get(k) or [] for k in ("up", "down")} if now_.get("up") or now_.get("down") else None))
         momentum_book.run(con, d)
         con.commit()
+    if out["day_trades"]:
+        last = out["day_trades"][-1]
+        out["wrong"] = went_wrong(con, date.fromisoformat(last["day"]), last["trades"], out["calls"][-1]["calls"])
     for b in ("main", "calm"):
         v = momentum_book.view(con, b)
         out["momentum"][b] = {"nav": v["nav"][-1] if v["nav"] else None, "holding": len(v["positions"]), "realised": v["realised"],
