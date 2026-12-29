@@ -46,6 +46,10 @@ on ₹1 lakh. The day brain itself changes only at the quarterly training.
 | 29 Dec 2026 | Swing: strength per risk | +2.4 and -3.8 | no |
 | 29 Dec 2026 | Swing: winners not cut back to equal money | -0.5 and +1.6 | only when more than a quarter too big |
 | 29 Dec 2026 | Swing: brake when Nifty is lower than a year ago | worse than the 200-day average | no |
+| 30 Dec 2026 | Day trades: at most 1 or 2 stocks of one industry | -₹5 and -₹4, -₹4 and +₹2 a day (2016 to 2019 and 2022 to 2026) | no |
+| 30 Dec 2026 | Day trades: never two stocks that move together (60-day correlation over 0.6 or 0.4) | +₹13 and -₹19, -₹57 and -₹48 a day | no |
+| 30 Dec 2026 | Day trades: never sell short the 20 or 50 stocks with the most strength of their own, or the 50 weakest | -₹29 to -₹113 a day, worse in both periods | no |
+| 30 Dec 2026 | Day trades: wait for the price that forms before the open, then choose again (best case: the real opening price is known) | +₹17 and -₹4 a day at best (t = 0.7), clearly worse when the opening jump counts more than the brain | no, choosing the evening before is enough |
 | 29 Dec 2026 | Day trades: less money in wild stocks | no better in both periods | no |
 | 29 Dec 2026 | Day trades: a stop-loss of its own for each stock | +₹26 to +₹44 a day (t = 2.2 at best) | no, 3% for all stays |
 | 29 Dec 2026 | Day trades: take the profit at 1 to 8% | none better | no |
