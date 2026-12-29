@@ -102,7 +102,7 @@ def reasons(con: sqlite3.Connection, d: date, symbols: list[str], most: int = 3,
         found, rest = (facts or {}).get(s) or [], prices[s].split("; ")
         first, rose = beyond_prices(found), [x for x in rest if x.startswith("rose ")]
         if rose and any(n == QUIET and r >= STANDS_OUT for n, _, r, _ in found):
-            first, rest = [re.sub("the day before$", "the day before without any company news", rose[0]), *first], [x for x in rest if x not in rose]
+            first, rest = [re.sub("the day before$", "the day before, but the company filed no news", rose[0]), *first], [x for x in rest if x not in rose]
         rest = [] if first and rest[:1] and rest[0].startswith(NOTHING) else rest[:max(most - len(first), 0 if first else 1)]
         text = "; ".join([*first[:most], *rest])
         out[s] = text[:1].upper() + text[1:]
