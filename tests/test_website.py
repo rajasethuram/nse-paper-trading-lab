@@ -227,8 +227,12 @@ def test_checks_find_a_fault(con, booked):
 def test_the_page_is_one_working_script():
     html = w.PAGE.read_text()
     code = re.search(r"<script>(.*)</script>", html, re.S)[1]
-    for tag in ("home", "days", "swing", "losses", "fixes", "tests"):
+    for tag in ("home", "market", "stocks", "days", "fixes"):
         assert f'href="#{tag}"' in html
+    pages = set(re.search(r"const VIEW = \{(.*?)\}", code)[1].replace("stocks: stocks_", "stocks").split(", "))
+    second = set(re.findall(r'\["([a-z]+)", "[A-Z]', re.search(r"const SUB = (.*)", code)[1]))
+    assert second <= pages and pages - second == {"home", "stocks", "stock"}                                                 # every page can be reached, and old links still work
+    assert set(re.findall(r'\["(\w+)", "[^"]*"\]', re.search(r"const SUB = (.*)", code)[1])) >= {"days", "swing", "losses", "fixes", "tests"}
     node = shutil.which("node")
     if node:
         r = subprocess.run([node, "--check", "-"], input=code, text=True, capture_output=True)

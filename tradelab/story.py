@@ -251,6 +251,7 @@ BUILT = [
     ["30 Dec", "An address and a server of its own", "The website stands on a free host now, locked: only the private link opens the figures. A free server does all daily jobs as soon as it has its key. From an empty folder it worked out exactly the same results."],
     ["30 Dec", "The phone may rest", "Since 28 December everything runs online. The phone's old jobs end by themselves with its next nightly update, so it no longer gets warm."],
     ["30 Dec", "One website for everything", "Every trading day with its trades, reasons, losses and lessons on one private page that always keeps its address. No more sheets."],
+    ["30 Dec", "The whole market on the website", "What goes up and down now, a map of the market, company news, what big traders bet on, a chart with plain words for every stock, and all trades in one list."],
     ["30 Dec", "The program checks its own repairs", "Every evening it asks the real books: right size, right price, does the money add up, is every loss explained, are the old rules off."],
     ["30 Dec", "Swing trades of 1 to 3 weeks?", "31 versions tested on 20 years: dips, breakouts, the strongest of the week. All made less than stocks held for about two months, most of them much less. Charges eat short trades."],
     ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],
@@ -258,6 +259,8 @@ BUILT = [
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
+    ["The new website did not have everything", "The local website had a market map, charts, company news, a stock search and a list of all trades. They were missing online.",
+     "All of them are online now: Market, Stocks and All trades. The server fills them itself.", "30 Dec"],
     ["Every day a new sheet", "Results stood in a sheet with many tabs, in a document and on a local page. Nobody could see what happened over the last days.",
      "One website with every day in it. The daily jobs fill it themselves, nothing is copied by hand.", "30 Dec"],
     ["₹10 lakh of swing money earned nothing", "The second half of the new swing book waits until January for its first stocks, and the brakes leave money unused too.",

@@ -47,6 +47,16 @@ def _clock(m: int) -> str:
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def path(rows: list[tuple], until: int) -> list[float]:
+    """The price at the open and then every five minutes until a minute of the day, for the picture of the day."""
+    out, last, i = [], rows[0][1] if rows else 0.0, 0
+    for m in range(555, until + 1, 5):
+        while i < len(rows) and rows[i][0] < m:
+            last, i = rows[i][4], i + 1
+        out.append(round(last, 2))
+    return out if rows else []
+
+
 def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: bool = False) -> dict:
     """One day trade: sold at the opening price, followed minute by minute."""
     b = _bars(symbol, d)
@@ -68,7 +78,7 @@ def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: b
     late = next((x[1] for x in b if x[0] >= 556), None)
     net = (sold - back) * qty - charges.round_trip(SHORT, sold, back, qty, "SHORT").total if qty else 0.0
     return {"symbol": symbol, "opening_price": o, "qty": qty, "sold": sold, "stop": stop, "price_0916": late, "status": status,
-            "price": back, "time": _clock(at), "net": round(net, 2)}
+            "price": back, "time": _clock(at), "net": round(net, 2), "path": path(b, at)}
 
 
 def swing(symbol: str, d: date, opening: float | None, money: float = SWING_EACH) -> dict:

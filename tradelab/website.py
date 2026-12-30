@@ -14,6 +14,7 @@ Paper trading only: nothing here places an order.
 """
 from __future__ import annotations
 
+import calendar
 import json
 import re
 import shutil
@@ -57,7 +58,7 @@ def save(data: dict) -> list[str]:
     """Write records.json (a line for each record) and index.html. The first save of a day keeps a copy of what stood there before."""
     chain(data)
     data["now"] |= {"updated": now().strftime("%Y-%m-%dT%H:%M"), "goal": GOAL, "test": TEST}
-    rows = [data["now"], *data["old"], *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built()]
+    rows = [data["now"], *data["old"], *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built(), *words()]
     f = file()
     if f.exists() and not (keep := f.with_name(f"before-{now():%Y-%m-%d}.json")).exists():
         shutil.copy(f, keep)
@@ -107,6 +108,12 @@ def repairs() -> list[dict]:
 
 def built() -> list[dict]:
     return [{"k": "built", "day": _day(r[0]), "what": r[1], "text": r[2]} for r in story.BUILT]
+
+
+def words() -> list[dict]:
+    """The plan, the general lessons and the short questions."""
+    return ([{"k": "plan", "state": a, "text": b} for a, b in story.PLAN] + [{"k": "lesson", "what": a, "why": b, "now": c} for a, b, c in story.LEARNED]
+            + [{"k": "quiz", **{x: q[x] for x in ("q", "options", "answer", "why")}} for q in story.QUIZ])
 
 
 def ideas() -> list[dict]:
@@ -208,7 +215,7 @@ def live(data: dict, d: date) -> dict:
     gain = got["swing_result"] + got["held_result"] + got["sold_result"]
     day |= {"state": "first" if d < now().date() or got["time"] >= "15:41" else "live", "seen": got["time"], "net": got["day_trades_net"], "nifty": got["nifty_from_open_pct"],
             "trades": [{"s": t["symbol"], "q": t.get("qty"), "open": t.get("opening_price"), "sold": t.get("sold"), "p0916": t.get("price_0916"), "back": t.get("price"),
-                        "at": t.get("time"), "how": HOW.get(t["status"], t["status"]), "net": t.get("net")} for t in got["day_trades"]],
+                        "at": t.get("time"), "how": HOW.get(t["status"], t["status"]), "net": t.get("net"), "path": t.get("path", [])} for t in got["day_trades"]],
             "swing": {"before": before, "gain": gain, "nav": before + gain}, "old_gain": got["old_swing_result"],
             "sold_old": [{"s": t["symbol"], "q": t["qty"], "px": t.get("sold")} for t in got["old_swing"] if "sold" in t]}
     if got.get("calls"):
@@ -287,6 +294,16 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     return day
 
 
+def paths(con: sqlite3.Connection, data: dict) -> None:
+    """The prices of each day trade every five minutes, for the picture of the day. NSE deletes them after about 20 days, so they are kept here."""
+    for ds, day in data["days"].items():
+        for t in (t for t in day.get("trades", []) if t.get("sold") and not t.get("path")):
+            first = calendar.timegm(date.fromisoformat(ds).timetuple())
+            rows = [((ts - first) // 60, o, 0, 0, c) for ts, o, c in con.execute("SELECT ts, open, close FROM intraday_bars WHERE symbol=? AND ts>=? AND ts<? ORDER BY ts", (t["s"], first + 33300, first + 55800))]
+            if rows:
+                t["path"] = live_day.path(rows, int(t["at"][:2]) * 60 + int(t["at"][3:5]))
+
+
 def _chart(con: sqlite3.Connection, day: dict) -> None:
     """The older chart calls: Rs 1 lakh each from the close before to this close, Rs 250 of costs."""
     for c in day["chart"]["calls"]:
@@ -362,6 +379,7 @@ def evening(con: sqlite3.Connection, data: dict, upto: date) -> dict:
             continue
         book(con, data, out)
         done.append(ds)
+        paths(con, data)
     chain(data)
     markets(con, data, done[-1] if done else "")
     if not done:

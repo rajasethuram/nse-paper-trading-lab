@@ -5,7 +5,7 @@
   python -m tradelab online-show [--date D] open the newest records of the website and print one day, tomorrow's plan and the server's starts
   python -m tradelab online-link            make the key if there is none, and show the owner's private link
 
-The code is public, the figures are not. They stand on the branch gh-pages in one locked file: records.bin is gzip inside AES-256-GCM. The key is the
+The code is public, the figures are not. They stand on the branch gh-pages in locked files (records.bin, and those of market_pages.py): gzip inside AES-256-GCM. The key is the
 repository's secret LAB_KEY (elsewhere: the file online.key next to the data). The owner's private link carries it behind the # sign, and a browser
 never sends that part to a server. The server's log is public too, so nothing about trades is ever printed: a fault goes into the locked records and
 stands on the website. Paper trading only: nothing here places an order.
@@ -21,13 +21,13 @@ import secrets
 import subprocess
 import time
 import traceback
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import cloud_day, config, engine, momentum_book, website
+from . import cloud_day, config, engine, market_pages, momentum_book, website
 from .data import store
 from .db import kv_get, kv_set, session
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -36,7 +36,9 @@ BRANCH, LOCKED, REF = "gh-pages", "records.bin", "refs/online/page"
 SITE = "https://rajasethuram.github.io/nse-paper-trading-lab/"
 ALWAYS = {".nojekyll": b"", "robots.txt": b"User-agent: *\nDisallow: /\n"}
 REPO = Path(__file__).resolve().parent.parent
-PRICES = {"announcements", "corp_actions", "daily_bars", "delivery", "fo_bars", "fo_facts", "fo_summary", "index_bars", "limits", "sectors"}    # NSE's public files
+PRICES = {"announcements", "big_deals", "corp_actions", "daily_bars", "delivery", "fii_dii", "fo_bars", "fo_facts", "fo_summary", "index_bars", "limits", "participant_oi", "sectors"}    # NSE's public files
+PAGES = re.compile(r"(?:records|market|stocks|bets|c-\d\d|before-[a-z]{3})\.bin|charts\.js")     # what stays on the branch when a start does not write it again
+CHARTS = website.HERE / "web" / "vendor" / "lightweight-charts.standalone.production.js"
 
 
 # ------------------------------------------------------------------ the lock
@@ -87,12 +89,14 @@ def fetch() -> tuple[str, bytes | None]:
 
 
 def publish(head: str, files: dict[str, bytes], words: str) -> bool:
-    """One commit on top of head. False: somebody else changed the page in between."""
-    rows = "".join(f"100644 blob {git('hash-object', '-w', '--stdin', data=b).stdout.decode().strip()}\t{name}\n" for name, b in sorted({**ALWAYS, **files}.items()))
-    tree = git("mktree", data=rows.encode()).stdout.decode().strip()
+    """The page's branch is always one single commit: a locked file changes completely each time, so older versions would only pile up.
+    Files that are not given stay as they are. False: somebody else changed the page in between."""
+    rows = {n: x.split()[2] for x, _, n in (r.partition("\t") for r in git("ls-tree", head).stdout.decode().splitlines()) if PAGES.fullmatch(n)}
+    rows |= {n: git("hash-object", "-w", "--stdin", data=b).stdout.decode().strip() for n, b in {**ALWAYS, **files}.items()}
+    tree = git("mktree", data="".join(f"100644 blob {h}\t{n}\n" for n, h in sorted(rows.items())).encode()).stdout.decode().strip()
     who = ["-c", "user.name=paper trading lab", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"] if os.environ.get("GITHUB_ACTIONS") else []
-    commit = git(*who, "commit-tree", tree, "-p", head, "-m", words).stdout.decode().strip()
-    return git("push", "-q", "origin", f"{commit}:refs/heads/{BRANCH}", check=False).returncode == 0
+    commit = git(*who, "commit-tree", tree, "-m", words).stdout.decode().strip()
+    return git("push", "-q", f"--force-with-lease=refs/heads/{BRANCH}:{head}", "origin", f"{commit}:refs/heads/{BRANCH}", check=False).returncode == 0
 
 
 # ------------------------------------------------------------------ what is due
@@ -129,6 +133,26 @@ def step(name: str, con, data: dict, t: datetime) -> str:
     return ""
 
 
+def market_side(con, data: dict, t: datetime, did: list[str]) -> tuple[list[str], str]:
+    """The pages about the whole market: files to publish, and what went wrong. They never stand in the way of the books."""
+    names, trouble = [], ""
+    try:
+        x = market_pages.live(t)
+        data["now"]["market"], trouble = market_pages.brief(x), x.get("missing", "")
+        names.append("market")
+    except Exception:  # noqa: BLE001
+        trouble = traceback.format_exc()[-1500:]
+    try:
+        if did != ["live"]:
+            names += market_pages.bets(con)
+            if (newest := market_pages.newest(con)) != data["now"].get("prices"):
+                names += market_pages.stocks(con)
+                data["now"]["prices"] = newest
+    except Exception:  # noqa: BLE001
+        trouble = trouble or traceback.format_exc()[-1500:]
+    return names, trouble
+
+
 def only_prices(con) -> None:
     """What the server keeps until its next start: NSE's public files, no trades and no decisions."""
     for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
@@ -151,7 +175,7 @@ def main(text_file: str | None = None) -> None:
         elif os.environ.get("GITHUB_ACTIONS"):                                             # never start a new history by accident
             print(f"The branch {BRANCH} has no {LOCKED}. Put the records there first: scripts/cloud.sh online")
             return
-        data, t, did, trouble = website.load(), now(), [], ""
+        data, t, did, trouble, names, files = website.load(), now(), [], "", [], {}
         with session() as con:
             momentum_book._ensure(con)
             before = (store.daily_dates(con) or [""])[-1]
@@ -168,6 +192,10 @@ def main(text_file: str | None = None) -> None:
                     trouble = trouble or fault
                 did.append(name)
                 print(f"{name}: {'a fault, see the website' if fault else 'done'}, {time.time() - start:.0f} seconds", flush=True)
+            if did and not text_file:
+                names, fault = market_side(con, data, t, did)
+                trouble = trouble or fault
+                print(f"the market pages: {'a fault, see the website' if fault else 'done'}", flush=True)
             data["now"]["decided"] = kv_get(con, "mom_decided") or data["now"].get("decided") or ""
             last = (store.daily_dates(con) or [""])[-1]
         if not did:
@@ -177,8 +205,13 @@ def main(text_file: str | None = None) -> None:
             at, where = t.strftime("%Y-%m-%dT%H:%M"), "GitHub" if os.environ.get("GITHUB_ACTIONS") else "Claude"
             starts = [x for x in (data["now"].get("server") or {}).get("starts", []) if x[0][:10] == at[:10]]
             data["now"]["server"] = {"at": at, "did": did, "trouble": trouble, "where": where, "starts": [*starts, [at, where, " + ".join(did)]]}
+        was = data["now"].get("updated") or ""
+        if blob and was and was[:10] < t.date().isoformat():                               # the first start of a day keeps the records of the day before
+            files[f"before-{date.fromisoformat(was[:10]):%a}.bin".lower()] = blob
         page, records = website.save(data)
-        if publish(head, {"index.html": Path(page).read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}, f"{', '.join(did)}, {t:%d %b %H:%M}"):
+        files |= {"index.html": Path(page).read_bytes(), "charts.js": CHARTS.read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}
+        files |= {f"{n}.bin": lock(market_pages.file(n).read_bytes(), k) for n in names}
+        if publish(head, files, f"{', '.join(did)}, {t:%d %b %H:%M}"):
             print("The website is updated.")
             break
         print("The website changed in between: once more.")

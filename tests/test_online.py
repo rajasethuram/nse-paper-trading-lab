@@ -9,7 +9,7 @@ from datetime import datetime
 import pytest
 
 pytest.importorskip("cryptography")
-from tradelab import engine, online as o, website as w  # noqa: E402
+from tradelab import engine, market_pages, online as o, website as w  # noqa: E402
 
 KEY = base64.urlsafe_b64encode(bytes(range(32))).decode().rstrip("=")
 DAY, NEXT = "2026-12-30", "2026-12-31"                                                      # a Wednesday and a Thursday
@@ -34,6 +34,13 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(o, "key", lambda: bytes(range(32)))
     monkeypatch.setattr(engine, "refresh_holidays", lambda: True)
     monkeypatch.setattr(o, "now", lambda: datetime(2026, 12, 30, 9, 21))
+    monkeypatch.setattr(w, "now", lambda: o.now())
+    monkeypatch.setattr(market_pages, "file", lambda name: tmp_path / f"{name}.json")
+    page = lambda *names: [market_pages.write(n, {"at": "MARKETDATA"}) for n in names]  # noqa: E731
+    monkeypatch.setattr(market_pages, "live", lambda t: page("market") and {"at": f"{t:%Y-%m-%dT%H:%M}", "open": True, "index": [["Nifty 50", 1.0, 2.0]], "count": [3, 4, 5]})
+    monkeypatch.setattr(market_pages, "bets", lambda con: page("bets"))
+    monkeypatch.setattr(market_pages, "newest", lambda con: "2026-12-29 2026-12-29")
+    monkeypatch.setattr(market_pages, "stocks", lambda con: page("stocks", "c-00", "c-31"))
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     return near
@@ -41,6 +48,13 @@ def server(tmp_path, monkeypatch):
 
 def records(server):
     return json.loads(o.unlock(o.fetch()[1], bytes(range(32))))
+
+
+def branch(server) -> dict[str, str]:
+    """The files that GitHub shows, with a sign for their content."""
+    o.fetch()
+    rows = subprocess.run(["git", "-C", str(server), "ls-tree", o.REF], capture_output=True, text=True).stdout.splitlines()
+    return {r.split("\t")[1]: r.split()[2] for r in rows}
 
 
 def test_only_the_key_opens_the_records():
@@ -90,11 +104,43 @@ def test_a_run_updates_the_locked_page_and_prints_nothing_private(server, monkey
     now = rows[0]
     assert rows[0]["k"] == "now" and now["server"]["did"] == ["live", "evening"] and "ZeroDivisionError" in now["server"]["trouble"]
     assert "SECRETCO" in json.dumps(rows) and "SECRETCO" not in said and "Zero" not in said and "live: done" in said and "evening: a fault" in said
-    page = subprocess.run(["git", "-C", str(server), "show", f"{o.REF}:index.html"], capture_output=True, text=True).stdout
-    o.fetch()
-    assert "SECRETCO" not in page
-    names = subprocess.run(["git", "-C", str(server), "ls-tree", "--name-only", o.REF], capture_output=True, text=True).stdout.split()
-    assert names == [".nojekyll", "index.html", "records.bin", "robots.txt"]
+    assert set(branch(server)) == {".nojekyll", "index.html", "robots.txt", "charts.js", "records.bin", "market.bin", "bets.bin", "stocks.bin", "c-00.bin", "c-31.bin"}
+    for name in branch(server):
+        text = subprocess.run(["git", "-C", str(server), "show", f"{o.REF}:{name}"], capture_output=True).stdout
+        assert b"SECRETCO" not in text and b"MARKETDATA" not in text, name
+
+
+def test_the_branch_is_one_commit_and_keeps_what_a_start_does_not_write(server, monkeypatch, capsys):
+    monkeypatch.setattr(w, "live", lambda data, d: w.day_of(data, d).update(net=5) or {})
+    monkeypatch.setattr(o, "due", lambda data, t: ["morning"])
+    monkeypatch.setattr(w, "morning", lambda con, data, d: {})
+    o.main()
+    first = branch(server)
+    assert {"stocks.bin", "c-31.bin", "bets.bin"} <= set(first) and not any(n.startswith("before") for n in first)
+    monkeypatch.setattr(o, "due", lambda data, t: ["live"])
+    o.main()
+    second = branch(server)
+    assert set(second) == set(first) and {n for n in first if first[n] != second[n]} == {"records.bin", "market.bin"}           # during the day only the two small files change
+    monkeypatch.setattr(o, "now", lambda: datetime(2026, 12, 31, 6, 11))
+    monkeypatch.setattr(o, "due", lambda data, t: ["morning"])
+    o.main()
+    third = branch(server)
+    assert third["before-wed.bin"] == second["records.bin"] and third["stocks.bin"] == first["stocks.bin"] and third["bets.bin"] != first["bets.bin"]
+    monkeypatch.setattr(market_pages, "newest", lambda con: "2026-12-30 2026-12-30")
+    o.main()
+    assert branch(server)["stocks.bin"] != first["stocks.bin"] and branch(server)["before-wed.bin"] == second["records.bin"]     # new prices, new figures
+    assert subprocess.run(["git", "-C", str(server), "rev-list", "--count", o.REF], capture_output=True, text=True).stdout.strip() == "1"
+    assert records(server)[0]["market"] == {"at": "2026-12-31T06:11", "open": True, "nifty": 1.0, "pct": 2.0, "up": 3, "down": 4}
+
+
+def test_a_fault_in_the_market_pages_never_stops_the_books(server, monkeypatch, capsys):
+    monkeypatch.setattr(o, "due", lambda data, t: ["evening"])
+    monkeypatch.setattr(w, "evening", lambda con, data, d: w.day_of(data, d).update(net=7) or {"booked": [DAY]})
+    monkeypatch.setattr(market_pages, "live", lambda t: 1 / 0)
+    o.main()
+    rows, said = records(server), capsys.readouterr().out
+    assert next(r for r in rows if r["k"] == "day")["net"] == 7 and "ZeroDivisionError" in rows[0]["server"]["trouble"] and "market" not in rows[0]
+    assert "the market pages: a fault" in said and "Zero" not in said and {"bets.bin", "stocks.bin"} <= set(branch(server)) and "market.bin" not in branch(server)
 
 
 def test_a_note_and_a_run_at_the_same_time_lose_nothing(server, monkeypatch, tmp_path, capsys):
@@ -162,11 +208,11 @@ def test_the_browser_opens_what_the_server_locked():
     if not node:
         pytest.skip("node is not here")
     html = w.PAGE.read_text()
-    code = html[html.index("async function records()"):html.index("function closed(e)")]
+    code = html[html.index("async function read(file)"):html.index("function closed(e)")]
     blob = base64.b64encode(o.lock('[{"k":"now","x":"₹1 lakh"}]'.encode(), bytes(range(32)))).decode()
     js = f"""const LOCKED = true, keep = {{get: () => null, set: () => {{}}}}; let key = null; const location = {{hash: "#k={KEY}"}};
       globalThis.fetch = async () => new Response(Buffer.from("{blob}", "base64"));
       {code}
-      records().then(r => {{ console.log(r[0].x); key = "A".repeat(43); location.hash = ""; return records(); }}).catch(e => console.log(e));"""
+      read("records").then(r => {{ console.log(r[0].x); key = "A".repeat(43); location.hash = ""; return read("records"); }}).catch(e => console.log(e));"""
     out = subprocess.run([node, "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
     assert out.stdout.split("\n")[:2] == ["₹1 lakh", "locked"], out.stderr
