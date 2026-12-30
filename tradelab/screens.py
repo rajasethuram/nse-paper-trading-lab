@@ -22,6 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import config
+from .db import kv_get, kv_set
 
 START, BRAIN = "2026-12-28", "intra_brain_short"
 BACK = {"fixed time": "flat_by", "3% stop-loss": "stop", "stop-loss": "stop", "time limit": "time", "its old rule is switched off": "rule_switched_off", "target reached": "target",
@@ -58,6 +59,7 @@ def older(con: sqlite3.Connection, records: list[dict], books: dict | None) -> N
         if name == "kv" or not con.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone():
             con.executemany(f"INSERT OR IGNORE INTO {name}({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", rows)
     known = {(r[0], r[1]) for r in con.execute("SELECT symbol, substr(entry_time,1,10) FROM trades")}
+    kv_set(con, "old_result_only", json.dumps([r["pnl"] for r in records if r["k"] == "old" and not r.get("buy") and r["state"] == "sold" and r.get("pnl") is not None]))
     for r in records:
         if r["k"] == "old" and r.get("buy") and (r["s"], r["bought"]) not in known:
             _trade(con, r["s"], r.get("setup") or "old", "swing", False, r["q"], r["bought"] + "T09:15:00", r["buy"], None if r["state"] == "open" else r["sold"] + "T09:15:00",
@@ -137,7 +139,6 @@ def news(con: sqlite3.Connection, market: dict, days: dict[str, dict]) -> None:
     for s, h in by.items():
         move = (market["s"].get(s) or [None, None])[1]
         _put(con, "morning_news", session_date=ds, symbol=s, score=max(-3, min(3, sum(x["tone"] for x in h))), mentions=len(h), tips="[]", headlines=json.dumps(h[:6]), filings="[]", gap_pct=None, ref_close=close.get(s), ret_pct=move)
-    from .db import kv_set
     kv_set(con, f"news_stats_{ds}", json.dumps({"headlines_read": len(market.get("news", [])), "articles_read": len(mine), "sources": ["NSE"], "filings_read": len(market.get("news", [])), "stocks": len(by)}))
 
 
@@ -290,6 +291,11 @@ def moment(con: sqlite3.Connection, api, market: dict, day: str | None, mine: li
     for q in ("", "?light=true"):
         if f"/api/book/intraday{q}" in out:
             out[f"/api/book/intraday{q}"]["account"]["running"] = live
+    extra = json.loads(kv_get(con, "old_result_only") or "[]")                         # an old trade of which only the result is known counts too
+    for x in (x["account"] for u, x in out.items() if extra and u.startswith("/api/book/swing") and "account" in x):
+        won = round((x["win_pct"] or 0) / 100 * x["trades"]) + sum(v > 0 for v in extra)
+        x |= {"equity": round(x["equity"] + sum(extra), 2), "cash_free": round(x["cash_free"] + sum(extra), 2), "net_total": round(x["net_total"] + sum(extra), 2), "trades": x["trades"] + len(extra)}
+        x["win_pct"] = round(won / x["trades"] * 100, 1)
     ask(out, "/api/replay-day", api.replay_day_view)
     for c in out.get("/api/calendar?book=intraday", []):
         ask(out, f"/api/book/intraday?day={c['d']}", api.book_view, "intraday", c["d"])

@@ -22,6 +22,7 @@ def trade(s, how="open", **kw):
 RECORDS = [{"k": "now"},
            {"k": "old", "s": "OLDCO", "q": 10, "bought": "2026-12-08", "buy": 50.0, "stop": 45.0, "target": 60.0, "state": "open", "px": 48.0, "sold": None, "why": "", "pnl": -25, "days": 15, "setup": "swing_rsi2_dip"},
            {"k": "old", "s": "NOPRICE", "q": 1, "bought": "2026-12-14", "buy": None, "state": "none"},
+           {"k": "old", "s": "RESULTONLY", "q": None, "bought": None, "buy": None, "state": "sold", "sold": "2026-12-17", "px": None, "pnl": -500},
            {"k": "past", "style": "day", "day": "2026-12-11", "at": "10:05", "s": "PASTCO", "short": False, "q": 5, "px": 10.0, "out": 11.0, "to": "2026-12-11T15:10", "net": 4.0, "why": "fixed time"},
            {"k": "day", "day": "2026-12-28", "state": "official", "trades": [{k: v for k, v in trade("FIRST", "fixed time", at="15:00").items() if k != "open"}], "calls": [{"s": "AAA", "c": "UP", "m": 1.2, "ok": 1}]},
            {"k": "day", "day": DAY, "state": "live", "trades": [trade("AAA"), trade("BBB", "3% stop-loss", back=103.0, net=-330.0, at="10:01")], "sold_old": [{"s": "OLDCO", "q": 10, "px": 47.0}],
@@ -59,6 +60,8 @@ def test_the_running_day_is_told_as_it_is_and_the_real_books_stay_untouched(lab)
     assert (t["AAA"]["exit_reason"], t["AAA"]["exit_price"], t["AAA"]["net_pnl"], t["AAA"]["direction"]) == ("now", 98.0, 170.0, "SHORT")
     assert t["BBB"]["exit_reason"] == "stop" and t["OLDCO"]["exit_reason"] == "rule_switched_off" and t["OLDCO"]["net_pnl"] == -35.0
     assert x["/api/book/intraday"]["account"]["running"] == 1 and {c["d"] for c in x["/api/calendar?book=intraday"]} == {"2026-12-11", "2026-12-28", DAY}
+    old = x["/api/book/swing?light=true"]["account"]
+    assert (old["trades"], old["equity"] - old["start"], old["win_pct"]) == (2, -535.0, 0.0)               # -35 and the trade of which only the result is known
     assert x["/api/live"]["market_open"] and x["/api/summary"]["updated"] == MARKET["at"] and not any("NOPRICE" in json.dumps(v) for v in x.values())
     assert x["/api/map?period=1d"] and x["/api/calls"] and x["/api/story"] and x["/api/news"] and x["/api/momentum-book"] is not None
     assert len(json.loads(files["minutes"])["AAA"]) == len(PATH)                                         # without NSE's minutes, the five-minute prices of the records
