@@ -156,7 +156,7 @@ function home() {
   const next = DAYS.filter(d => d.earned == null && d.plan && d.day > (last?.day || "")).at(0), calm = sum(d => d.swing.calm_gain || 0);
   const mk = NOW.market, on = next?.state === "live";
   $("main").innerHTML = (mk ? `<p class="mk"><a href="#market">${mk.open ? `The market at ${clock(mk.at)}` : `The market on ${short(mk.at.slice(0, 10))}`}</a>: Nifty ${pc(mk.pct)}, ${num(mk.up)} stocks up, ${num(mk.down)} down</p>` : "") +
-    (next ? `<section class="next"><h2>${on ? `Today so far: ${pm(next.net)}` : `Next: ${long(next.day)}`}</h2>${on ? `<p>Our four day trades at ${clock("0000-00-00T" + next.seen)}. The result comes at about 15:45.</p>${picture(next)}<ul class="rows">${next.trades.map(x => sold(x)).join("")}</ul>${next.swing ? `<p>Swing book today: ${pm(next.swing.gain)}. <a href="#day-${next.day}">The whole day</a></p>` : ""}` : planned(next)}</section>` : "") +
+    (next ? `<section class="next"><h2>${on ? `Today so far: ${pm(running(next))}` : `Next: ${long(next.day)}`}</h2>${on ? `<p>On ₹1 lakh, at the prices of ${clock("0000-00-00T" + next.seen)}. Half in day trades (${pm(next.net)}), half in the ₹20 lakh swing book (${pm(next.swing.gain)}). The result comes at about 15:45.</p><h3>Day trades: ${pm(next.net)}</h3>${picture(next)}<ul class="rows">${next.trades.map(x => sold(x)).join("")}</ul><h3>Swing book: ${pm(next.swing.gain)}</h3><p>${next.swing.by?.length ? `Most of it: ${list([...next.swing.by].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(x => `${name(x[0])} (${pm(x[1])})`))}. ` : ""}<a href="#day-${next.day}">The whole day, with reasons</a></p>` : planned(next)}</section>` : "") +
     `<h2>Every day at a glance</h2><table><thead><tr><th>Day</th><th class="n">Day trades</th><th class="n">Swing book</th><th class="n">On ₹1 lakh</th></tr></thead><tbody>${[...all].reverse().map(d =>
       `<tr class="go" data-go="day-${d.day}"><td><a href="#day-${d.day}">${short(d.day)}</a></td><td class="n">${pm(d.net)}</td><td class="n">${pm(d.swing.gain)}</td><td class="n">${pm(d.earned)}</td></tr>`).join("")}</tbody></table>
     <p class="mute">Tap a day to see its trades, reasons, losses and lessons.</p>
@@ -232,7 +232,7 @@ function brief(d) {
 function days(open) {
   const r = [...DAYS].reverse(), first = open || r.find(d => d.earned != null)?.day;
   $("hero").innerHTML = `<h1>Every day in one place</h1><p>${many(r.length, "day")}, the newest on top. Tap a day to open it. The big figure is its result on ₹1 lakh. Before 28 December it is that of the old swing trades sold that day.</p>`;
-  $("main").innerHTML = r.map(d => `<details class="day" id="day-${d.day}" ${d.day === first ? "open" : ""}><summary><b>${long(d.day)}</b><span class="r">${d.earned != null ? pm(d.earned) : d.state === "live" ? `<small>so far</small> ${pm(d.net)}` : d.sold_old && !d.plan ? pm(d.sold_old.reduce((a, x) => a + x.pnl, 0)) : ""}</span><span class="say">${brief(d)}</span></summary><div class="body">${day(d)}</div></details>`).join("");
+  $("main").innerHTML = r.map(d => `<details class="day" id="day-${d.day}" ${d.day === first ? "open" : ""}><summary><b>${long(d.day)}</b><span class="r">${d.earned != null ? pm(d.earned) : d.state === "live" ? `<small>so far</small> ${pm(running(d))}` : d.sold_old && !d.plan ? pm(d.sold_old.reduce((a, x) => a + x.pnl, 0)) : ""}</span><span class="say">${brief(d)}</span></summary><div class="body">${day(d)}</div></details>`).join("");
   if (open) $("day-" + open)?.scrollIntoView();
 }
 
@@ -496,6 +496,7 @@ function play(id) {
 
 // ---------------------------------------------------------------- the rules of the test, the plan, the words
 const cap = t => t[0].toUpperCase() + t.slice(1), tick = (ok, what, seen) => `<li class="tick">${ICON[ok ?? null]}<div><b>${esc(what)}</b><p>${seen}</p></div></li>`;
+const running = d => (done().at(-1)?.money || 1e5) * (d.net / 1e5 + d.swing.gain / d.swing.before) / 2;        // the open day, counted like a finished one: website.chain
 const closeOf = d => +(/Nifty 50 .*? to ([\d,]+)\./.exec(d.market || "") || [])[1]?.replace(/,/g, "") || null;
 function board() {                                                                    // how far each rule of the 6-month test is, from the days themselves
   const all = done(), first = all[0]; if (!first) return {day: "", swing: ""};
