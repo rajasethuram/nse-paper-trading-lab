@@ -481,6 +481,9 @@ def note(data: dict, x: dict) -> dict:
             rows = [r for r in day.get("loss", []) if r["s"] == s]
             for r in rows:
                 r[field] = t
+            for r in [r for r in day.get("calls") or [] if key == "why" and r["s"] == s and not r["ok"]]:
+                r["why"] = t
+                rows.append(r)
             unknown += [] if rows else [f"{key}: {s}"]
     return {"day": x["day"], "not_found": unknown}
 

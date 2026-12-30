@@ -249,3 +249,10 @@ def test_what_moved_the_swing_book_stays_only_with_closing_prices(con, data, bef
     w.book(con, data, evening())
     s = data["days"][D]["swing"]
     assert s["gain"] == 10_000 and s.get("by") == ([["BOTH", -300]] if kept else None)
+
+
+def test_a_better_reason_reaches_the_wrong_call(monkeypatch):
+    day = {"k": "day", "day": D, "calls": [{"s": "DIXON", "c": "UP", "ok": False, "why": "a meeting"}, {"s": "GOOD", "c": "UP", "ok": True, "why": ""}]}
+    monkeypatch.setattr(w, "day_of", lambda data, d: day)
+    out = w.note({"now": {}}, {"day": D, "why": {"DIXON": "It cancelled a joint venture", "GOOD": "x"}})
+    assert [c["why"] for c in day["calls"]] == ["It cancelled a joint venture", ""] and out["not_found"] == ["why: GOOD"]
