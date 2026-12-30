@@ -143,7 +143,7 @@ def market_side(con, data: dict, t: datetime, did: list[str]) -> tuple[list[str]
     except Exception:  # noqa: BLE001
         trouble = traceback.format_exc()[-1500:]
     try:
-        if did != ["live"]:
+        if did != ["live"] or not data["now"].get("prices"):                                  # during the day nothing of this changes
             names += market_pages.bets(con)
             if (newest := market_pages.newest(con)) != data["now"].get("prices"):
                 names += market_pages.stocks(con)

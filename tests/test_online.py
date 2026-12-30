@@ -112,10 +112,10 @@ def test_a_run_updates_the_locked_page_and_prints_nothing_private(server, monkey
 
 def test_the_branch_is_one_commit_and_keeps_what_a_start_does_not_write(server, monkeypatch, capsys):
     monkeypatch.setattr(w, "live", lambda data, d: w.day_of(data, d).update(net=5) or {})
-    monkeypatch.setattr(o, "due", lambda data, t: ["morning"])
+    monkeypatch.setattr(o, "due", lambda data, t: ["live"])
     monkeypatch.setattr(w, "morning", lambda con, data, d: {})
     o.main()
-    first = branch(server)
+    first = branch(server)                                                                                                    # the very first start fills every page, at any time of the day
     assert {"stocks.bin", "c-31.bin", "bets.bin"} <= set(first) and not any(n.startswith("before") for n in first)
     monkeypatch.setattr(o, "due", lambda data, t: ["live"])
     o.main()
