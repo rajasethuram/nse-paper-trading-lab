@@ -214,15 +214,15 @@ def _packed(g: pd.DataFrame, days: list[str]) -> list:
 # ------------------------------------------------------------------ what big traders do
 
 def _deals(con: sqlite3.Connection) -> list[list]:
-    """Who bought or sold for at least Rs 25 crore in single big deals on the newest day. Somebody who bought and sold the same is no news."""
+    """Who bought or sold for at least Rs 5 crore in single big deals on the newest day. Somebody who bought and sold about the same is no news."""
     try:
         big_players.deals(con)
         con.commit()
     except Exception:  # noqa: BLE001,S110  (the older ones stay)
         pass
     big_players.ensure(con)
-    rows = con.execute("SELECT date, symbol, client, SUM(CASE side WHEN 'BUY' THEN qty*price ELSE -qty*price END), AVG(price) FROM big_deals WHERE date=(SELECT MAX(date) FROM big_deals) GROUP BY date, symbol, client").fetchall()
-    return [[s, who.title(), round(money / 1e7), round(px, 2), d] for d, s, who, money, px in sorted(rows, key=lambda r: -abs(r[3])) if abs(money) >= 25e7][:20]
+    rows = con.execute("SELECT date, symbol, client, SUM(CASE side WHEN 'BUY' THEN qty*price ELSE -qty*price END), SUM(qty*price)/SUM(qty), SUM(qty*price) FROM big_deals WHERE date=(SELECT MAX(date) FROM big_deals) GROUP BY date, symbol, client").fetchall()
+    return [[s, who.title(), round(net / 1e7), round(px, 2), d] for d, s, who, net, px, money in sorted(rows, key=lambda r: -abs(r[3])) if abs(net) >= max(5e7, money * .6)][:15]
 
 
 GROUPS = {"FII": "Foreign funds", "DII": "Indian funds", "Pro": "Brokers' own money", "Client": "Private people"}

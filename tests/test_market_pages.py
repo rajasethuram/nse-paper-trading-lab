@@ -131,7 +131,7 @@ def test_what_big_traders_do(con, nse, monkeypatch):
     for part in ("deals", "participant_oi", "fii_dii"):
         monkeypatch.setattr(big_players, part, lambda *a: 0)
     con.executemany("INSERT INTO big_deals(date, symbol, client, side, qty, price, kind) VALUES ('2026-12-29',?,?,?,?,100,?)",
-                    [("AAA", "BIG FUND", "BUY", 5_000_000, "bulk"), ("AAA", "ROUND TRIP", "BUY", 9_000_000, "bulk"), ("AAA", "ROUND TRIP", "SELL", 9_000_000, "bulk"), ("BBB", "SMALL MAN", "SELL", 100, "bulk")])
+                    [("AAA", "BIG FUND", "BUY", 5_000_000, "bulk"), ("AAA", "ROUND TRIP", "BUY", 9_000_000, "bulk"), ("AAA", "ROUND TRIP", "SELL", 4_000_000, "bulk"), ("BBB", "SMALL MAN", "SELL", 100, "bulk")])
     con.execute("INSERT INTO daily_bars(symbol, date, series, close, prev_close) VALUES ('AAA', '2026-12-29', 'EQ', 102, 100)")
     con.executemany("INSERT INTO participant_oi(date, client, fut_idx_long, fut_idx_short) VALUES ('2026-12-29',?,?,?)", [("Client", 3, 1), ("FII", 1, 4), ("DII", 5, 5), ("Pro", 2, 2)])
     con.executemany("INSERT INTO fii_dii(date, category, buy, sell, net) VALUES ('2026-12-29',?,1,1,?)", [("FII/FPI", 4731.2), ("DII", -2094.4)])
