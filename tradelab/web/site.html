@@ -5,6 +5,7 @@
 <title>NSE paper trading</title>
 <meta name="claude:search" content="A trading diary for a paper-money test on the Indian stock market (NSE). It shows what one lakh rupees has become, every trading day with its trades, results and reasons, the swing stocks held now, where money was lost, what was repaired and checked, and every idea that was tested. Deep green and white, six tabs, made for a phone. Also: trading journal, trade log, results dashboard.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1513);--ink:light-dark(#14201d,#e8efeb);--mute:light-dark(#56655f,#a3b4ad);--line:light-dark(#dbe3de,#2a3733);--soft:light-dark(#f1f7e6,#17221e);--good:light-dark(#0a7145,#83d9a9);--bad:light-dark(#bf3a24,#ff8d79);--hero:light-dark(#00463c,#00352d);--lime:#e6f5c8;--coral:#ff6f59}
@@ -75,6 +76,7 @@ summary{cursor:pointer;list-style:none;min-height:44px}summary::-webkit-details-
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
 .chips button{border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 16px}
 .chips [aria-pressed=true]{background:var(--hero);color:#fff;border-color:var(--hero)}
+#open{display:flex;gap:8px;margin-top:12px}#open input{flex:1;font:inherit;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:#fff;color:#14201d}#open button{min-height:44px;padding:0 18px;border-radius:8px;background:#fff;color:#14201d;font-weight:600}
 .tick{display:grid;grid-template-columns:30px 1fr;gap:4px 8px}
 .tick svg{width:24px;height:24px;margin-top:1px}
 .tag{font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;background:var(--soft);white-space:nowrap}p.tag{white-space:normal;width:fit-content}
@@ -148,7 +150,7 @@ function home() {
 }
 function planned(d) {
   const p = d.plan || {}, t = p.trades || [], buy = (p.swing || []).filter(x => x.do === "buy"), sell = (p.swing || []).filter(x => x.do === "sell"), old = p.old || [];
-  const news = x => x.news && x.news !== "Nothing new" ? "News: " + esc(x.news) : "", cut = sell.filter(x => x.q < x.of && !FUND[x.s]), part = cut.length > 3 ? cut : [];
+  const news = x => x.news ? x.news !== "Nothing new" ? "News: " + esc(x.news) : "" : p.filed?.[x.s] ? "Told the exchange: " + esc([...new Set(p.filed[x.s])].join("; ")) : "", cut = sell.filter(x => x.q < x.of && !FUND[x.s]), part = cut.length > 3 ? cut : [];
   return (t.length ? `${p.at ? `<p class="mute">Written at ${esc(p.at)}${p.at < "06:30" ? ", checked again at about 7:00 with the news of the night" : ""}.</p>` : ""}<h3>Day trades: sell at the open, buy back the same day</h3><ul class="rows">${t.map(x => row(esc(x.s), "₹25,000", [esc(x.why), news(x), `Bought back by ${esc(x.out)}, or earlier at a 3% loss`])).join("")}</ul>
       ${p.strength?.won_pct ? `<p>The brain sees a ${esc(p.strength.day)} day. In the test years ${p.strength.won_pct} of 100 such days ended in profit, ${rs(p.strength.avg_day)} on average.</p>` : ""}
       ${Object.keys(p.refused || {}).length ? `<p>Left out, because no broker lets us sell them short today: ${Object.entries(p.refused).map(([s, w]) => `${esc(s)}, ${esc(w)}`).join("; ")}.</p>` : ""}`
@@ -248,7 +250,8 @@ const ICON = {true: '<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12
   false: '<svg viewBox="0 0 24 24" aria-label="Failed"><circle cx="12" cy="12" r="11" fill="var(--bad)"/><path d="M8 8l8 8M16 8l-8 8" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round"/></svg>',
   null: '<svg viewBox="0 0 24 24" aria-label="Not started yet"><circle cx="12" cy="12" r="10" fill="none" stroke="var(--mute)" stroke-width="2"/><path d="M12 6.5V12l3.6 2.4" fill="none" stroke="var(--mute)" stroke-width="2" stroke-linecap="round"/></svg>'};
 function fixes() {
-  const c = NOW.checks || [], n = c.filter(x => x.ok === true).length, bad = c.filter(x => x.ok === false).length, wait = c.length - n - bad, f = kind("fix");
+  const srv = NOW.server, JOB = {morning: "today's plan", tomorrow: "tomorrow's plan", live: "live prices", evening: "the official books"};
+  const c = [...(srv ? [{what: "Does the online server work by itself?", ok: !srv.trouble, seen: `Last time: ${short(srv.at.slice(0, 10))}, ${srv.at.slice(11, 16)}, ${list(srv.did.map(x => JOB[x] || x))}. ${srv.trouble ? "It met a fault: " + srv.trouble.trim().split("\n").at(-1) : "No fault."}`}] : []), ...(NOW.checks || [])], n = c.filter(x => x.ok === true).length, bad = c.filter(x => x.ok === false).length, wait = c.length - n - bad, f = kind("fix");
   $("hero").innerHTML = `<h1>${bad ? `${many(bad, "check")} failed` : `${n} checks passed, none failed`}</h1><p>Every evening the program checks its own repairs on the real books.${wait ? ` ${wait} more start with the next trades.` : ""}${NOW.checked ? ` Last time: ${short(NOW.checked.slice(0, 10))}, ${NOW.checked.slice(11, 16)}.` : ""}</p>`;
   $("main").innerHTML = `<h2>Is everything really fixed?</h2><ul class="rows">${[...c].sort((a, b) => (a.ok === false ? 0 : 1) - (b.ok === false ? 0 : 1)).map(x => `<li class="tick">${ICON[x.ok ?? null]}<div><b>${esc(x.what)}</b><p>${esc(x.seen)}</p></div></li>`).join("")}</ul>
     <h2>${many(f.length, "fault")} found and repaired</h2><ul class="rows">${f.sort((a, b) => (b.day || "").localeCompare(a.day || "")).map(x => row(esc(x.what), x.day ? `<span class="mute">${short(x.day)}</span>` : "", ["What was wrong: " + esc(x.was), "What we did: " + esc(x.now)])).join("")}</ul>`;
@@ -285,11 +288,36 @@ document.addEventListener("click", e => {
   else if (l) { lossOf = l.dataset.loss; show(true); }
   else if (i) { ideaOf = i.dataset.idea; show(true); }
 });
-fetch("records.json").then(r => r.ok ? r.json() : Promise.reject(r.status)).then(rows => {
-  R = rows; NOW = kind("now")[0] || {}; DAYS = kind("day"); OLD = kind("old");
-  $("when").textContent = NOW.updated ? `Updated ${short(NOW.updated.slice(0, 10))}, ${NOW.updated.slice(11, 16)}` : "";
-  show(true);
-}).catch(e => { $("hero").innerHTML = "<h1>The data did not load</h1><p>Please close the page and open it again.</p>"; console.error(e); });
+// The page on the free host holds the figures locked. Its key comes with the private link, behind the # sign: the browser keeps it and never sends it anywhere.
+const LOCKED = location.hostname.endsWith(".github.io"), keep = {get: () => { try { return localStorage.getItem("lab-key"); } catch { return null; } }, set: v => { try { localStorage.setItem("lab-key", v); } catch {} }};
+let key = null;
+async function records() {
+  if (!LOCKED) { const r = await fetch("records.json"); if (!r.ok) throw r.status; return r.json(); }
+  const h = /k=([\w-]{43})/.exec(location.hash);
+  key = h ? h[1] : key || keep.get();
+  if (!key) throw "locked";
+  const r = await fetch("records.bin", {cache: "no-store"}); if (!r.ok) throw r.status;
+  const b = new Uint8Array(await r.arrayBuffer()), raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "="), c => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: b.slice(0, 12)}, await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]), b.slice(12)).catch(() => { throw "locked"; });
+  keep.set(key);
+  return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+function closed(e) {
+  if (e !== "locked") { $("hero").innerHTML = "<h1>The data did not load</h1><p>Please close the page and open it again.</p>"; console.error(e); return; }
+  $("hero").innerHTML = `<h1>This page is locked</h1><p>Open your private link once on this device. Or paste it here:</p><form id="open"><input id="paste" aria-label="Private link" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Open</button></form>`;
+  $("open").onsubmit = ev => { ev.preventDefault(); const m = /([\w-]{43})\s*$/.exec($("paste").value); if (m) { key = m[1]; load(); } };
+}
+let loaded = 0;
+function load(again) {
+  return records().then(rows => {
+    loaded = Date.now(); if (again && rows[0].updated === NOW.updated) return;
+    R = rows; NOW = kind("now")[0] || {}; DAYS = kind("day"); OLD = kind("old");
+    $("when").textContent = NOW.updated ? `Updated ${short(NOW.updated.slice(0, 10))}, ${NOW.updated.slice(11, 16)}` : "";
+    show(true);
+  }).catch(e => again ? console.error(e) : closed(e));
+}
+load();
+document.addEventListener("visibilitychange", () => { if (LOCKED && loaded && !document.hidden && Date.now() - loaded > 120000) load(true); });      // back on the page: the newest figures
 }
 </script>
 </body>

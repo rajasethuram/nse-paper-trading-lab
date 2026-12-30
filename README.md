@@ -93,14 +93,16 @@ Uptrend = close > SMA200, SMA50 > SMA200, EMA20 > SMA50. Liquidity: price â‰¥ â‚
 
 ## Runners
 
-The Android phone is the main runner (it pulls `main` every night at 03:00 and re-installs its own schedule if
-`scripts/android/setup.sh` changed); the Mac is the backup (`failover`). The evening job runs on whichever device
-gets there first (Mac 19:00, phone 19:20) and only once a day. The website
-runs on the phone by itself, with nothing extra to install: open http://127.0.0.1:8765 in the phone's browser.
-Cron restarts it within 5 minutes if Android closes it. Next-day guesses, smart predictors and pair tests need
-libraries the phone does not have, so they run on the Mac only.
-Without either, `python -m tradelab cloud-run` runs the whole evening job in a fresh cloud session from a
-private store repository (`tradelab/cloud.py`); minute-by-minute day trading needs a machine awake all session.
+The paper test runs online, without a phone or a laptop. A free GitHub server starts `python -m tradelab online` at fixed times
+(`.github/workflows/lab.yml`); the program decides by the clock what is due: today's plan, live prices, the official books,
+tomorrow's plan. Every job may run twice, so a late start does no harm. Between two runs the server keeps NSE's public price files only.
+
+The website is the branch `gh-pages`, shown free by GitHub Pages. This repository is public, the figures are not: they stand in one
+locked file (`records.bin`, AES-256-GCM), and only the owner's private link opens it. The key is the repository's secret `LAB_KEY`.
+The server's log is public, so it names jobs and seconds, never trades.
+
+The same jobs run in a cloud session with `scripts/cloud.sh online`. The Android phone has retired: `scripts/android/setup.sh` now ends
+its old schedule by itself. The Mac's jobs (`scripts/launchd`) still work, but nothing depends on them.
 
 ## Data sources
 

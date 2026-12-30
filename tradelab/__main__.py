@@ -21,6 +21,7 @@
   cloud-day [--old F] [--sessions D,D]  the paper day worked out from NSE prices in an empty folder: no phone or laptop needed
   site-morning | site-live | site-evening [--date D]   fill the one website: plan before the open, live result, official books (see website.py)
   site-note --file F       texts for the website (news, reasons, lessons); site-build writes its two files again
+  online [--file F]        everything of the website that is due now, on the free server (see online.py); online-link shows the private link
   where-money [--date]     every result split into market, industry, stock, exit, slippage and charges, with news, insiders and business of the losers
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
@@ -41,9 +42,14 @@ import os
 import json
 from datetime import date
 
-from . import engine
-from .db import session
-from .market import is_trading_day, market_status, now
+from . import phone
+
+if __name__ == "__main__" and phone.retire():         # before the rest is loaded: the phone's old jobs end by themselves
+    raise SystemExit(0)
+
+from . import engine  # noqa: E402
+from .db import session  # noqa: E402
+from .market import is_trading_day, market_status, now  # noqa: E402
 
 
 def _d(s: str | None) -> date:
@@ -75,10 +81,6 @@ def main() -> None:
     a = ap.parse_args()
     names = lambda x: [s.strip().upper() for s in x.split(",") if s.strip()]  # noqa: E731
 
-    if a.cmd != "serve":
-        from . import failover
-        failover.phone_upkeep(a.port)           # phone only: current schedule, website running
-
     if a.cmd == "init":
         with session():
             pass
@@ -109,6 +111,12 @@ def main() -> None:
     elif a.cmd == "cloud-picks":
         from . import cloud_day
         cloud_day.main_picks(_d(a.date) if a.date else None)
+    elif a.cmd == "online":
+        from . import online
+        online.main(a.file)
+    elif a.cmd == "online-link":
+        from . import online
+        print(online.link())
     elif a.cmd.startswith("site-"):
         from . import website
         website.main(a.cmd[5:], _d(a.date) if a.date else None, a.file, names(a.skip))

@@ -156,14 +156,18 @@ def morning(con: sqlite3.Connection, data: dict, d: date, skip: list[str] | None
     markets(con, data, previous_trading_day(d).isoformat())
     if got.get("error"):
         return {"day": d.isoformat(), "error": got["error"], "plan": plan}
-    got["picks"] = [x for x in got["picks"] if x[0] not in (skip or [])]
-    st, at = got.get("strength") or {}, now().strftime("%H:%M")
+    out = sorted({*plan.get("skip", []), *(skip or [])})
+    got["picks"] = [x for x in got["picks"] if x[0] not in out]
+    st, at, read = got.get("strength") or {}, now().strftime("%H:%M"), {t["s"]: {"news": t["news"]} for t in plan.get("trades", []) if t.get("news")}
     plan |= {"at": at, "in_time": now().date() < d or now().date() == d and at < "09:00", "brain": got.get("brain"), "missing": got.get("missing") or {}, "refused": got.get("refused") or {},
-             "strength": st, "expected": st.get("avg_day"), "calls": got.get("calls") or {},
-             "trades": [{"s": s, "why": got["why"].get(s, ""), "out": "15:00" if s in got["with_futures"] else "15:10"} for s, _ in got["picks"][:day_brain.NAMES]]}
+             "strength": st, "expected": st.get("avg_day"), "calls": got.get("calls") or {}, **({"skip": out} if out else {}),
+             "trades": [{"s": s, "why": got["why"].get(s, ""), "out": "15:00" if s in got["with_futures"] else "15:10"} | read.get(s, {}) for s, _ in got["picks"][:day_brain.NAMES]]}
     names = [t["s"] for t in plan["trades"]] + [x["s"] for x in plan.get("swing", [])] + [x[0] for x in (day.get("start") or {}).get("held", []) + (day.get("start") or {}).get("old", [])]
     try:
         said = live_day.filings(names, d)
+        plan["filed"] = {}
+        for x in said:
+            plan["filed"].setdefault(x["symbol"], []).append(f"{x['subject']} ({x['time'][:2].lstrip('0')} {x['time'][3:6]}, {x['time'][12:17]})")
     except Exception as exc:  # noqa: BLE001
         said = f"could not be read: {exc!r}"
     return {"day": d.isoformat(), **plan, "spares": [s for s, _ in got["picks"][day_brain.NAMES:]], "filings": said}

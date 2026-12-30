@@ -1,0 +1,186 @@
+"""The paper test runs by itself on a free server of GitHub (.github/workflows/lab.yml): no phone, no laptop, no Claude.
+
+  python -m tradelab online                 do what is due now: the plan before the open, live prices, the official books, tomorrow's plan
+  python -m tradelab online --file X.json   add texts to the website (the same as site-note)
+  python -m tradelab online-link            make the key if there is none, and show the owner's private link
+
+The code is public, the figures are not. They stand on the branch gh-pages in one locked file: records.bin is gzip inside AES-256-GCM. The key is the
+repository's secret LAB_KEY (elsewhere: the file online.key next to the data). The owner's private link carries it behind the # sign, and a browser
+never sends that part to a server. The server's log is public too, so nothing about trades is ever printed: a fault goes into the locked records and
+stands on the website. Paper trading only: nothing here places an order.
+"""
+from __future__ import annotations
+
+import base64
+import gzip
+import json
+import os
+import re
+import secrets
+import subprocess
+import time
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from . import cloud_day, config, engine, momentum_book, website
+from .data import store
+from .db import kv_get, kv_set, session
+from .market import is_trading_day, next_trading_day, now, previous_trading_day
+
+BRANCH, LOCKED, REF = "gh-pages", "records.bin", "refs/online/page"
+SITE = "https://rajasethuram.github.io/nse-paper-trading-lab/"
+ALWAYS = {".nojekyll": b"", "robots.txt": b"User-agent: *\nDisallow: /\n"}
+REPO = Path(__file__).resolve().parent.parent
+PRICES = {"announcements", "corp_actions", "daily_bars", "delivery", "fo_bars", "fo_facts", "fo_summary", "index_bars", "limits", "sectors"}    # NSE's public files
+
+
+# ------------------------------------------------------------------ the lock
+
+def key() -> bytes | None:
+    """32 bytes, written as the 43 letters of the private link. The whole link is taken as well."""
+    f = config.ROOT / "online.key"
+    text = os.environ.get("LAB_KEY", "") or (f.read_text() if f.exists() else "")
+    if not text.strip():
+        return None
+    if not (m := re.search(r"(?:^|k=)([\w-]{43})$", text.strip())):
+        raise SystemExit("LAB_KEY is not complete: it has 43 letters, the end of the private link")
+    return base64.urlsafe_b64decode(m[1] + "=")
+
+
+def link() -> str:
+    f = config.ROOT / "online.key"
+    if key() is None:
+        f.write_text(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=") + "\n")
+        f.chmod(0o600)
+    return f"{SITE}#k={base64.urlsafe_b64encode(key()).decode().rstrip('=')}"
+
+
+def lock(plain: bytes, k: bytes) -> bytes:
+    iv = os.urandom(12)
+    return iv + AESGCM(k).encrypt(iv, gzip.compress(plain, 9, mtime=0), None)
+
+
+def unlock(blob: bytes, k: bytes) -> bytes:
+    try:
+        return gzip.decompress(AESGCM(k).decrypt(blob[:12], blob[12:], None))
+    except InvalidTag:
+        raise SystemExit("LAB_KEY does not open the records: it is not the key of the private link") from None
+
+
+# ------------------------------------------------------------------ the page's branch
+
+def git(*args: str, data: bytes | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(REPO), *args], input=data, capture_output=True, check=check)
+
+
+def fetch() -> tuple[str, bytes | None]:
+    """The newest state of the page: its commit and the locked records."""
+    git("fetch", "-q", "origin", f"+refs/heads/{BRANCH}:{REF}", *(["--depth=1"] if os.environ.get("GITHUB_ACTIONS") else []))
+    head = git("rev-parse", REF).stdout.decode().strip()
+    got = git("show", f"{head}:{LOCKED}", check=False)
+    return head, got.stdout if got.returncode == 0 else None
+
+
+def publish(head: str, files: dict[str, bytes], words: str) -> bool:
+    """One commit on top of head. False: somebody else changed the page in between."""
+    rows = "".join(f"100644 blob {git('hash-object', '-w', '--stdin', data=b).stdout.decode().strip()}\t{name}\n" for name, b in sorted({**ALWAYS, **files}.items()))
+    tree = git("mktree", data=rows.encode()).stdout.decode().strip()
+    who = ["-c", "user.name=paper trading lab", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"] if os.environ.get("GITHUB_ACTIONS") else []
+    commit = git(*who, "commit-tree", tree, "-p", head, "-m", words).stdout.decode().strip()
+    return git("push", "-q", "origin", f"{commit}:refs/heads/{BRANCH}", check=False).returncode == 0
+
+
+# ------------------------------------------------------------------ what is due
+
+def due(data: dict, t: datetime) -> list[str]:
+    """The jobs of this moment. Each may run any number of times, so a late or a missed start of the server does no harm."""
+    d, clock, days = t.date(), t.strftime("%H:%M"), data["days"]
+    official = lambda x: (days.get(x.isoformat()) or {}).get("state") == "official"  # noqa: E731
+    open_day = is_trading_day(d)
+    if open_day and "09:00" <= clock < cloud_day.PUBLISHED:
+        return ["live"] if clock >= "09:16" else []
+    last = d if open_day and clock >= cloud_day.PUBLISHED else previous_trading_day(d)
+    out = [] if official(last) else ["evening"]
+    if open_day and clock < "09:00":
+        return [*out, "morning"]
+    plan = (days.get(next_trading_day(last).isoformat()) or {}).get("plan") or {}
+    return out + ([] if plan.get("trades") and not plan.get("missing") else ["tomorrow"])          # NSE's futures and options come later in the evening
+
+
+def step(name: str, con, data: dict, t: datetime) -> str:
+    """One job. Returns what went wrong, or an empty text. A file NSE has not published yet is no fault: the next start looks again."""
+    d = t.date()
+    try:
+        if name == "live":
+            return website.live(data, d).get("error", "")
+        if name == "evening":
+            website.evening(con, data, d if is_trading_day(d) and t.strftime("%H:%M") >= cloud_day.PUBLISHED else previous_trading_day(d))
+        elif name == "morning":
+            return website.morning(con, data, d).get("error", "")
+        else:
+            website.morning(con, data, next_trading_day(d))
+    except Exception:  # noqa: BLE001
+        return traceback.format_exc()[-1500:]
+    return ""
+
+
+def only_prices(con) -> None:
+    """What the server keeps until its next start: NSE's public files, no trades and no decisions."""
+    for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+        if table not in PRICES:
+            con.execute(f"DELETE FROM {table}")
+    con.commit()
+    con.execute("VACUUM")
+
+
+def main(text_file: str | None = None) -> None:
+    k = key()
+    if k is None:
+        print("No key yet. The owner adds it once: Settings, Secrets and variables, Actions, New repository secret, name LAB_KEY.")
+        return
+    engine.refresh_holidays()
+    for _ in range(4):
+        head, blob = fetch()
+        if blob:
+            website.file().write_bytes(unlock(blob, k))
+        elif os.environ.get("GITHUB_ACTIONS"):                                             # never start a new history by accident
+            print(f"The branch {BRANCH} has no {LOCKED}. Put the records there first: scripts/cloud.sh online")
+            return
+        data, t, did, trouble = website.load(), now(), [], ""
+        with session() as con:
+            momentum_book._ensure(con)
+            before = (store.daily_dates(con) or [""])[-1]
+            if data["now"].get("decided"):
+                kv_set(con, "mom_decided", data["now"]["decided"])                     # past decisions belong to the records, prices to the database
+                con.commit()
+            for name in ["note"] if text_file else due(data, t):
+                start, fault = time.time(), ""
+                if name == "note":
+                    x = json.loads(Path(text_file).read_text())
+                    website.note(data, x) if isinstance(x, dict) else [website.note(data, y) for y in x]
+                else:
+                    fault = step(name, con, data, t)
+                    trouble = trouble or fault
+                did.append(name)
+                print(f"{name}: {'a fault, see the website' if fault else 'done'}, {time.time() - start:.0f} seconds", flush=True)
+            data["now"]["decided"] = kv_get(con, "mom_decided") or data["now"].get("decided") or ""
+            last = (store.daily_dates(con) or [""])[-1]
+        if not did:
+            print("Nothing is due now.")
+            return
+        if did != ["note"]:
+            data["now"]["server"] = {"at": t.strftime("%Y-%m-%dT%H:%M"), "did": did, "trouble": trouble, "where": "GitHub" if os.environ.get("GITHUB_ACTIONS") else "Claude"}
+        page, records = website.save(data)
+        if publish(head, {"index.html": Path(page).read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}, f"{', '.join(did)}, {t:%d %b %H:%M}"):
+            print("The website is updated.")
+            break
+        print("The website changed in between: once more.")
+    if last != before and os.environ.get("GITHUB_OUTPUT"):
+        with session() as con:
+            only_prices(con)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+            fh.write(f"prices={last}\n")

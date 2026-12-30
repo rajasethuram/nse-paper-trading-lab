@@ -1,0 +1,49 @@
+name: Paper trading lab
+# Runs the paper test by itself: today's plan, live prices, the official books, tomorrow's plan. It decides by the clock what is due
+# (tradelab/online.py), and every job may run twice, so a late or a missed start does no harm. The figures leave this server locked.
+on:
+  schedule:                              # UTC; India is 5 hours 30 minutes ahead
+    - cron: "41 0 * * 1-5"               # 06:11           today's plan
+    - cron: "11,41 1-2 * * 1-5"          # 06:41 to 08:11  the plan again, with the news of the night
+    - cron: "51 3 * * 1-5"               # 09:21           live prices
+    - cron: "21,51 4-9 * * 1-5"          # 09:51 to 15:21  live prices
+    - cron: "13,27 10 * * 1-5"           # 15:43, 15:57    first result after the close
+    - cron: "11,41 11 * * 1-5"           # 16:41, 17:11    the official books
+    - cron: "17 12-16 * * 1-5"           # 17:47 to 21:47  late files, tomorrow's plan
+  workflow_dispatch:
+concurrency:
+  group: lab                             # never two at the same time
+permissions:
+  contents: write                        # only to update the page's branch gh-pages
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TRADELAB_ROOT: /home/runner/lab
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-online.txt
+      - run: pip install -q -r requirements-online.txt && mkdir -p $TRADELAB_ROOT/config && cp config/settings.toml $TRADELAB_ROOT/config/
+      - uses: actions/cache/restore@v4   # NSE's public price files of the last run, no trades
+        with:
+          path: |
+            /home/runner/lab/data/tradelab.sqlite
+            /home/runner/lab/data/cache/holidays.json
+          key: prices-none
+          restore-keys: prices-
+      - id: lab
+        run: python -W ignore -m tradelab online
+        env:
+          LAB_KEY: ${{ secrets.LAB_KEY }}
+      - if: steps.lab.outputs.prices
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /home/runner/lab/data/tradelab.sqlite
+            /home/runner/lab/data/cache/holidays.json
+          key: prices-${{ steps.lab.outputs.prices }}

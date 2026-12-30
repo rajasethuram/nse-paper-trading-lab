@@ -298,57 +298,6 @@ def notify(title: str, text: str) -> None:
         pass
 
 
-# ------------------------------------------------------------------ phone schedule
-
-def refresh_phone_schedule() -> str:
-    """On the phone (Termux): re-install the cron schedule when scripts/android/setup.sh changed in a code update,
-    so new jobs reach the phone without anyone typing a command. Does nothing on other machines."""
-    import hashlib
-    prefix = os.environ.get("PREFIX", "")
-    script = Path(__file__).resolve().parent.parent / "scripts" / "android" / "setup.sh"
-    if "com.termux" not in prefix or not script.exists() or not shutil.which("crontab"):
-        return "not a phone"
-    h = hashlib.sha256(script.read_bytes() + (script.parent / "boot.sh").read_bytes()).hexdigest()
-    mark = Path.home() / ".tradelab" / "cron.hash"
-    if mark.exists() and mark.read_text().strip() == h:
-        return "schedule up to date"
-    r = subprocess.run(["bash", str(script), "cron"], capture_output=True, text=True, timeout=120)
-    if r.returncode == 0:
-        mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.write_text(h)
-        return "schedule updated"
-    return "schedule update failed: " + r.stderr.strip()[:200]
-
-
-def phone_upkeep(port: int = 8765) -> None:
-    """Called at the start of every command. On the phone, keeps the schedule current and the website running,
-    so nobody has to type anything there. Never stops the command itself."""
-    if "com.termux" not in os.environ.get("PREFIX", ""):
-        return
-    try:
-        refresh_phone_schedule()
-        ensure_web(port)
-    except Exception as exc:  # noqa: BLE001
-        print(f"phone upkeep skipped: {exc!r}")
-
-
-def ensure_web(port: int = 8765) -> bool:
-    """Start the website in the background if nothing answers on its port. True = started."""
-    import socket
-    import sys
-    try:
-        socket.create_connection(("127.0.0.1", port), timeout=2).close()
-        return False
-    except OSError:
-        pass
-    root = Path(__file__).resolve().parent.parent
-    (root / "logs").mkdir(exist_ok=True)
-    with open(root / "logs" / "web.log", "a") as f:
-        subprocess.Popen([sys.executable, "-m", "tradelab", "serve", "--port", str(port)], cwd=root,
-                         stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True)
-    return True
-
-
 # ------------------------------------------------------------------ runner
 
 def run(role: str | None = None, d: date | None = None) -> str:

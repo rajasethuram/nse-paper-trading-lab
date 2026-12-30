@@ -59,11 +59,9 @@ def test_quiz_answers_exist():
 
 
 def test_status_command_runs(con, monkeypatch, capsys):
-    """The phone's 03:00 update line ends with this command."""
     import contextlib
-    from tradelab import __main__ as cli, failover
+    from tradelab import __main__ as cli
     monkeypatch.setattr(cli, "session", lambda: contextlib.nullcontext(con))
-    monkeypatch.setattr(failover, "phone_upkeep", lambda port: None)
     monkeypatch.setattr("sys.argv", ["tradelab", "status"])
     cli.main()
     assert '"market"' in capsys.readouterr().out

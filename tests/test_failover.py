@@ -1,8 +1,16 @@
+import os
+import re
 import subprocess
+import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-from tradelab import failover
+import pytest
+
+from tradelab import failover, phone as old_phone
 from tradelab.market import IST
+
+REPO = Path(__file__).resolve().parent.parent
 
 
 def test_decide_standby_only_when_other_is_fresh():
@@ -80,18 +88,48 @@ def test_momentum_book_syncs_and_sold_names_disappear(tmp_path, monkeypatch, con
     other.close()
 
 
-def test_phone_schedule_reinstalls_only_when_setup_changes(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(failover.shutil, "which", lambda x: "/bin/" + x)
-    monkeypatch.setattr(failover.subprocess, "run",
-                        lambda *a, **k: calls.append(a[0]) or subprocess.CompletedProcess(a[0], 0, "", ""))
-    assert failover.refresh_phone_schedule() == "schedule updated"
-    assert calls[0][-1] == "cron"
-    assert failover.refresh_phone_schedule() == "schedule up to date" and len(calls) == 1
+@pytest.fixture()
+def phone(tmp_path):
+    """A Termux phone that still carries the old jobs. Its commands only write down that they were called."""
+    tools, home = tmp_path / "bin", tmp_path / "home"
+    tools.mkdir()
+    (home / ".termux" / "boot").mkdir(parents=True)
+    (home / ".termux" / "boot" / "start-tradelab").write_text("termux-wake-lock")
+    for name in ("crontab", "sv", "sv-disable", "pkill", "termux-wake-unlock", "termux-notification"):
+        (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{tmp_path}/called"\n')
+        (tools / name).chmod(0o755)
+    env = os.environ | {"PREFIX": "/data/data/com.termux/files/usr", "HOME": str(home), "PATH": f"{tools}:{os.environ['PATH']}"}
+    return tmp_path, env
+
+
+@pytest.mark.parametrize("command", [["status"], ["serve", "--port", "8765"], ["failover", "--role", "phone"], ["news"]])
+def test_every_old_job_of_the_phone_ends_all_of_them(phone, command):
+    where, env = phone
+    out = subprocess.run([sys.executable, "-m", "tradelab", *command], cwd=REPO, env=env, capture_output=True, text=True, timeout=60)
+    called = (where / "called").read_text()
+    assert out.returncode == 0 and "runs online now" in out.stdout, out.stderr
+    for part in ("crontab -r", "sv-disable crond", "sv down crond", "pkill -x crond", "termux-wake-unlock", "termux-notification --title"):
+        assert part in called
+    assert not (where / "home" / ".termux" / "boot" / "start-tradelab").exists()
+    rule = re.search(r"pkill -f (.+)", called)[1]
+    assert called.strip().endswith(rule)                                                                       # last: it may end the command that asked for it
+    for old, hit in (("python -m tradelab serve --port 8765", True), ("/data/usr/bin/python3 -m tradelab failover --role phone", True),
+                     ("bash /home/tradelab/scripts/android/setup.sh cron", False), ("/bin/sh -c pgrep python -m tradelab serve", False)):
+        assert bool(re.search(rule, old)) == hit
+
+
+def test_other_computers_are_left_alone(monkeypatch):
     monkeypatch.setenv("PREFIX", "/usr")
-    assert failover.refresh_phone_schedule() == "not a phone"
+    monkeypatch.setattr(old_phone.subprocess, "run", lambda *a, **k: 1 / 0)
+    assert old_phone.retire() is False
+
+
+def test_the_switch_off_needs_no_library():
+    """An old phone may lack what the rest needs: up to the switch-off only Python's own library is loaded."""
+    code = "import sys; sys.modules.update(dict.fromkeys(('httpx', 'pandas', 'numpy'))); import tradelab.phone; print('ok')"
+    assert subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True).stdout == "ok\n"
+    main = (REPO / "tradelab" / "__main__.py").read_text()
+    assert main.index("phone.retire()") < main.index("from . import engine")
 
 
 def test_eod_runs_once_per_day_across_devices(con, monkeypatch, capsys):
@@ -111,17 +149,3 @@ def test_eod_runs_once_per_day_across_devices(con, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["tradelab", "eod", "--date", "2026-12-24", "--force"])
     cli.main()
     assert len(ran) == 1
-
-
-def test_restart_checks_do_not_find_their_own_shell():
-    """`pgrep -f "tradelab failover"` inside cron's `sh -c '...'` matches that very shell: nothing ever restarted."""
-    import re
-    from pathlib import Path
-    text = (Path(failover.__file__).parent.parent / "scripts" / "android" / "setup.sh").read_text()
-    jobs = [ln.split(" ", 5)[5] for ln in text.splitlines() if re.match(r"^\*/5 ", ln)]
-    assert len(jobs) == 2
-    for job in jobs:
-        pat = re.search(r'pgrep -f "([^"]+)"', job).group(1)
-        cmd = "failover --role phone" if "failover" in pat else "serve --port 8765"
-        assert not re.search(pat, "/bin/sh -c " + job)
-        assert re.search(pat, "python -m tradelab " + cmd)

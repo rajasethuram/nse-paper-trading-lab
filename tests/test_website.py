@@ -137,6 +137,12 @@ def test_the_morning_writes_the_plan_and_keeps_the_swing_orders(con, data, monke
     assert [t["s"] for t in plan["trades"]] == list("PQRS")[:day_brain.NAMES] and [t["out"] for t in plan["trades"]] == ["15:00", "15:00", "15:10", "15:10"]
     assert plan["expected"] == 335 and len(plan["swing"]) == 4 and got["spares"] == ["T", "U"] and set("PQRS") | {"AAA", "CCC", "OLDY"} <= set(seen)
     assert w.morning(con, data, date.fromisoformat(D), ["Q"])["spares"] == ["U"] and [t["s"] for t in data["days"][D]["plan"]["trades"]] == list("PRST")        # Q is suspended today
+    w.note(data, {"day": D, "news": {"R": "a big order"}})
+    monkeypatch.setattr(live_day, "filings", lambda names, d: [{"symbol": "P", "time": "29-Dec-2026 18:41:07", "subject": "Trading Window", "text": ""}, {"symbol": "P", "time": "30-Dec-2026 07:05:00", "subject": "Press Release", "text": ""}])
+    w.morning(con, data, date.fromisoformat(D))                                                                               # written again by the next start of the server
+    plan = data["days"][D]["plan"]
+    assert [t["s"] for t in plan["trades"]] == list("PRST") and plan["trades"][1]["news"] == "a big order" and plan["skip"] == ["Q"]
+    assert plan["filed"] == {"P": ["Trading Window (29 Dec, 18:41)", "Press Release (30 Dec, 07:05)"]}
     monkeypatch.setattr(cloud_day, "picks", lambda con, d: {"error": "NSE has not published it"})
     assert w.morning(con, data, date.fromisoformat(D))["error"] and data["days"][D]["plan"]["expected"] == 335                  # a failure takes nothing away
 

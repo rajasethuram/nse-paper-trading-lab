@@ -1,0 +1,5 @@
+# What the free server installs (.github/workflows/lab.yml). Fixed versions: a new release changes nothing by itself.
+cryptography==51.0.1
+httpx==0.29.0
+numpy==2.6.0
+pandas==3.1.2

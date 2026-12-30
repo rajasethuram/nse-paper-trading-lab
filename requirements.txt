@@ -7,3 +7,4 @@ uvicorn==0.55.0
 websockets==17.4
 scikit-learn==1.9.1
 statsmodels==0.15.0
+cryptography==51.0.1
