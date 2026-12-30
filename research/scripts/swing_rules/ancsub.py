@@ -1,0 +1,5 @@
+import os,sys,json; S=__import__("os").environ["LAB_TESTS"]+""; sys.path.insert(0,"/home/user/nse-paper-trading-lab"); from datetime import date,timedelta; from tradelab.data.nse_http import shared; from tradelab.data import corp_actions as ca; out=[]; d=date(2005,12,1)
+while d<date(2015,8,1):
+    n=(d+timedelta(days=32)).replace(day=1); r=shared().get(ca.URL.format(frm=f"{d:%d-%m-%Y}",to=f"{n-timedelta(days=1):%d-%m-%Y}"),api=True,headers={"Referer":"https://www.nseindia.com/companies-listing/corporate-filings-actions"}); j=r.json() if r.status_code==200 else []; out+=[(x["symbol"],x.get("exDate"),x.get("subject",""),x.get("faceVal")) for x in j]; d=n
+json.dump(out,open(S+"/labanc/actions.json","w")); import re,collections
+p=[x for x in out if re.search("split|bonus|sub-div|subdiv|consolid|fv |face val|demerg|scheme|capital red|bon ",x[2].lower())]; bad=[x for x in p if not ca.factor(x[2])]; print(len(out),"actions",len(p),"with a new share count",len(bad),"not read"); print(collections.Counter(re.sub(r"[\d.]+","#",x[2].lower())[:60] for x in bad).most_common(45))

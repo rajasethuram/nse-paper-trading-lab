@@ -1,0 +1,2 @@
+# Are the old pages (2016-18) read correctly? Coverage of each fact by filing year and form, and examples.
+import sys; sys.path.insert(0,__import__("os").environ["LAB_TESTS"]+"/swhy"); import fund,pandas as pd; t=fund.table(); t["y"]=t.when.dt.year; print(t.groupby(["y","old","cons"]).size().unstack([1,2]).fillna(0).astype(int)); c=["sales","income","interest","dep","pbt","pbx","profit","shares","face","eps"]; c=[x for x in c if x in t]; print((t.groupby(["y","old"])[c].agg(lambda x:x.notna().mean()*100)).round(0).astype(int))
