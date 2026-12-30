@@ -248,6 +248,7 @@ BUILT = [
     ["30 Dec", "A quarter in gold", "In a crash all stocks fall together, gold does not. In the 20-year test the worst fall was 31% instead of 44%, and 79 of 100 half-years ended in profit instead of 69, for almost the same gain. It is an insurance: in good years it costs a little."],
     ["30 Dec", "Unused money earns interest", "Swing money that is not in stocks waits in an overnight fund, which pays about 5% a year. Better in 20 of 20 years."],
     ["30 Dec", "Everything old moved in", "The older chart calls with reason, price and result, the notes and the market of each day now stand in their day here. The old document and the old sheet are not needed any more."],
+    ["30 Dec", "An address and a server of its own", "The website stands on a free host now, locked: only the private link opens the figures. A free server does all daily jobs as soon as it has its key. From an empty folder it worked out exactly the same results."],
     ["30 Dec", "The phone may rest", "Since 28 December everything runs online. The phone's old jobs end by themselves with its next nightly update, so it no longer gets warm."],
     ["30 Dec", "One website for everything", "Every trading day with its trades, reasons, losses and lessons on one private page that always keeps its address. No more sheets."],
     ["30 Dec", "The program checks its own repairs", "Every evening it asks the real books: right size, right price, does the money add up, is every loss explained, are the old rules off."],
