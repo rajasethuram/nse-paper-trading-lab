@@ -207,6 +207,7 @@ def main(text_file: str | None = None) -> None:
                 did.append(name)
                 print(f"{name}: {'a fault, see the website' if fault else 'done'}, {time.time() - start:.0f} seconds", flush=True)
             if did and not text_file:
+                website.paths(con, data)
                 names, fault = market_side(con, data, t, did)
                 trouble = trouble or fault or old_devices(data)
                 print(f"the market pages: {'a fault, see the website' if fault else 'done'}", flush=True)

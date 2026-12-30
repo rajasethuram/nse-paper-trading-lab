@@ -315,7 +315,7 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
 def paths(con: sqlite3.Connection, data: dict) -> None:
     """The prices of each day trade every five minutes, for the picture of the day. NSE deletes them after about 20 days, so they are kept here."""
     for ds, day in data["days"].items():
-        for t in (t for t in day.get("trades", []) if t.get("sold") and not t.get("path")):
+        for t in (t for t in day.get("trades", []) if t.get("sold") and t.get("at") and not t.get("path")):
             first = calendar.timegm(date.fromisoformat(ds).timetuple())
             rows = [((ts - first) // 60, o, 0, 0, c) for ts, o, c in con.execute("SELECT ts, open, close FROM intraday_bars WHERE symbol=? AND ts>=? AND ts<? ORDER BY ts", (t["s"], first + 33300, first + 55800))]
             if rows:

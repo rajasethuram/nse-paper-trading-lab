@@ -126,7 +126,7 @@ const dt = d => { const [y, m, n] = d.split("-").map(Number); return {n, m: M[m 
 const long = d => { const x = dt(d); return `${x.w}, ${x.n} ${x.m}`; };
 const short = d => { const x = dt(d); return `${x.n} ${x.m.slice(0, 3)}`; };
 const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
-const many = (n, one, more) => `${n} ${n === 1 ? one : more || one + "s"}`;
+const many = (n, one, more) => `${num(n)} ${n === 1 ? one : more || one + "s"}`;
 const more = (title, html) => `<details class="more"><summary>${title}</summary>${html}</details>`;
 const row = (name, right, lines) => `<li><div class="head"><span>${name}</span><span>${right}</span></div>${lines.filter(Boolean).map(t => `<p>${t}</p>`).join("")}</li>`;
 const reason = t => { const a = /^Number (\d+) of 200: (?:rose )?([+-]\d+%)/.exec(t || ""); return a ? `${a[2].replace("-", "−")}, rank ${a[1]}` : t; };
