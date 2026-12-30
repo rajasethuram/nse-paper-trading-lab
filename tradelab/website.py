@@ -5,7 +5,8 @@
   scripts/cloud.sh site-live                after the open and right after the close: the same trades at NSE's live prices
   scripts/cloud.sh site-evening             after 16:35: the official books, where money was lost, the next swing orders and a check of every repair
   scripts/cloud.sh site-note --file X.json  what a program cannot write: {"day": "2026-12-30", "head": "...", "news": {"SUZLON": "..."},
-                                            "why": {...}, "learn": {...}, "learned": ["..."], "chart": {...}, "tests": {"passed": 225, "failed": 0}}
+                                            "swing": ["why the swing book won or lost, what changes"], "why": {...}, "learn": {...}, "learned": ["..."],
+                                            "chart": {...}, "tests": {"passed": 225, "failed": 0}}
   scripts/cloud.sh site-build               only write both files again
 
 The figures stand in one private file outside the repository (~/tradelab-cloud/site/records.json, one line for each day), because the repository is
@@ -445,9 +446,9 @@ def note(data: dict, x: dict) -> dict:
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", x["day"]):
         raise SystemExit("day must look like 2026-12-30")
     day, unknown = day_of(data, x["day"]), []
-    for k in ("head", "chart"):
+    for k, field in (("head", "head"), ("chart", "chart"), ("swing", "swing_say")):
         if k in x:
-            day[k] = x[k]
+            day[field] = x[k]
     for t in x.get("learned", []):
         if t not in day.setdefault("learned", []):
             day["learned"].append(t)

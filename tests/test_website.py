@@ -118,11 +118,12 @@ def test_the_two_funds_stand_apart_from_the_stocks(con, booked):
 
 
 def test_words_stay_when_the_evening_is_worked_out_again(con, booked):
-    assert w.note(booked, {"day": D, "why": {"SHRT": "a big order"}, "learn": {"SHRT": "nothing"}, "learned": ["one", "one"], "news": {"SHRT": "an order", "AAA": "a vote"}, "head": "A day", "learnt": 1})["not_found"] == []
+    assert w.note(booked, {"day": D, "why": {"SHRT": "a big order"}, "learn": {"SHRT": "nothing"}, "learned": ["one", "one"], "news": {"SHRT": "an order", "AAA": "a vote"}, "head": "A day",
+                          "swing": ["Two fell together"], "learnt": 1})["not_found"] == []
     w.note(booked, {"day": D, "learned": ["one", "two"]})
     w.book(con, booked, evening(net=1100.0))
     day = booked["days"][D]
-    assert day["loss"][0]["say"] == "a big order" and day["learned"] == ["one", "two"] and day["head"] == "A day" and day["net"] == 1100.0
+    assert day["loss"][0]["say"] == "a big order" and day["learned"] == ["one", "two"] and day["head"] == "A day" and day["net"] == 1100.0 and day["swing_say"] == ["Two fell together"]
     assert day["plan"]["trades"][0]["news"] == "an order" and day["plan"]["swing"][0]["news"] == "a vote"
     assert w.note(booked, {"day": D, "why": {"NOBODY": "x"}})["not_found"] == ["why: NOBODY"]
     with pytest.raises(SystemExit):

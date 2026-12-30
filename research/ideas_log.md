@@ -67,3 +67,25 @@ on ₹1 lakh. The day brain itself changes only at the quarterly training.
 | 30 Dec 2026 | Swing of 1 to 3 weeks: what fell or rose most this week among all 200 (6 versions) | -27 to -13 and -27 to -18 points a year | no |
 | 30 Dec 2026 | Swing: no stock on NSE's watch lists, 2024 to 2026 (2 versions; there are no older lists) | +0.8 and +1.3 points a year, t 1.1 and 1.4, worse in 2026 | no |
 | 30 Dec 2026 | Swing: no stock with a price limit of 5% or 10%, since 2020 (2 versions) | -1.0 and -1.4 points a year | no |
+| 30 Dec 2026 | Swing: sell a stock the morning after it crashed 10% or 15% in one day (2 versions) | -0.7 and -0.5, -0.1 and +0.2 points a year; the worst fall hardly changes | no |
+| 30 Dec 2026 | Swing: no stock that crashed 10, 15 or 19% in one day within the last 1, 3 or 12 months (5 versions) | -0.4 to +0.3 and -0.7 to +0.2 points a year | no |
+| 30 Dec 2026 | Swing: a stop order inside the day, 6 to 12% below the last close (6 versions) | -12.0 to -5.7 and -9.0 to -2.1 points a year | no, it sells at the lowest moment |
+| 30 Dec 2026 | Swing: a stop that follows the highest close, 20 or 25% (2 versions) | -0.2 and -0.9, -0.2 and 0.0 points a year | no |
+| 30 Dec 2026 | Swing: of two stocks that move together only the better one (6 versions) | +0.2 to +2.0 and -1.2 to -0.2 points a year | no |
+| 30 Dec 2026 | Swing: of stocks with the same owner only the best one, from the shareholding filings with NSE since 2018 (3 versions) | -1.6 and -1.6 points a year; +0.1 when business groups may stay, but 195 other pairs did not crash together more often than strangers | no |
+| 30 Dec 2026 | Swing: no stock that mutual funds or all institutions hardly own, since 2018 (6 versions) | -3.8 to 0.0 points a year; such stocks crash almost twice as often, but the biggest winners are among them | no |
+| 30 Dec 2026 | Swing: 15, 25, 30, 40 or 50 stocks instead of 20 (5 versions) | -1.1 to +0.1 and -5.3 to +0.9 points a year; the bad days hardly get smaller | no, 20 stay |
+| 30 Dec 2026 | Swing: less money in wild stocks (15 versions) | -0.2 to +0.4 and -1.3 to -0.4 points a year, bad days 3 to 9% smaller | no, costs more than allowed |
+| 30 Dec 2026 | Swing: sell in the morning and buy back in the evening of the same day (8 versions) | the picks slip 0.11 to 0.18% a day, a round costs 0.15%: -10.8 to +2.7 and -5.5 to +1.7 points a year, best t 1.6 | no |
+| 30 Dec 2026 | Swing: strength built during the day or at night, no hype (6 versions) | -7.9 to +2.3 and -9.6 to -0.7 points a year, best t 2.3 | no |
+| 30 Dec 2026 | Swing: strength over 6, 9, 18 or 24 months, or several together (7 versions) | -0.6 to +2.7 and -5.8 to -0.4 points a year | no, 12 months stay |
+| 30 Dec 2026 | Swing: a calm second group of stocks beside it, 25, 50 or 100% (3 versions) | -5.3 to -1.3 and -12.7 to -3.2 points a year | no |
+| 30 Dec 2026 | Swing: only stocks with futures (2 versions) | -0.6 and -7.3, -0.6 and -8.1 points a year | no |
+| 30 Dec 2026 | Swing: no stock that jumped 10 or 15% in one day within a month or a year (3 versions) | -0.7 to +0.5 and -4.2 to -0.6 points a year | no |
+| 30 Dec 2026 | Swing: no stock with unusual trading, 1.5 to 3 times the normal value (3 versions) | -1.6 to +0.8 and -5.2 to -2.6 points a year | no |
+| 30 Dec 2026 | Swing: no stock 20 or 30% above its 50-day average (2 versions) | +0.4 and -2.8, +0.4 and -1.8 points a year | no |
+| 30 Dec 2026 | Swing: only stocks above their 50, 100 or 200-day average (3 versions) | -0.2 to +0.6 and -1.2 to -0.3 points a year | no |
+| 30 Dec 2026 | Swing: listed for at least 2 or 3 years (2 versions) | -0.9 and -0.6, -0.8 and -2.6 points a year | no |
+| 30 Dec 2026 | Swing: brake by the average stock, or by the rule's own results (3 versions) | -2.5 to -1.9 and -1.6 to -0.2 points a year | no |
+| 30 Dec 2026 | Swing: four parts instead of two | +0.3 and +0.2 points a year, t -0.2 | no, more work for nothing |
+| 30 Dec 2026 | Swing: gold only while it rises | -0.1 and 0.0 points a year, deeper fall | no |

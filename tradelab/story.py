@@ -254,11 +254,16 @@ BUILT = [
     ["30 Dec", "The whole market on the website", "What goes up and down now, a map of the market, company news, what big traders bet on, a chart with plain words for every stock, what our companies sell and earn, all trades in one list, and the results of the test years."],
     ["30 Dec", "The program checks its own repairs", "Every evening it asks the real books: right size, right price, does the money add up, is every loss explained, are the old rules off."],
     ["30 Dec", "Swing trades of 1 to 3 weeks?", "31 versions tested on 20 years: dips, breakouts, the strongest of the week. All made less than stocks held for about two months, most of them much less. Charges eat short trades."],
+    ["30 Dec", "What we tried against the swing loss", "23 ideas in 94 versions, on up to 20 years: selling after a crash, stop orders, more stocks, only stocks that funds own, only one stock "
+     "of the same owner and many more. None passed the test marks that were written down before. A stop order inside the day cost 2 to 12 points a year: it sells at the lowest moment."],
     ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
+    ["The first swing list came from the old rule", "The 20 stocks of 28 December were chosen by the old rule, with all their money in stocks. Two of them had the same big investors "
+     "and fell together like one stock.",
+     "From the evening of 30 December the new rule chooses: strength of its own, two brakes, a quarter in gold. Such a day still hurts, but about a quarter less.", "30 Dec"],
     ["The new website did not have everything", "The local website had a market map, charts, company news, a stock search and a list of all trades. They were missing online.",
      "All of them are online now: Market, Stocks and All trades. The server fills them itself.", "30 Dec"],
     ["Every day a new sheet", "Results stood in a sheet with many tabs, in a document and on a local page. Nobody could see what happened over the last days.",
@@ -294,6 +299,10 @@ LEARNED = [                               # general lessons only: this file is p
     ["Weak stocks on weak days", "Buying a stock weaker than Nifty on a falling day won only 19% of 171 past trades.", "The mistake book blocks it and relearns every evening"],
     ["A high win rate can still lose", "A predictor that won 59% made less money, because it skipped the big winners.", "Judge by profit divided by loss, not by win rate"],
     ["Mornings are a bad time to buy", "Strong stocks were cheaper at the close than at the open, on average in every test year.", "New swing stocks are bought at the close and sold at the open"],
+    ["Swing earns at night", "Over 20 years our swing stocks rose 0.22% a night and fell 0.11% during the day. Selling every morning and buying back every evening costs 0.15%, "
+     "more than it saves.", "We buy at the close, sell at the open and keep the shares in between"],
+    ["The wild ones are also the winners", "Strong stocks that hardly any mutual fund owns crashed almost twice as often since 2018. But the biggest winners are among them too: without them the swing "
+     "rule earned 3.3 points a year less.", "They stay, each with only a small part of the money"],
     ["Speed is not the problem", "Decisions take milliseconds. The losses came from charges and wrong entries.", "Better methods, not faster ones"],
     ["Systems fail quietly", "Jobs stopped and nobody noticed for days.", "This page shows every job and when it last ran"],
 ]
