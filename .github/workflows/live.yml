@@ -1,15 +1,24 @@
 name: Live prices
-# Every minute while the market is open: NSE's newest prices for the owner's locked page (tradelab/live_feed.py).
+# Every minute while the market is open: NSE's newest prices for the owner's locked page (tradelab/live_feed.py). One start lasts the whole day, in two
+# halves one after the other, because a job may run for six hours at most. A second start waits for the first and then finds nothing to do.
 on:
+  schedule:                              # UTC; India is 5 hours 30 minutes ahead
+    - cron: "33 3 * * 1-5"               # 09:03
+    - cron: "17 4-9 * * 1-5"             # 09:47 to 14:47, if the first start was forgotten
   workflow_dispatch:
 concurrency:
   group: live
 permissions:
-  contents: write
+  contents: write                        # only to update the branch live
 jobs:
   live:
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        until: ["12:25", "15:32"]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 240
     env:
       TRADELAB_ROOT: /home/runner/lab
     steps:
@@ -20,25 +29,6 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-online.txt
       - run: pip install -q -r requirements-online.txt && mkdir -p $TRADELAB_ROOT/config && cp config/settings.toml $TRADELAB_ROOT/config/
-      - name: Does NSE answer this server?
-        run: |
-          python -W ignore - <<'PY'
-          import time
-          from datetime import datetime, date
-          from zoneinfo import ZoneInfo
-          from tradelab import market_pages
-          from tradelab.data import nse_chart
-          for i in range(4):
-              t = time.time()
-              try:
-                  x = market_pages.snapshot(datetime.now(ZoneInfo("Asia/Kolkata")))
-                  print("stocks", len(x["s"]), "NSE time", x["at"], round(time.time() - t, 1), "s", flush=True)
-              except Exception as e:
-                  print("no:", type(e).__name__, str(e)[:200], flush=True)
-              time.sleep(20)
-          t = time.time()
-          try:
-              print("candles of NIFTY 50's biggest stock", len(nse_chart.candles("RELIANCE", date.today())), round(time.time() - t, 1), "s")
-          except Exception as e:
-              print("no candles:", type(e).__name__, str(e)[:200])
-          PY
+      - run: python -W ignore -m tradelab live --until ${{ matrix.until }}
+        env:
+          LAB_KEY: ${{ secrets.LAB_KEY }}

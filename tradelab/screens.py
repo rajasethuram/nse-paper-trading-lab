@@ -141,8 +141,8 @@ def news(con: sqlite3.Connection, market: dict, days: dict[str, dict]) -> None:
     kv_set(con, f"news_stats_{ds}", json.dumps({"headlines_read": len(market.get("news", [])), "articles_read": len(mine), "sources": ["NSE"], "filings_read": len(market.get("news", [])), "stocks": len(by)}))
 
 
-def minutes(con: sqlite3.Connection, day: str, symbols: list[str]) -> None:
-    """Today's prices minute by minute, for the stocks we have and the two indices."""
+def minutes(con: sqlite3.Connection, day: str, symbols: list[str], bars: dict | None = None) -> None:
+    """Today's prices minute by minute, for the stocks we have and the two indices. bars: the live server has them already."""
     from .data import nse_chart, store
 
     def get(s: str) -> tuple[str, list]:
@@ -150,6 +150,11 @@ def minutes(con: sqlite3.Connection, day: str, symbols: list[str]) -> None:
             return s, nse_chart.regular_session(nse_chart.candles(s, date.fromisoformat(day)))
         except Exception:  # noqa: BLE001  (a stock without prices just has no minute chart)
             return s, []
+    if bars is not None:
+        for s in symbols:
+            if bars.get(s):
+                store.save_intraday(con, s, bars[s], "nse")
+        return
     if os.environ.get("TRADELAB_OFFLINE"):
         return
     with ThreadPoolExecutor(8) as pool:
@@ -353,7 +358,7 @@ def main(folder: Path, part: str) -> None:
         if part == "now":
             day = running(con, days, old)
             if day and market.get("at", "")[:10] == day:
-                minutes(con, day, [*mine, "NIFTY 50", "NIFTY BANK"])
+                minutes(con, day, [*mine, "NIFTY 50", "NIFTY BANK"], given.get("bars"))
                 prices(con, market)
             if market:
                 news(con, market, days)
@@ -391,9 +396,9 @@ def _part(given: str, part: str) -> tuple[dict[str, bytes], str]:
         return {f.stem: f.read_bytes() for f in sorted((folder / "out").glob("*.json"))}, said
 
 
-def answers(records: list[dict], market: dict, shares: dict, books: dict | None = None, everything: bool = False) -> tuple[dict[str, bytes], str]:
+def answers(records: list[dict], market: dict, shares: dict, books: dict | None = None, everything: bool = False, bars: dict | None = None) -> tuple[dict[str, bytes], str]:
     """({file name: json}, what went wrong or was slow). The real database is only read. A part that fails is left out: the website keeps its older file."""
-    given = json.dumps({"records": records, "market": market, "stocks": shares, "books": books}, default=str)
+    given = json.dumps({"records": records, "market": market, "stocks": shares, "books": books, "bars": bars}, default=str)
     files, said = {}, ""
     with ThreadPoolExecutor(3) as pool:
         for f, s in pool.map(lambda p: _part(given, p), PARTS if everything else PARTS[:1]):

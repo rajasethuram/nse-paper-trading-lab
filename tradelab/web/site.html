@@ -636,6 +636,7 @@ let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wid
 const keep = {get: () => { try { return localStorage.getItem("lab-key"); } catch { return null; } }, set: v => { try { localStorage.setItem("lab-key", v); } catch {} }};
 let key = null;
 async function read(file) {
+  if (parent !== window && ["records", "market"].includes(file)) return parent.LAB.seen(file);                                           // with the newest minute on top
   if (!LOCKED) { const r = await fetch(file + ".json"); if (!r.ok) throw r.status; return r.json(); }
   const h = /k=([\w-]{43})/.exec(location.hash);
   key = h ? h[1] : key || keep.get() || parent !== window && parent.LAB.key;
@@ -663,6 +664,7 @@ function load(again) {
   }).catch(e => again ? console.error(e) : closed(e));
 }
 load();
+window.renew = () => { if (loaded) load(true); };                                                                                      // the page around this one has new prices
 const newer = () => { if (LOCKED && loaded && !document.hidden && Date.now() - loaded > 120000) load(true); };
 document.addEventListener("visibilitychange", newer); setInterval(newer, 60000);                                                     // the newest figures while the page is open
 }

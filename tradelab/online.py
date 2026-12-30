@@ -269,6 +269,14 @@ def main(text_file: str | None = None, every: bool = False) -> None:
             print("The website is updated.")
             break
         print("The website changed in between: once more.")
+    if did != ["note"] and did != ["live"]:
+        from . import live_feed
+        try:
+            with session() as con:
+                if live_feed.desk(con, k):
+                    print("The live server has the newest daily prices.", flush=True)
+        except Exception as exc:  # noqa: BLE001  (the page itself is up to date)
+            print(f"The live server's base file: a fault ({type(exc).__name__})", flush=True)
     if last != before and os.environ.get("GITHUB_OUTPUT"):
         with session() as con:
             only_prices(con)

@@ -254,6 +254,8 @@ BUILT = [
     ["30 Dec", "The whole market on the website", "What goes up and down now, a map of the market, company news, what big traders bet on, a chart with plain words for every stock, what our companies sell and earn, all trades in one list, and the results of the test years."],
     ["30 Dec", "The program checks its own repairs", "Every evening it asks the real books: right size, right price, does the money add up, is every loss explained, are the old rules off."],
     ["30 Dec", "Swing trades of 1 to 3 weeks?", "31 versions tested on 20 years: dips, breakouts, the strongest of the week. All made less than stocks held for about two months, most of them much less. Charges eat short trades."],
+    ["30 Dec", "Prices every minute", "While the market is open, a program takes NSE's newest prices every minute and the open page shows them by itself: day trades, swing stocks, map, charts and market. "
+     "NSE's own list is about two minutes old, so the page is two to three minutes behind the market. Buying and selling rules do not depend on it."],
     ["30 Dec", "The old dark website is online", "The website of the laptop now stands on the free address, with all its pages: chart, market map, replay, stock lookup, futures and options, diary, the question box. "
      "It needs no laptop and no phone. The pages about days, losses, repairs, rules and words stand in its menu More. Our day trades are now called by their name everywhere: sold first, bought back later."],
     ["30 Dec", "A page for the day trades", "The old laptop website had one, the new one did not. Now every day trade day can be opened: each trade with its course, charges and stop-loss, "

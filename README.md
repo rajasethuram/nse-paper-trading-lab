@@ -97,7 +97,7 @@ The paper test runs online, without a phone or a laptop. A free GitHub server st
 (`.github/workflows/lab.yml`); the program decides by the clock what is due: today's plan, live prices, the official books,
 tomorrow's plan. Every job may run twice, so a late start does no harm. Between two runs the server keeps NSE's public price files only.
 
-The website is the branch `gh-pages`, shown free by GitHub Pages. This repository is public, the figures are not: they stand in locked
+While the market is open, `.github/workflows/live.yml` (`tradelab/live_feed.py`) puts a small locked file with the newest prices on the branch `live` every minute, and the open page lays it over the full files. The website is the branch `gh-pages`, shown free by GitHub Pages. This repository is public, the figures are not: they stand in locked
 files (AES-256-GCM), and only the owner's private link opens them. The key is the repository's secret `LAB_KEY`.
 
 - `records.bin`: every day, trade, loss, repair and tested idea. `before-mon.bin` to `before-fri.bin` are its copies of the days before.

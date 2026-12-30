@@ -9,6 +9,9 @@ let key = (/k=([\w-]{43})/.exec(location.hash) || [])[1] || kept.get(), asking =
 async function read(name) {
   const r = await fetch(name + (LOCKED ? ".bin" : ".json"), {cache: "no-cache"});
   if (!r.ok) throw `${name}: ${r.status}`;
+  return open(r);
+}
+async function open(r) {
   if (!LOCKED) return r.json();
   const b = new Uint8Array(await r.arrayBuffer());
   for (;;) {
@@ -39,30 +42,87 @@ function file(name) {
   x.catch(() => { if (f) files[name] = f; else delete files[name]; });                   // no connection for a moment: what is here stays
   return f ? x.catch(() => f.x) : x;
 }
+
+// ---------- live prices: live_feed.py writes a small file every minute, with a new name each time. It is laid over the full files ----------
+const RAW = LOCKED ? `https://raw.githubusercontent.com/${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}/live/` : "live/", END = LOCKED ? ".bin" : ".json", laid = {};
+let live = null, seenAt = 0, searching = false;
+const missed = {};
+const india = () => new Date(Date.now() + 198e5), hours = () => { const d = india(), m = d.getUTCHours() * 60 + d.getUTCMinutes(); return d.getUTCDay() % 6 && m >= 556 && m < 960; };
+async function newest() {
+  const slot = Math.floor((Date.now() - 38000) / 60000);                                  // a name that is asked for too early stays unknown for five minutes
+  for (let n = slot; n > slot - 6 && n > seenAt; n--) { if (missed[n] > 2) continue; const r = await fetch(RAW + "live-" + n + END); if (r.ok) return [n, r]; missed[n] = (missed[n] || 0) + 1; }
+  if (seenAt || !LOCKED) return null;                                                     // a longer pause of the server: ask GitHub what the newest one is
+  const list = await fetch(`https://api.github.com/repos/${RAW.split("/").slice(3, 5).join("/")}/contents/?ref=live`); if (!list.ok) return null;
+  const n = Math.max(0, ...(await list.json()).map(f => +(/^live-(\d+)/.exec(f.name) || [])[1] || 0));
+  return n ? [n, await fetch(RAW + "live-" + n + END)] : null;
+}
+async function tick() {
+  if (searching || document.hidden || !hours() || LOCKED && !key) return;
+  searching = true;
+  try {
+    const got = await newest(); if (!got || !got[1].ok) return;
+    const x = await open(got[1]); seenAt = got[0];
+    if (x.at.slice(0, 10) !== india().toISOString().slice(0, 10)) return;
+    const full = (await file("now"))["/api/summary"].updated || "";
+    if (x.from > full) delete files.now;                                                  // the full files are newer than the ones here
+    live = x; dispatchEvent(new Event("lab-live"));
+  } catch (e) { console.warn("live", e); } finally { searching = false; }
+}
+setInterval(tick, 10000); document.addEventListener("visibilitychange", tick);
+const LAY = {
+  market: x => live.market.at > x.at ? {...x, ...live.market} : x,
+  records: x => (x[0].updated || "") >= live.now.updated ? x : x.map(r => r.k === "now" ? {...r, ...live.now} : r.k === "day" && r.day === live.day.day ? live.day : r),
+  minutes: async x => {
+    const out = {...x}, from = Date.parse(live.at.slice(0, 10) + "T00:00:00Z") / 1000, rest = live.bars ? await (files["bars-" + live.bars] ||= {x: fetch(RAW + "bars-" + live.bars + END).then(open)}).x.catch(() => ({})) : {};
+    for (const [s, rows] of [...Object.entries(rest), ...Object.entries(live.minutes)]) if (rows.length && rows.at(-1)[0] >= ((x[s] || []).at(-1) || [0])[0]) out[s] = [...(x[s] || []).filter(b => b[0] < from), ...rows];
+    return out;
+  },
+  now: x => {
+    if ((x["/api/summary"].updated || "") >= live.at) return x;
+    const out = {...x, ...live.answers}, m = live.market, day = live.at.slice(0, 10), ours = new Set((live.day.trades || []).map(t => t.s));
+    for (const [u, a] of Object.entries(live.answers)) if (a.part) out[u] = {...x[u], ...a.part};
+    for (const [u, a] of Object.entries(live.answers)) if (a.same) out[u] = out[a.same]; else if (a.more) out[u] = {...a, candles: (x[u] || {}).candles ? x[u].candles.filter(c => c.time < a.candles[0].time).concat(a.candles) : null};
+    for (const u of Object.keys(x)) if (u.startsWith("/api/map")) {
+      const one = u.endsWith("=1d"), stocks = x[u].stocks.map(s => { const p = m.s[s.s]; return p ? {...s, close: p[0], chg: one ? p[1] : Math.round(((1 + s.chg / 100) * p[0] / s.close - 1) * 1e4) / 100, val: one ? p[2] : s.val, traded: s.traded || ours.has(s.s)} : s; });
+      out[u] = {...x[u], date: day, stocks, up: stocks.filter(s => s.chg > 0).length, down: stocks.filter(s => s.chg < 0).length};
+    }
+    return out;
+  },
+};
+async function seen(name) {                                                               // a full file with the newest minute on top
+  const x = await file(name); if (!live || !LAY[name]) return x;
+  const l = laid[name]; if (l && l.x === x && l.live === live) return l.y;
+  const y = await LAY[name](x); laid[name] = {x, live, y}; return y;
+}
 const shelf = s => String([...s].reduce((a, c) => a + c.charCodeAt(0), 0) % 32).padStart(2, "0");
 const copy = x => structuredClone(x), no = why => Promise.reject(why);
 
-async function find(name, url) { const x = (await file(name))[url]; return x === undefined ? undefined : copy(x); }
+async function find(name, url) { const x = (await seen(name))[url]; return x === undefined ? undefined : copy(x); }
 
 // ---------- candles ----------
 const INDEX = {"NIFTY 50": "Nifty 50", "NIFTY BANK": "Bank Nifty", "INDIA VIX": "Fear index"};
 async function daily(sym) {
-  const [box, m] = await Promise.all([file("c-" + shelf(sym)), file("market")]), p = box.s[sym], out = [];
+  const box = await file("c-" + shelf(sym)), p = box.s[sym], out = [];
   if (p) {
     const [step, size, [from, ...gaps], c, o, h, l, v] = p, none = new Set(gaps), f = x => Math.round(x * step) / 100;
     let at = from, close = 0;
     c.forEach((d, i) => { while (none.has(at)) at++; close += d; const a = close + o[i]; out.push({time: box.days[at++], open: f(a), high: f(Math.max(a, close) + h[i]), low: f(Math.min(a, close) - l[i]), close: f(close), volume: v[i] * size}); });
   }
-  const now = m.s[sym], day = m.at.slice(0, 10), last = out.at(-1);
-  if (now && last && last.time < day) { const o = last.close, c = now[0]; out.push({time: day, open: o, high: Math.max(o, c), low: Math.min(o, c), close: c, volume: Math.round(now[2] * 1e7 / c)}); }
   return out;
+}
+async function newestCandle(sym, c) {                                                      // the price of this moment is the end of today's candle
+  const m = await seen("market"), i = m.index.find(x => x[0] === INDEX[sym]), now = i ? [i[1], i[2], 0] : m.s[sym], day = m.at.slice(0, 10), last = c.at(-1);
+  if (!now || !last || last.time > day) return c;
+  const p = now[0], v = Math.round(now[2] * 1e7 / p);
+  if (last.time === day) return [...c.slice(0, -1), {...last, high: Math.max(last.high, p), low: Math.min(last.low, p), close: p, volume: v || last.volume}];
+  return [...c, {time: day, open: last.close, high: Math.max(last.close, p), low: Math.min(last.close, p), close: p, volume: v}];
 }
 async function chart(sym, q) {
   sym = sym.toUpperCase();
-  const all = await file("now"), tf = q.get("tf") || "1d", day = q.get("day"), bars = (await file("minutes"))[sym];
+  const all = await seen("now"), tf = q.get("tf") || "1d", day = q.get("day"), bars = (await seen("minutes"))[sym];
   const base = copy(all[`/api/chart/${sym}?tf=1d`] || {symbol: sym, candles: null, trades: [], idea: null}), step = {"1m": 60, "5m": 300, "15m": 900}[tf];
   base.has_intraday = !!bars;
-  if (!step) { base.tf = "1d"; base.candles ||= await daily(sym); if (q.get("days")) base.candles = base.candles.slice(-Math.max(+q.get("days"), 250)); return base; }
+  if (!step) { base.tf = "1d"; base.candles = await newestCandle(sym, base.candles || await daily(sym)); if (q.get("days")) base.candles = base.candles.slice(-Math.max(+q.get("days"), 250)); return base; }
   if (day && all[`/api/chart/${sym}?tf=5m&day=${day}`] && tf === "5m") return copy(all[`/api/chart/${sym}?tf=5m&day=${day}`]);
   const days = [...new Set((bars || []).map(b => Math.floor(b[0] / 86400)))].slice(-Math.max(1, +q.get("days") || 5)), want = day ? Date.parse(day + "T00:00:00Z") / 864e5 : null, out = [];
   for (const [t, o, h, l, c, v] of bars || []) {
@@ -74,7 +134,7 @@ async function chart(sym, q) {
   return {...base, tf, candles: out};
 }
 async function quotes(list) {
-  const m = await file("market"), out = {};
+  const m = await seen("market"), out = {};
   for (const s of list) {
     const i = INDEX[s] && m.index.find(x => x[0] === INDEX[s]), x = i ? [i[1], i[2]] : m.s[s];
     if (x) out[s] = {price: x[0], prev: Math.round(x[0] / (1 + x[1] / 100) * 100) / 100, chg_pct: x[1], asof: m.at.replace("T", " ")};
@@ -98,7 +158,7 @@ async function ask(q) {
   const l = q.toLowerCase().trim();
   if (!l) return {kind: "help", title: "Ask me about your trades", lines: ["Try one of these:"], examples: EX};
   for (const [k, go] of Object.entries(WHERE)) if (/\b(open|go to|show)\b/.test(l) && l.includes(k)) return {kind: "nav", title: "Opening " + k, lines: [], go};
-  const [all, m, book] = await Promise.all([file("now"), file("market"), file("stocks")]), T = copy(all["/api/trades"]), nm = x => typeof nice === "function" ? nice(x).replace(/<[^>]+>/g, "") : x;
+  const [all, m, book] = await Promise.all([seen("now"), seen("market"), file("stocks")]), T = copy(all["/api/trades"]), nm = x => typeof nice === "function" ? nice(x).replace(/<[^>]+>/g, "") : x;
   const line = t => `**${t.symbol}** (${nm(t.setup)}, ${t.entry_time.slice(0, 10)}): ${rs(t.net_pnl)}`, done = T.filter(t => t.net_pnl != null);
   const sym = (q.match(/[A-Za-z0-9&-]{2,}/g) || []).sort((a, b) => b.length - a.length).filter(w => !STOP.has(w.toLowerCase())).map(w => w.toUpperCase()).find(w => book.s[w] || m.s[w]);
   const held = [["Swing book", all["/api/momentum-book"]], ["Calm trial", (all["/api/momentum-book"] || {}).calm]].flatMap(([b, x]) => ((x || {}).positions || []).map(p => ({...p, b})));
@@ -154,7 +214,7 @@ async function get(address) {
   if (live !== undefined) return live;
   return await find("evening", url) ?? await find("evening", p) ?? no("not here");
 }
-window.LAB = {get, get key() { return key; }};
+window.LAB = {get, seen, tick, get key() { return key; }};
 
 // ---------- the pages only the online website has: days with reasons, losses, repairs, tests, rules, words. They live in more.html ----------
 const MORE = [["market", "Market now", "What goes up and down at this moment"], ["days", "Every day explained", "What we traded each day, why, and what we learned"], ["losses", "Losses explained", "The cause of every loss"], ["fixes", "What was fixed", "Each repair, and what it changed"],

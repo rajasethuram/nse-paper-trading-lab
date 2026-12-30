@@ -233,7 +233,7 @@ def test_the_browser_opens_what_the_server_locked():
     html = w.PAGE.read_text()
     code = html[html.index("async function read(file)"):html.index("function closed(e)")]
     blob = base64.b64encode(o.lock('[{"k":"now","x":"₹1 lakh"}]'.encode(), bytes(range(32)))).decode()
-    js = f"""const LOCKED = true, keep = {{get: () => null, set: () => {{}}}}; let key = null; const location = {{hash: "#k={KEY}"}};
+    js = f"""globalThis.window = globalThis.parent = globalThis; const LOCKED = true, keep = {{get: () => null, set: () => {{}}}}; let key = null; const location = {{hash: "#k={KEY}"}};
       globalThis.fetch = async () => new Response(Buffer.from("{blob}", "base64"));
       {code}
       read("records").then(r => {{ console.log(r[0].x); key = "A".repeat(43); location.hash = ""; return read("records"); }}).catch(e => console.log(e));"""

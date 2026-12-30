@@ -1717,6 +1717,14 @@ async function chartLoad(sym, tf){
   document.querySelectorAll(".wl .it").forEach(e=>e.classList.toggle("on", e.dataset.s===sym));
   if(location.hash!=="#chart/"+encodeURIComponent(sym)) history.replaceState(null,"","#chart/"+encodeURIComponent(sym));
 }
+async function chartFresh(){
+  if(!CH.sym || !CH.data) return;
+  const sym = CH.sym, tf = CH.tf, r = CH.chart.timeScale().getVisibleLogicalRange(), n = CH.data.candles.length;
+  const D = await get(`/api/chart/${encodeURIComponent(sym)}?tf=${tf}${tf==="1d"?"":`&days=${tf==="15m"?10:tf==="1m"?2:5}`}`);
+  if(sym!==CH.sym || tf!==CH.tf) return;
+  CH.data = D; CH.s.c.setData(D.candles); overlays(); drawTrades();
+  if(r){ const more = r.to>=n-1 ? D.candles.length-n : 0; CH.chart.timeScale().setVisibleLogicalRange({from:r.from+more, to:r.to+more}); }
+}
 function chartSel(id){
   CH.sel = CH.sel===id ? null : id; const t = CH.data.trades.find(x=>x.id===id);
   if(t && CH.sel){ const want = t.style==="intraday" && CH.data.has_intraday ? "5m" : "1d";
@@ -2182,6 +2190,17 @@ document.getElementById("q").addEventListener("input", e=>{
 document.getElementById("q").addEventListener("keydown", e=>{ if(e.key==="Enter") openStock(e.target.value.trim().toUpperCase()); });
 document.getElementById("fq").addEventListener("keydown", e=>{ if(e.key==="Enter") loadChain(); });
 if(!window.LAB && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
+// a new minute of prices: the open page shows it, without moving anything a person has opened
+window.addEventListener("lab-live", ()=>{
+  const on = id => !document.getElementById(id).hidden, say = e => console.log(e);
+  load(); loadToday();
+  if(on("map")) loadMap().catch(say);
+  if(on("momentum")) loadMomentum().catch(say);
+  if(on("chart")){ chartFresh().catch(say); watchlist().catch(say); }
+  if(on("intraday") && !IB.playing && (!IB.day || IB.day===new Date(Date.now()+198e5).toISOString().slice(0,10))) loadIntraday(IB.day||undefined).catch(say);
+  document.querySelectorAll("section:not([hidden]) iframe").forEach(f=>f.contentWindow.renew && f.contentWindow.renew());
+});
+if(window.LAB) LAB.tick();
 window.addEventListener("hashchange", route); route(); load(); setInterval(load, 30000); loadToday(); setInterval(loadToday, 60000);
 </script>
 </body>
