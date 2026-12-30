@@ -130,7 +130,7 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more || one + "s"}`;
 const more = (title, html) => `<details class="more"><summary>${title}</summary>${html}</details>`;
 const row = (name, right, lines) => `<li><div class="head"><span>${name}</span><span>${right}</span></div>${lines.filter(Boolean).map(t => `<p>${t}</p>`).join("")}</li>`;
 const reason = t => { const a = /^Number (\d+) of 200: (?:rose )?([+-]\d+%)/.exec(t || ""); return a ? `${a[2].replace("-", "−")}, rank ${a[1]}` : t; };
-const BOOK = {day: "Day trade", swing: "Swing", calm: "Calm swing trial", old: "Old swing"};
+const BOOK = {day: "Day trade", swing: "Swing", calm: "Calm swing trial", old: "Old swing", past: "Old day trade"};
 const FUND = {GOLDBEES: "Gold fund (GOLDBEES)", LIQUIDCASE: "Overnight fund (LIQUIDCASE)"}, name = s => FUND[s] || esc(s), stocks = a => a.filter(x => !FUND[x.s || x[0]]);
 const PART = ["The whole market", "Its industry", "The stock itself", "Stop or exit time", "Worse price", "Charges"];
 let R = [], NOW = {}, DAYS = [], OLD = [], picked = null, lossOf = "all", ideaOf = "all";
@@ -444,13 +444,19 @@ function every() {
   }
   for (const x of [...(NOW.held || []), ...(NOW.funds || [])]) out.push({k: "swing", day: x.on, on: x.on, s: x.s, net: x.pnl, q: x.q, open: true, line: `Bought at ${px(x.buy)}, last price ${px(x.now)}`});
   for (const r of OLD) out.push({k: "old", day: r.sold || r.bought, on: r.bought, s: r.s, net: r.pnl, q: r.q, open: r.state === "open", line: r.buy ? `Bought ${short(r.bought)} at ${px(r.buy)}, ${r.state === "open" ? "last price" : "sold at"} ${px(r.px)}${r.why ? ` (${esc(r.why)})` : ""}` : `Sold (${esc(r.why)})`});
+  for (const r of kind("past")) if (r.style !== "calls" && r.net != null) out.push({k: r.style === "swing" ? "old" : "past", day: (r.to || r.day).slice(0, 10), on: r.day, s: r.s, net: r.net, q: r.q,
+    line: `${r.short ? "Sold" : "Bought"} at ${px(r.px)}, ${r.at}, ${r.short ? "bought back" : "sold"} at ${px(r.out)}, ${r.to.slice(11)}${r.why ? ` (${esc(r.why)})` : ""}`});
   return out.sort((a, b) => b.day.localeCompare(a.day) || b.net - a.net);
 }
 const trades = a => `<ul class="rows">${a.map(t => row(`<a href="#stock-${encodeURIComponent(t.s)}">${name(t.s)}</a> <span class="tag">${BOOK[t.k]}${t.open ? ", open" : ""}</span>`, pm(t.net), [`<span class="mute">${short(t.day)}</span> ${t.line}, ${many(t.q, FUND[t.s] ? "unit" : "share")}`])).join("")}</ul>`;
+function guesses() {
+  const c = kind("past").filter(r => r.style === "calls"), n = c.reduce((a, r) => a + r.of, 0);
+  return n ? `<p class="mute">The old program also guessed stocks for the next day, ${short(c[0].day)} to ${short(c.at(-1).day)}: ${num(c.reduce((a, r) => a + r.right, 0))} of ${num(n)} were right.</p>` : "";
+}
 function all() {
   const a = every().filter(t => SET.book === "all" || t.k === SET.book), shown = a.filter(t => SET.won === "all" || (SET.won === "won" ? t.net > 0 : t.net < 0)), sum = b => b.reduce((x, t) => x + (t.net || 0), 0), won = a.filter(t => t.net > 0), lost = a.filter(t => t.net < 0);
   $("hero").innerHTML = `<h1>${many(a.length, "trade")}, ${pm(sum(a))}</h1><p>After all charges, open ones at their last price. ${won.length} won ${rs(sum(won))}, ${lost.length} lost ${rs(-sum(lost))}.</p>`;
-  $("main").innerHTML = chips("book", SET.book, [["all", "All"], ["day", "Day trades"], ["swing", "Swing"], ["old", "Old swing"]]) + chips("won", SET.won, [["all", "Won and lost"], ["won", "Won"], ["lost", "Lost"]]) + (shown.length ? trades(shown) : "<p>No trades here so far.</p>");
+  $("main").innerHTML = chips("book", SET.book, [["all", "All"], ["day", "Day trades"], ["swing", "Swing"], ["old", "Old swing"], ...(kind("past").length ? [["past", "Old day trades"]] : [])]) + chips("won", SET.won, [["all", "Won and lost"], ["won", "Won"], ["lost", "Lost"]]) + (shown.length ? trades(shown) : "<p>No trades here so far.</p>") + guesses();
 }
 
 // ---------------------------------------------------------------- the day as a picture: what the day trades had earned at every moment

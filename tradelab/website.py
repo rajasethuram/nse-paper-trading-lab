@@ -50,7 +50,7 @@ def file() -> Path:
 def load() -> dict:
     """{"now": what we hold and how the checks went, "old": the older swing trades, "days": {"2026-12-29": everything of that day}}"""
     rows = json.loads(file().read_text()) if file().exists() else []
-    return {"now": next((r for r in rows if r["k"] == "now"), {"k": "now"}), "old": [r for r in rows if r["k"] == "old"],
+    return {"now": next((r for r in rows if r["k"] == "now"), {"k": "now"}), "old": [r for r in rows if r["k"] == "old"], "past": [r for r in rows if r["k"] == "past"],
             "days": {r["day"]: r for r in rows if r["k"] == "day"}}
 
 
@@ -58,7 +58,7 @@ def save(data: dict) -> list[str]:
     """Write records.json (a line for each record) and index.html. The first save of a day keeps a copy of what stood there before."""
     chain(data)
     data["now"] |= {"updated": now().strftime("%Y-%m-%dT%H:%M"), "goal": GOAL, "test": TEST}
-    rows = [data["now"], *data["old"], *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built(), *words()]
+    rows = [data["now"], *data["old"], *data.get("past", []), *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built(), *words()]
     f = file()
     if f.exists() and not (keep := f.with_name(f"before-{now():%Y-%m-%d}.json")).exists():
         shutil.copy(f, keep)
@@ -66,6 +66,24 @@ def save(data: dict) -> list[str]:
     page = f.with_name("index.html")
     page.write_text(PAGE.read_text())
     return [str(page), str(f)]
+
+
+def take_over(data: dict, got: dict[str, dict]) -> int:
+    """What the phone and the Mac handed over (handover.py): their practice trades from before the test, each one once, and how often their calls were right."""
+    known, trades, calls = {(r["s"], r["bought"]) for r in data["old"]}, {}, {}
+    for x in got.values():
+        for t in x["trades"]:
+            day, k = t["entry_time"][:10], (t["symbol"], t["entry_time"][:16], t["direction"])
+            if (t["symbol"], day) in known and t["style"] == "swing" or k in trades and not t["exit_time"]:
+                continue                                                                      # the swing trades are here already; a finished trade counts more than its open copy
+            why, end = t["exit_reason"] or "", t["exit_time"] or ""
+            trades[k] = {"k": "past", "style": "swing" if t["style"] == "swing" else "day", "day": day, "at": t["entry_time"][11:16], "s": t["symbol"], "short": t["direction"] == "SHORT", "q": t["qty"],
+                         "px": round(t["entry_price"], 2), "out": round(t["exit_price"], 2) if t["exit_price"] else None, "to": end[:16], "net": round(t["net_pnl"], 2) if t["net_pnl"] is not None else None,
+                         "why": {"stop": "stop-loss", "stopped": "stop-loss"}.get(why) or HOW.get(why) or why.replace("_", " ")}
+        calls |= {d: {"k": "past", "style": "calls", "day": d, "of": n, "right": right} for d, n, right in x["calls"]}
+    data["past"] = [*(trades[k] for k in sorted(trades, key=lambda k: k[1])), *(calls[d] for d in sorted(calls))]
+    data["now"]["devices"] = sorted(got)
+    return len(trades)
 
 
 def day_of(data: dict, d: date | str) -> dict:

@@ -27,7 +27,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import cloud_day, config, engine, market_pages, momentum_book, website
+from . import cloud_day, config, engine, handover, market_pages, momentum_book, website
 from .data import store
 from .db import kv_get, kv_set, session
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -153,6 +153,20 @@ def market_side(con, data: dict, t: datetime, did: list[str]) -> tuple[list[str]
     return names, trouble
 
 
+def old_devices(data: dict) -> str:
+    """The old practice trades of the phone and the Mac, as soon as they have handed them over. Only the lab's cloud folder can open them."""
+    private = config.ROOT / "handover.pem"
+    if not private.exists() or len(data["now"].get("devices", [])) == 2:
+        return ""
+    try:
+        got = handover.received(private)
+        if set(got) - set(data["now"].get("devices", [])):
+            print(f"old practice trades taken over: {website.take_over(data, got)}", flush=True)
+        return ""
+    except Exception:  # noqa: BLE001
+        return traceback.format_exc()[-1500:]
+
+
 def only_prices(con) -> None:
     """What the server keeps until its next start: NSE's public files, no trades and no decisions."""
     for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
@@ -194,7 +208,7 @@ def main(text_file: str | None = None) -> None:
                 print(f"{name}: {'a fault, see the website' if fault else 'done'}, {time.time() - start:.0f} seconds", flush=True)
             if did and not text_file:
                 names, fault = market_side(con, data, t, did)
-                trouble = trouble or fault
+                trouble = trouble or fault or old_devices(data)
                 print(f"the market pages: {'a fault, see the website' if fault else 'done'}", flush=True)
             data["now"]["decided"] = kv_get(con, "mom_decided") or data["now"].get("decided") or ""
             last = (store.daily_dates(con) or [""])[-1]

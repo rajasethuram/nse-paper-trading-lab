@@ -143,6 +143,27 @@ def test_a_fault_in_the_market_pages_never_stops_the_books(server, monkeypatch, 
     assert "the market pages: a fault" in said and "Zero" not in said and {"bets.bin", "stocks.bin"} <= set(branch(server)) and "market.bin" not in branch(server)
 
 
+def test_old_trades_of_the_phone_are_taken_over_when_they_arrive(server, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(o, "due", lambda data, t: ["live"])
+    monkeypatch.setattr(w, "live", lambda data, d: w.day_of(data, d).update(net=5) or {})
+    trade = {"symbol": "AAA", "style": "intraday", "direction": "LONG", "qty": 5, "entry_time": "2026-12-08T09:31:00", "entry_price": 100.0, "exit_time": "2026-12-08T14:10:00", "exit_price": 101.0, "exit_reason": "target", "net_pnl": 4.0}
+    asked, there = [], {}
+    monkeypatch.setattr(o.handover, "received", lambda key: asked.append(1) or dict(there))
+    o.main()
+    assert not asked and not [r for r in records(server) if r["k"] == "past"]                                                  # GitHub's server has no key for them
+    monkeypatch.setattr(o.config, "ROOT", tmp_path)
+    (tmp_path / "handover.pem").write_text("x")
+    o.main()
+    there["phone"] = {"trades": [trade], "calls": []}
+    o.main()
+    assert [r["s"] for r in records(server) if r["k"] == "past"] == ["AAA"] and records(server)[0]["devices"] == ["phone"] and "AAA" not in capsys.readouterr().out
+    there["mac"] = {"trades": [trade, trade | {"symbol": "BBB"}], "calls": []}
+    o.main()
+    assert [r["s"] for r in records(server) if r["k"] == "past"] == ["AAA", "BBB"] and len(asked) == 3
+    o.main()
+    assert len(asked) == 3 and [r["s"] for r in records(server) if r["k"] == "past"] == ["AAA", "BBB"]                         # both are here: nobody asks again, nothing is lost
+
+
 def test_a_note_and_a_run_at_the_same_time_lose_nothing(server, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(o, "due", lambda data, t: [])
     o.main()

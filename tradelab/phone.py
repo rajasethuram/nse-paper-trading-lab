@@ -9,6 +9,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from . import handover
+
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "android" / "setup.sh"
 
 
@@ -17,6 +19,10 @@ def retire() -> bool:
     if "com.termux" not in os.environ.get("PREFIX", ""):
         return False
     print("The paper test runs online now. This phone has nothing to do any more.", flush=True)
+    try:
+        print(handover.device("phone"), flush=True)                    # the website gets the phone's old practice trades first
+    except Exception as exc:  # noqa: BLE001
+        print(f"the old trades could not be handed over: {exc!r}")
     try:
         subprocess.run(["bash", str(SCRIPT)], capture_output=True, timeout=120)
     except Exception as exc:  # noqa: BLE001

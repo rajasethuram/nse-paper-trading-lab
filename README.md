@@ -106,6 +106,9 @@ files (AES-256-GCM), and only the owner's private link opens them. The key is th
   prices for the charts.
 
 The branch always holds one single commit, because locked files change completely each time.
+
+The practice trades from before the test stand only on the phone and the Mac. Each hands them over once with its next code update, locked
+(`tradelab/handover.py`), and the next start in the cloud session puts them into the website's records.
 The server's log is public, so it names jobs and seconds, never trades.
 
 The same jobs run in a cloud session with `scripts/cloud.sh online`. The Android phone has retired: `scripts/android/setup.sh` now ends
