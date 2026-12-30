@@ -1,0 +1,43 @@
+name: Rehearsal of the server
+# Only on this test branch: can GitHub's server fetch everything the market pages need? Only public market data, only counts are printed.
+on: {push: {branches: [claude/online-server]}}
+permissions: {contents: read}
+env: {TRADELAB_ROOT: /home/runner/lab}
+jobs:
+  market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements-online.txt}
+      - run: pip install -q -r requirements-online.txt && mkdir -p $TRADELAB_ROOT/config && cp config/settings.toml $TRADELAB_ROOT/config/
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            /home/runner/lab/data/tradelab.sqlite
+            /home/runner/lab/data/cache/holidays.json
+          key: rehearsal-none
+          restore-keys: rehearsal-
+      - run: |
+          python -W ignore - <<'PY'
+          import json, time, traceback
+          from tradelab import market_pages as m
+          from tradelab.db import session
+          from tradelab.market import now
+          with session() as con:
+              for name, get in (("live", lambda: m.live(now())), ("bets", lambda: m.bets(con)), ("stocks", lambda: m.stocks(con)), ("lists", m._lists)):
+                  t = time.time()
+                  try:
+                      x = get()
+                      print(name, "ok", round(time.time() - t, 1), "seconds", {k: len(v) for k, v in x.items() if hasattr(v, "__len__")} if isinstance(x, dict) else [len(y) for y in x], x.get("missing", "") if isinstance(x, dict) else "")
+                  except Exception:
+                      print(name, "FAULT", traceback.format_exc()[-900:])
+              b = json.loads(m.file("bets").read_text())
+              print("bets", {k: len(v) for k, v in b.items()}, m.newest(con))
+              for name, get in (("who", m._who), ("cash", m._cash), ("deals", m._deals)):
+                  try:
+                      print(name, len(get(con)))
+                  except Exception:
+                      print(name, "FAULT", traceback.format_exc()[-900:])
+          PY
