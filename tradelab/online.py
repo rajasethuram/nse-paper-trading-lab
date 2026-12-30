@@ -2,6 +2,7 @@
 
   python -m tradelab online                 do what is due now: the plan before the open, live prices, the official books, tomorrow's plan
   python -m tradelab online --file X.json   add texts to the website (the same as site-note)
+  python -m tradelab online --all           build every page again, also those that change only in the evening
   python -m tradelab online-show [--date D] open the newest records of the website and print one day, tomorrow's plan and the server's starts
   python -m tradelab online-link            make the key if there is none, and show the owner's private link
 
@@ -133,6 +134,12 @@ def step(name: str, con, data: dict, t: datetime) -> str:
     return ""
 
 
+def last_time(name: str) -> dict:
+    """A file as the website shows it now."""
+    got = git("show", f"{REF}:{name}.bin", check=False)
+    return json.loads(unlock(got.stdout, key())) if got.returncode == 0 else {}
+
+
 def market_side(con, data: dict, t: datetime, did: list[str]) -> tuple[list[str], str]:
     """The pages about the whole market: files to publish, and what went wrong. They never stand in the way of the books."""
     names, trouble = [], ""
@@ -146,7 +153,7 @@ def market_side(con, data: dict, t: datetime, did: list[str]) -> tuple[list[str]
         if did != ["live"] or not data["now"].get("prices"):                                  # during the day nothing of this changes
             names += market_pages.bets(con)
             if (newest := market_pages.newest(con)) != data["now"].get("prices"):
-                names += market_pages.stocks(con)
+                names += market_pages.stocks(con, {"days": dict(sorted(data["days"].items(), reverse=True)), "now": data["now"], "past": data.get("past")}, last_time("stocks"))
                 data["now"]["prices"] = newest
     except Exception:  # noqa: BLE001
         trouble = trouble or traceback.format_exc()[-1500:]
@@ -176,7 +183,7 @@ def only_prices(con) -> None:
     con.execute("VACUUM")
 
 
-def main(text_file: str | None = None) -> None:
+def main(text_file: str | None = None, every: bool = False) -> None:
     k = key()
     if k is None:
         print("No key yet. The owner adds it once: Settings, Secrets and variables, Actions, New repository secret, name LAB_KEY.")
@@ -196,12 +203,14 @@ def main(text_file: str | None = None) -> None:
             if data["now"].get("decided"):
                 kv_set(con, "mom_decided", data["now"]["decided"])                     # past decisions belong to the records, prices to the database
                 con.commit()
-            for name in ["note"] if text_file else due(data, t):
+            if every:
+                data["now"]["prices"] = ""
+            for name in ["note"] if text_file else due(data, t) or (["pages"] if every else []):
                 start, fault = time.time(), ""
                 if name == "note":
                     x = json.loads(Path(text_file).read_text())
                     website.note(data, x) if isinstance(x, dict) else [website.note(data, y) for y in x]
-                else:
+                elif name != "pages":
                     fault = step(name, con, data, t)
                     trouble = trouble or fault
                 did.append(name)

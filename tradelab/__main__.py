@@ -21,7 +21,7 @@
   cloud-day [--old F] [--sessions D,D]  the paper day worked out from NSE prices in an empty folder: no phone or laptop needed
   site-morning | site-live | site-evening [--date D]   fill the one website: plan before the open, live result, official books (see website.py)
   site-note --file F       texts for the website (news, reasons, lessons); site-build writes its two files again
-  online [--file F]        everything of the website that is due now, on the free server (see online.py); online-link shows the private link
+  online [--file F] [--all] everything of the website that is due now, on the free server (see online.py); online-link shows the private link
   where-money [--date]     every result split into market, industry, stock, exit, slippage and charges, with news, insiders and business of the losers
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
@@ -72,6 +72,7 @@ def main() -> None:
     ap.add_argument("--up", default="", help="paper-now, cloud-day: the UP calls, comma separated")
     ap.add_argument("--down", default="", help="paper-now, cloud-day: the DOWN calls, comma separated")
     ap.add_argument("--file", help="site-note: the texts of one day")
+    ap.add_argument("--all", action="store_true", help="online: build every page again")
     ap.add_argument("--skip", default="", help="site-morning: stocks that are suspended today, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
@@ -113,7 +114,7 @@ def main() -> None:
         cloud_day.main_picks(_d(a.date) if a.date else None)
     elif a.cmd == "online":
         from . import online
-        online.main(a.file)
+        online.main(a.file, a.all)
     elif a.cmd == "online-link":
         from . import online
         print(online.link())

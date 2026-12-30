@@ -58,7 +58,7 @@ def save(data: dict) -> list[str]:
     """Write records.json (a line for each record) and index.html. The first save of a day keeps a copy of what stood there before."""
     chain(data)
     data["now"] |= {"updated": now().strftime("%Y-%m-%dT%H:%M"), "goal": GOAL, "test": TEST}
-    rows = [data["now"], *data["old"], *data.get("past", []), *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built(), *words()]
+    rows = [data["now"], *data["old"], *data.get("past", []), *(data["days"][d] for d in sorted(data["days"])), *repairs(), *ideas(), *built(), *words(), tables()]
     f = file()
     if f.exists() and not (keep := f.with_name(f"before-{now():%Y-%m-%d}.json")).exists():
         shutil.copy(f, keep)
@@ -132,6 +132,16 @@ def words() -> list[dict]:
     """The plan, the general lessons and the short questions."""
     return ([{"k": "plan", "state": a, "text": b} for a, b in story.PLAN] + [{"k": "lesson", "what": a, "why": b, "now": c} for a, b, c in story.LEARNED]
             + [{"k": "quiz", **{x: q[x] for x in ("q", "options", "answer", "why")}} for q in story.QUIZ])
+
+
+def tables() -> dict:
+    """The results of the test years, from the files the tests wrote themselves. Swing in per cent a year, day trades in rupees a day on Rs 1 lakh."""
+    read = lambda n: json.loads((IDEAS.parent / f"{n}.json").read_text())  # noqa: E731
+    swing, day, broken = read("own_strength"), read("day_brain"), read("break_tests")
+    runs, gold = [day["runs"][k] for k in ("as traded", "fills 0.1% worse")], swing["with_gold_and_overnight_fund"]
+    return {"k": "years", "swing": [[y, new, nifty] for y, _, new, nifty in swing["years"]], "falls": [[what, new, nifty] for what, _, new, nifty in swing["falls"]],
+            "gold": [gold["a_year_pct"], gold["worst_fall_pct"], gold["half_years_in_profit_pct"]], "day": [[y, *(round(r["by_year"][y]) for r in runs)] for y in runs[0]["by_year"]],
+            "day_all": [round(r["avg_day"]) for r in runs], "won_days": round(runs[0]["green_days_pct"]), "broken": [[x["name"], x["ok"], x["of"]] for x in broken["system"]]}
 
 
 def ideas() -> list[dict]:

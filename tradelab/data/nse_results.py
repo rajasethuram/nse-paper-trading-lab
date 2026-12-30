@@ -12,6 +12,7 @@ import json
 import re
 import time
 from datetime import datetime
+from urllib.parse import quote
 
 from ..config import path
 from .nse_http import archive, shared
@@ -19,8 +20,8 @@ from .nse_http import archive, shared
 NEW = "https://www.nseindia.com/api/integrated-filing-results?index=equities&symbol={s}&type=Integrated%20Filing-%20Financials"
 OLD = "https://www.nseindia.com/api/corporates-financial-results?index=equities&symbol={s}&period=Quarterly"
 REF = {"Referer": "https://www.nseindia.com/companies-listing/corporate-integrated-filing"}
-TAGS = {"revenue": "RevenueFromOperations", "pbt": "ProfitBeforeTax", "profit": "ProfitLossForPeriod",
-        "eps": "BasicEarningsLossPerShareFromContinuingOperations"}
+TAGS = {"revenue": ("RevenueFromOperations", "Income"), "pbt": ("ProfitBeforeTax", "ProfitLossFromOrdinaryActivitiesBeforeTax"),      # the second name is the one banks use
+        "profit": ("ProfitLossForPeriod", "ProfitLossForThePeriod"), "eps": ("BasicEarningsLossPerShareFromContinuingOperations", "BasicEarningsPerShareAfterExtraordinaryItems")}
 
 
 def _cache(name: str):
@@ -36,14 +37,14 @@ def _filings(symbol: str) -> list[dict]:
         return json.loads(f.read_text())
     out = []
     try:
-        for x in (shared().get(NEW.format(s=symbol), api=True, headers=REF).json() or {}).get("data", []):
+        for x in (shared().get(NEW.format(s=quote(symbol)), api=True, headers=REF).json() or {}).get("data", []):
             if x.get("xbrl") and x.get("qe_Date"):
                 out.append({"q": datetime.strptime(x["qe_Date"].title(), "%d-%b-%Y").date().isoformat(),
                             "cons": (x.get("consolidated") or "").lower().startswith("consol"), "xbrl": x["xbrl"]})
     except Exception:  # noqa: BLE001
         pass
     try:
-        for x in shared().get(OLD.format(s=symbol), api=True, headers=REF).json() or []:
+        for x in shared().get(OLD.format(s=quote(symbol)), api=True, headers=REF).json() or []:
             if x.get("xbrl") and x.get("toDate") and (x.get("cumulative") or "").startswith("Non"):
                 out.append({"q": datetime.strptime(x["toDate"], "%d-%b-%Y").date().isoformat(),
                             "cons": x.get("consolidated") == "Consolidated", "xbrl": x["xbrl"]})
@@ -58,12 +59,12 @@ def _filings(symbol: str) -> list[dict]:
 
 def _figures(xbrl_url: str) -> dict:
     f = _cache(re.sub(r"[^A-Za-z0-9_.]", "_", xbrl_url.rsplit("/", 1)[-1]) + ".json")
-    if f.exists():
-        return json.loads(f.read_text())
+    vals = json.loads(f.read_text()) if f.exists() else {}
+    if any(v is not None for v in vals.values()):
+        return vals
     x = shared().get(archive(xbrl_url)).text
-    vals = {}
-    for k, tag in TAGS.items():
-        m = re.search(rf'<[A-Za-z\-]+:{tag}\b[^>]*contextRef="OneD"[^>]*>([^<]+)<', x)
+    for k, tags in TAGS.items():
+        m = next(filter(None, (re.search(rf'<[A-Za-z\-]+:{tag}\b[^>]*contextRef="OneD"[^>]*>([^<]+)<', x) for tag in tags)), None)
         vals[k] = float(m.group(1)) if m else None
     f.write_text(json.dumps(vals))
     return vals

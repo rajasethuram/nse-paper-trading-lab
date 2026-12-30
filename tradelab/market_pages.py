@@ -2,7 +2,7 @@
 
   market.json          every start of the server: all stocks at their newest price, indices, industries, news since the last close
   bets.json            evening and morning: futures and options, foreign and Indian funds, big single deals
-  stocks.json          every evening: name, industry and longer figures of every stock that trades
+  stocks.json          every evening: name, industry, value and longer figures of every stock that trades; sales and profit of the companies we have to do with
   c-00 to c-31.json    every evening: the daily prices of one year, for every stock that trades at least Rs 1 crore a day
 
 Everything comes from NSE's public files. The website keeps these files locked like the records, because NSE's prices must not be handed on.
@@ -14,19 +14,23 @@ import io
 import json
 import re
 import sqlite3
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time
 from pathlib import Path
+from time import monotonic
 
 import numpy as np
 import pandas as pd
 
-from . import config
-from .data import big_players
+from . import config, fno
+from .data import big_players, bhavcopy, nse_results
 from .data.corp_actions import factors, fix_prev_close
 from .data.nse_http import shared
 from .market import previous_trading_day
 
 API, ARCHIVE = "https://www.nseindia.com/api/", "https://nsearchives.nseindia.com/content/"
+BHAV = "https://nsearchives.nseindia.com/archives/equities/bhavcopy/pr/"
 BUCKETS, SHOWN_DAYS, ENOUGH = 32, 250, 1e7                     # a chart needs Rs 1 crore of trading a day
 INDICES = {"NIFTY 50": "Nifty 50", "NIFTY BANK": "Bank Nifty", "NIFTY MIDCAP 100": "Middle-sized companies", "NIFTY SMALLCAP 100": "Small companies", "INDIA VIX": "Fear index"}
 KINDS = {"NIFTY AUTO": "Cars", "NIFTY PRIVATE BANK": "Private banks", "NIFTY PSU BANK": "State banks", "NIFTY FINANCIAL SERVICES EX-BANK": "Lenders and insurers", "NIFTY CAPITAL MARKETS": "Exchanges and brokers",
@@ -176,8 +180,48 @@ def _back(x: np.ndarray, n: int) -> float | None:
     return round(float(x[-1 - n]), 2) if len(x) > n else None
 
 
-def stocks(con: sqlite3.Connection) -> list[str]:
-    """stocks.json and the 32 price files."""
+def _worth(day: str) -> dict:
+    """What each company is worth on the market, in crore rupees: NSE's own list of the day."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(shared().get(f"{BHAV}PR{date.fromisoformat(day):%d%m%y}.zip").content))
+        rows = csv.reader(io.StringIO(z.read(next(n for n in z.namelist() if n.lower().startswith("mcap"))).decode("latin-1")))
+        return {r[1].strip(): round(float(r[9]) / 1e7) for r in rows if len(r) > 9 and r[9].strip().replace(".", "", 1).isdigit()}
+    except Exception:  # noqa: BLE001  (one figure less on the stock's page)
+        return {}
+
+
+def named(x) -> list[str]:
+    """Every stock the records speak of: held, traded, or called up or down."""
+    if isinstance(x, dict):
+        return ([x["s"]] if isinstance(x.get("s"), str) else []) + [s for v in x.values() for s in named(v)]
+    return [s for v in x for s in named(v)] if isinstance(x, list) else []
+
+
+def firms(mine: list[str], old: dict, today: date) -> dict:
+    """[quarter, sales, profit] in crore, newest first, from the companies' own filings: only for stocks we have to do with.
+    A new stock is looked up at once. After that each stock is asked once a week, as soon as its next quarter can be there.
+    NSE answers slowly, so after a minute the rest waits for the next evening."""
+    until = monotonic() + 60
+
+    def due(s: str) -> bool:
+        return s not in old or (sum(map(ord, s)) % 5 == today.weekday() and (not old[s] or (today - date.fromisoformat(old[s][0][0])).days > 100))
+
+    def get(s: str) -> list | None:
+        if monotonic() > until:
+            return None
+        try:
+            return [[q["quarter"], *(None if q[k] is None else round(q[k], 1 if abs(q[k]) < 100 else None) for k in ("revenue_cr", "profit_cr"))] for q in nse_results.quarterly(s) if q["profit_cr"] is not None]
+        except Exception:  # noqa: BLE001  (the next evening asks again)
+            return []
+
+    ask = [s for s in mine if due(s)]
+    with ThreadPoolExecutor(6) as pool:
+        got = {s: q for s, q in zip(ask, pool.map(get, ask)) if q is not None}
+    return {s: got.get(s) or old.get(s) or [] for s in dict.fromkeys([*old, *got])}
+
+
+def stocks(con: sqlite3.Connection, records: dict | None = None, before: dict | None = None) -> list[str]:
+    """stocks.json and the 32 price files. records: the website's records, before: the stocks.json of the last evening."""
     d = _table(con)
     last = d["date"].max()
     names, kinds = _lists()
@@ -195,7 +239,11 @@ def stocks(con: sqlite3.Connection) -> list[str]:
                     round(float(c[-200:].mean()), 2) if len(c) >= 200 else None, round(share[s]) if share.get(s) else None, round(float(swing), 1) if swing else None]
         if money and money >= ENOUGH:
             bars[bucket(s)][s] = _packed(g[g["date"] >= days[0]], days)
-    write("stocks", {"day": last, "kinds": order, "s": every})
+    worth = _worth(last)
+    for s, row in every.items():
+        row.append(worth.get(s))
+    companies = [s for s in dict.fromkeys(named(records or {})) if s in worth and s in every]
+    write("stocks", {"day": last, "kinds": order, "s": every, "firms": firms(companies, (before or {}).get("firms", {}), date.fromisoformat(last))})
     return ["stocks", *(write(f"c-{i:02d}", {"days": days, "s": b}) for i, b in enumerate(bars))]
 
 
@@ -242,12 +290,25 @@ def bets(con: sqlite3.Connection) -> list[str]:
             if move and grown:
                 what[("up" if move > 0 else "down") + ("_more" if grown > 0 else "_less")].append([s, move, grown, round(puts / calls, 2) if calls else None])
         out |= {"day": days[0], "new": {k: sorted(v, key=lambda x: -abs(x[2]))[:8] for k, v in what.items()}, "sizes": {k: len(v) for k, v in what.items()}}
-    for name, get in (("who", _who), ("cash", _cash), ("deals", _deals)):
+    for name, get in (("who", _who), ("cash", _cash), ("deals", _deals), ("options", _options)):
         try:
             out[name] = get(con)
         except Exception:  # noqa: BLE001,S110  (not published yet)
             pass
     return [write("bets", out)]
+
+
+def _options(con: sqlite3.Connection) -> list[list]:
+    """Options on the two big indices: puts for each 100 calls, the next day they end, and the price at which their sellers keep the most."""
+    d = date.fromisoformat(con.execute("SELECT MAX(date) FROM fo_facts").fetchone()[0])
+    x = bhavcopy.load_fo(d)
+    out = []
+    for code, name in (("NIFTY", "Nifty 50"), ("BANKNIFTY", "Bank Nifty")):
+        g = x[(x["underlying"] == code) & x["option_type"].isin(["CE", "PE"]) & (x["expiry"] > d.isoformat())]
+        calls, end = g.loc[g["option_type"] == "CE", "oi"].sum(), g["expiry"].min()
+        if calls:
+            out.append([name, round(g.loc[g["option_type"] == "PE", "oi"].sum() / calls * 100), end, fno.max_pain(g.loc[g["expiry"] == end, ["strike", "option_type", "oi"]]), d.isoformat()])
+    return out
 
 
 def _who(con: sqlite3.Connection) -> list[list]:

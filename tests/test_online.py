@@ -40,7 +40,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(market_pages, "live", lambda t: page("market") and {"at": f"{t:%Y-%m-%dT%H:%M}", "open": True, "index": [["Nifty 50", 1.0, 2.0]], "count": [3, 4, 5]})
     monkeypatch.setattr(market_pages, "bets", lambda con: page("bets"))
     monkeypatch.setattr(market_pages, "newest", lambda con: "2026-12-29 2026-12-29")
-    monkeypatch.setattr(market_pages, "stocks", lambda con: page("stocks", "c-00", "c-31"))
+    monkeypatch.setattr(market_pages, "stocks", lambda con, records, before: page("stocks", "c-00", "c-31"))
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     return near
@@ -237,3 +237,17 @@ def test_the_browser_opens_what_the_server_locked():
       read("records").then(r => {{ console.log(r[0].x); key = "A".repeat(43); location.hash = ""; return read("records"); }}).catch(e => console.log(e));"""
     out = subprocess.run([node, "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
     assert out.stdout.split("\n")[:2] == ["₹1 lakh", "locked"], out.stderr
+
+
+def test_every_page_can_be_built_again_and_knows_what_stood_there_before(server, monkeypatch):
+    monkeypatch.setattr(w, "live", lambda data, d: w.day_of(data, d) and {"day": DAY})
+    o.main()
+    got = []
+    monkeypatch.setattr(market_pages, "stocks", lambda con, records, before: got.append((sorted(records), before)) or [market_pages.write("stocks", {"at": "NEW"})])
+    o.main()
+    assert got == []                                                                          # during the day the figures of the last evening stay
+    o.main(every=True)
+    assert got == [(["days", "now", "past"], {"at": "MARKETDATA"})]
+    monkeypatch.setattr(o, "due", lambda data, t: [])
+    o.main(every=True)
+    assert got[1][1] == {"at": "NEW"} and records(server)[0]["server"]["did"] == ["pages"]    # also when nothing else is due

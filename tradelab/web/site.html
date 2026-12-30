@@ -92,6 +92,7 @@ summary{cursor:pointer;list-style:none;min-height:44px}summary::-webkit-details-
 .chips button{border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 16px}
 .chips [aria-pressed=true]{background:var(--hero);color:#fff;border-color:var(--hero)}
 #open{display:flex;gap:8px;margin-top:12px}#open input{flex:1;font:inherit;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:#fff;color:#14201d}#open button{min-height:44px;padding:0 18px;border-radius:8px;background:#fff;color:#14201d;font-weight:600}
+details.more[open] + p{margin-top:22px}
 .tick{display:grid;grid-template-columns:30px 1fr;gap:4px 8px}
 .tick svg{width:24px;height:24px;margin-top:1px}
 .tag{font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;background:var(--soft);white-space:nowrap}p.tag{white-space:normal;width:fit-content}
@@ -369,6 +370,7 @@ function bets() {
   $("hero").innerHTML = `<h1>What big traders do</h1><p>${foreign ? `Of 100 Nifty futures that foreign funds hold, ${share(foreign)} win when the market rises and ${100 - share(foreign)} win when it falls.` : "From NSE's evening files."}</p>`;
   $("main").innerHTML = `${cash.length ? `<h2>Shares bought and sold, ${short(cash[0][2])}</h2>${cash.map(x => bar(x[0], x[1], top, `<span class="${x[1] < 0 ? "dn" : "up"}">${x[1] < 0 ? "−" : "+"}₹${num(Math.abs(x[1]))} cr</span>`)).join("")}<p class="mute">Bought minus sold, in crore rupees.</p>` : ""}
     ${who.length ? `<h2>Bets on Nifty, ${short(who[0][3])}</h2><p class="mute">Green wins when the market rises, red when it falls.</p>${who.map(x => `<div class="cause"><span>${x[0]}</span><div class="both"><i class="g" style="flex:${x[1]}"></i><i style="flex:${x[2]}"></i></div><span>${share(x)} of 100</span></div>`).join("")}` : ""}
+    ${b.options?.length ? `<h2>Options, ${short(b.options[0][4])}</h2><p class="mute">A call wins when the price rises, a put when it falls.</p><ul class="rows">${b.options.map(x => row(x[0], `${num(x[1])} puts for 100 calls`, [`Sellers of options keep the most if it stands at ${num(x[3])} on ${short(x[2])}.`])).join("")}</ul><p><a href="https://www.nseindia.com/option-chain" target="_blank" rel="noopener noreferrer">Every single option at NSE</a></p>` : ""}
     ${b.day ? `<h2>Futures on single stocks, ${short(b.day)}</h2><p>More open bets behind a move mean that new money stands behind it.</p>${NEWBETS.map(([k, t, w]) => b.new[k]?.length ? `<h3>${t}: ${b.sizes[k]} stocks</h3><p class="mute">${w}</p><table><thead><tr><th>Stock</th><th class="n">Price</th><th class="n">Open bets</th></tr></thead><tbody>${b.new[k].slice(0, 5).map(x => `<tr><td>${link(x[0])}</td><td class="n">${pc(x[1])}</td><td class="n">${pct(x[2])}</td></tr>`).join("")}</tbody></table>` : "").join("")}` : ""}
     ${b.deals?.length ? `<h2>Big single deals, ${short(b.deals[0][4])}</h2><ul class="rows">${b.deals.map(x => row(link(x[0]), `<span class="${x[2] < 0 ? "dn" : "up"}">${x[2] < 0 ? "sold" : "bought"} ₹${num(Math.abs(x[2]))} cr</span>`, [esc(x[1])])).join("")}</ul>` : ""}
     <p class="mute">Our day-trade brain uses these facts among 80 others. In our tests none of them earned money alone.</p>`;
@@ -419,6 +421,14 @@ async function draw(s) {
   zoom = () => c.timeScale().setVisibleLogicalRange({from: a.length - +SET.zoom - .5, to: a.length + SET.zoom * .07 + 1.5}); zoom();
 }
 let zoom = () => {};
+function firm(s, worth) {                                                             // what the company earns, from its own reports
+  const q = D.stocks.firms?.[s] || [], year = q.slice(0, 4), sum = year.length === 4 ? year.reduce((a, r) => a + r[2], 0) : null, a = q[0], b = a && q.find(r => r[0] === (a[0].slice(0, 4) - 1) + a[0].slice(4));
+  if (!worth && !a) return "";
+  const cr0 = v => v == null ? "" : `${v < 0 ? "−" : ""}₹${num(Math.abs(v))}`, since = (v, w) => v != null && w > 0 && v > 0 ? pc((v / w - 1) * 100) : null, name = d => new Date(d + "T00:00").toLocaleDateString("en-GB", {month: "short", year: "numeric"});
+  const words = [worth ? `Worth ₹${num(worth)} crore on the market.` : "", sum == null ? "" : sum > 0 ? `In the last four quarters it earned ₹${num(sum)} crore${worth ? `: at today's price you pay for ${num(worth / sum)} years of that profit` : ""}.` : `It lost ₹${num(-sum)} crore in the last four quarters.`,
+    b ? [since(a[1], b[1]) ? `Sales ${since(a[1], b[1])} against the same quarter a year before` : "", since(a[2], b[2]) ? `profit ${since(a[2], b[2])}` : ""].filter(Boolean).join(", ") + "." : ""].filter(x => x.length > 1);
+  return `<h2>The company</h2><ul class="dots">${words.map(x => `<li>${x}</li>`).join("")}</ul>${a ? more("Sales and profit, quarter by quarter", `<table><thead><tr><th>Quarter up to</th><th class="n">Sales</th><th class="n">Profit</th></tr></thead><tbody>${q.map(r => `<tr><td>${name(r[0])}</td><td class="n">${cr0(r[1])}</td><td class="n">${r[2] < 0 ? `<span class="dn">${cr0(r[2])}</span>` : cr0(r[2])}</td></tr>`).join("")}</tbody></table><p class="mute">In crore rupees, from the company's reports to NSE.</p>`) : ""}`;
+}
 function stock(s) {
   const f = fact(s), n = D.stocks.s[s] ? ranked().indexOf(s) + 1 : 0;
   if (!n && !f.length) { $("hero").innerHTML = `<h1>${esc(s)}</h1><p>This stock is not traded on NSE at the moment. <a href="#stocks">Find another one</a></p>`; $("main").innerHTML = trades(every().filter(t => t.s === s)); return; }
@@ -430,7 +440,7 @@ function stock(s) {
     <h2>In plain words</h2><ul class="dots">${[spans.length ? `Its price: ${list(spans)}.` : "", hi ? `${p >= hi * .995 ? `At its highest price of a year (${px(hi)}).` : `${num((1 - p / hi) * 100)}% below its highest price of a year (${px(hi)}), ${num((p / lo - 1) * 100)}% above its lowest (${px(lo)}).`}` : "",
       a200 ? `${p > a200 ? "Above" : "Below"} its average price of 200 days (${px(a200)}): the long trend points ${p > a200 ? "up" : "down"}.` : "", usual ? `On a normal day it moves ${num(usual, 1)}%.${Math.abs(c) > 3 * usual ? " Today is not a normal day." : ""}` : "",
       money ? `₹${cr(money)} are traded on a normal day${n && !isFund(s) ? `: number ${num(n)} of all stocks` : ""}.` : "", taken ? `Of 100 traded shares ${taken} are really taken home. The others are bought and sold on the same day.` : ""].filter(Boolean).map(x => `<li>${x}</li>`).join("")}</ul>
-    ${mine.length ? `<h2>Our trades in it</h2>${trades(mine)}` : ""}${said.length ? `<h2>News from the company</h2><ul class="rows">${said.map(paper).join("")}</ul>` : ""}
+    ${firm(s, f[15])}${mine.length ? `<h2>Our trades in it</h2>${trades(mine)}` : ""}${said.length ? `<h2>News from the company</h2><ul class="rows">${said.map(paper).join("")}</ul>` : ""}
     <h2>More about it</h2><p><a href="https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(s.replace(/[&-]/g, "_"))}" target="_blank" rel="noopener noreferrer">Live chart, minute by minute</a> (TradingView)</p><p><a href="https://www.screener.in/company/${encodeURIComponent(s)}/" target="_blank" rel="noopener noreferrer">Sales, profits and debts</a> (Screener)</p><p><a href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(s)}" target="_blank" rel="noopener noreferrer">Its page at NSE</a></p>`;
   draw(s);
 }
@@ -483,12 +493,35 @@ function play(id) {
 }
 
 // ---------------------------------------------------------------- the rules of the test, the plan, the words
+const cap = t => t[0].toUpperCase() + t.slice(1), tick = (ok, what, seen) => `<li class="tick">${ICON[ok ?? null]}<div><b>${esc(what)}</b><p>${seen}</p></div></li>`;
+const closeOf = d => +(/Nifty 50 .*? to ([\d,]+)\./.exec(d.market || "") || [])[1]?.replace(/,/g, "") || null;
+function board() {                                                                    // how far each rule of the 6-month test is, from the days themselves
+  const all = done(), first = all[0]; if (!first) return {day: "", swing: ""};
+  const fall = a => { let top = a[0], worst = 0; for (const v of a) { top = Math.max(top, v); worst = Math.min(worst, v / top - 1); } return worst * 100; };
+  const month = {}; let sum = 0; for (const d of all) (month[d.day.slice(0, 7)] = (month[d.day.slice(0, 7)] || 0) + d.net, sum += d.net);
+  const trades = all.reduce((a, d) => a + d.trades.filter(t => t.sold).length, 0), good = Object.values(month).filter(v => v > 0).length; let run = 1e5;
+  const f1 = fall([1e5, ...all.map(d => run += d.net)]), nav = all.at(-1).swing.nav, f2 = fall([first.swing.before, ...all.map(d => d.swing.nav)]), gain = (nav / first.swing.before - 1) * 100;
+  const before = DAYS.filter(d => d.day < first.day).map(closeOf).filter(Boolean).at(-1), n = closeOf(all.at(-1)), nifty = before && n ? (n / before - 1) * 100 : null;
+  const line = (ok, what, seen) => tick(ok, what, seen), left = v => v <= -.05 ? "−" + num(-v, 1) : num(Math.max(v, 0), 1), small = v => Math.abs(v) < .05 ? "0.0%" : pct(v);
+  return {day: `<ul class="rows">${[line(sum > 0, "End in profit after all charges", `${pm(sum)} after ${many(all.length, "day")}`), line(good >= 4 || null, "At least 4 months in profit", `${good} so far, the month that is running included`), line(f1 > -10, "Never fall more than 10% below the best", `Worst so far: ${left(f1)}%`), line(trades >= 400 || null, "At least 400 finished trades", `${trades} so far`), line(null, "One minute after the open the price may not be more than 0.1% worse than ours", "Judged after the first 20 trades")].join("")}</ul>`,
+    swing: `<ul class="rows">${[line(gain > 0, "End in profit after all charges", `${pm(nav - first.swing.before)}, that is ${pct(gain)}`), nifty == null ? "" : line(gain > nifty, "Earn more than Nifty on the same days", `We ${small(gain)}, Nifty ${small(nifty)}`), line(f2 > -25, "Never fall more than 25% below the best", `Worst so far: ${left(f2)}%`)].join("")}</ul>`};
+}
+function years() {
+  const t = kind("years")[0]; if (!t) return "";
+  const head = (...a) => `<thead><tr>${a.map((x, i) => `<th${i ? ' class="n"' : ""}>${x}</th>`).join("")}</tr></thead>`, rows = (a, f) => `<tbody>${a.map(r => `<tr>${r.map((v, i) => `<td${i ? ' class="n"' : ""}>${i ? f(v) : esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>`, whole = v => v ? `<span class="${v < 0 ? "dn" : "up"}">${v < 0 ? "−" : "+"}${Math.abs(v)}%</span>` : "0%";
+  return `<h2>What the test years say</h2><p>Swing stocks: ${t.swing.filter(r => r[1] > 0).length} of ${t.swing.length} years in profit, ${t.swing.filter(r => r[1] > r[2]).length} better than Nifty. With gold beside them: ${t.gold[0]}% a year, worst fall ${Math.abs(t.gold[1])}%.</p>
+    ${more("Swing stocks, year by year", `<table>${head("Year", "Our rule", "Nifty")}${rows(t.swing, whole)}</table>`)}${more("When the market fell", `<table>${head("Fall", "Our rule", "Nifty")}${rows(t.falls, whole)}</table>`)}
+    <p>Day trades: ${pm(t.day_all[0])} a day on ₹1 lakh, ${t.won_days} of 100 days in profit. If every price is 0.1% worse: ${pm(t.day_all[1])}.</p>${more("Day trades, year by year", `<table>${head("Year", "A day", "0.1% worse prices")}${rows(t.day, pm)}</table>`)}
+    <p>We also broke the program on purpose, with past years and real faults.</p>${more(`${t.broken.length} faults we tried`, `<ul class="rows">${t.broken.map(x => tick(x[1] === x[2], cap(x[0]), `${x[1]} of ${x[2]} times the same result as without the fault`)).join("")}</ul>`)}`;
+}
 function rules() {
   const p = kind("plan"), part = (s, t) => { const a = p.filter(x => x.state === s); return a.length ? `<h3>${t}</h3><ul class="dots">${a.map(x => `<li>${esc(x.text)}</li>`).join("")}</ul>` : ""; };
   $("hero").innerHTML = `<h1>The test runs until 30 June</h1><p>It started on 28 December 2026 with paper money. These rules were written before the first trade and do not change. Only what passes may start with real money, and only you place orders.</p>`;
-  $("main").innerHTML = `<div class="wide"><section><h2>Day trades must</h2><ul class="dots"><li>end in profit after all charges</li><li>have at least 4 months in profit</li><li>never fall more than 10% below their best</li><li>have at least 400 finished trades</li><li>get a fair price: one minute after the open it may not be more than 0.1% worse than ours</li></ul>
+  const b = board();
+  $("main").innerHTML = `<p>How it stands now. Only the result on 30 June counts.</p><div class="wide"><section><h2>Day trades must</h2>${b.day}
     <p class="mute">Of 100 made-up half-years built from the past test, 95 ended in profit and about half passed all these rules.</p></section>
-    <section><h2>The swing book must</h2><ul class="dots"><li>end in profit after all charges</li><li>earn more than Nifty on the same days</li><li>never fall more than 25% below its best</li></ul><p class="mute">Of 100 past half-years since 2007, 79 ended in profit with the rule we use now.</p></section></div>
+    <section><h2>The swing book must</h2>${b.swing}<p class="mute">Of 100 past half-years since 2007, 79 ended in profit with the rule we use now.</p></section></div>
+    ${years()}
     <h2>How a day trade works</h2><ul class="dots"><li>In the morning our brain compares 300 stocks: 452 formulas on prices and 80 facts from futures, options, delivery and company news.</li><li>It sells the 4 weakest at the open, ₹25,000 each. We do not own them: the broker lends them for the day.</li><li>They are bought back at 15:00 or 15:10. If they fell in between, we won.</li><li>If one rises 3%, it is bought back at once: the stop-loss.</li></ul>
     <h2>The plan</h2>${part("now", "Now")}${part("later", "Later")}${more("Done", part("done", "").replace("<h3></h3>", ""))}
     <h2>General lessons</h2><ul class="rows">${kind("lesson").map(x => row(esc(x.what), "", [esc(x.why), "What we do: " + esc(x.now)])).join("")}</ul>`;

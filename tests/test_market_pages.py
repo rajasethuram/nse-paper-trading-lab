@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -86,6 +87,7 @@ def year(con, nse, monkeypatch):
     con.execute("INSERT INTO delivery(symbol, date, deliv_pct) VALUES ('PLAIN', ?, 41.6)", (days[-1],))
     con.commit()
     monkeypatch.setattr(m, "_lists", lambda: ({"PLAIN": "Plain Works"}, {"PLAIN": "Machines", "DEAR": "Cars"}))
+    monkeypatch.setattr(m, "_worth", lambda day: {"PLAIN": 1234, "DEAR": 56})
     return con, days
 
 
@@ -95,7 +97,8 @@ def test_every_stock_gets_its_figures_and_a_chart_without_shifted_days(year):
     x = json.loads(m.file("stocks").read_text())
     assert names == ["stocks", *(f"c-{i:02d}" for i in range(32))] and set(x["s"]) == {"PLAIN", "GAPS", "DEAR", "TINY"} and x["day"] == days[-1]
     f = x["s"]["PLAIN"]
-    assert f == ["Plain Works", x["kinds"].index("Machines"), 5.0, 229.5, 229.0, 227.0, 219.0, 198.0, 105.0, 231.5, 99.5, 217.25, 179.75, 42, .2]
+    assert f == ["Plain Works", x["kinds"].index("Machines"), 5.0, 229.5, 229.0, 227.0, 219.0, 198.0, 105.0, 231.5, 99.5, 217.25, 179.75, 42, .2, 1234]
+    assert x["s"]["GAPS"][15] is None and x["firms"] == {}
     assert x["s"]["GAPS"][1] == -1 and x["s"]["TINY"][2] == 0
     files = {n: json.loads(m.file(n).read_text()) for n in names[1:]}
     assert {s for v in files.values() for s in v["s"]} == {"PLAIN", "GAPS", "DEAR"}                                           # nobody trades the tiny one: no chart
@@ -150,3 +153,42 @@ def test_the_picture_of_the_day_has_a_price_every_five_minutes(con):
     data = {"days": {"2026-12-29": {"trades": [{"s": "AAA", "sold": 100.0, "at": "09:26"}, {"s": "NONE", "sold": 1.0, "at": "15:00"}, {"s": "IDLE", "sold": None}]}}}
     w.paths(con, data)
     assert [t.get("path") for t in data["days"]["2026-12-29"]["trades"]] == [[100.0, 104.5, 109.5], None, None]
+
+
+def test_the_companies_we_have_to_do_with_get_their_sales_and_profit(year, monkeypatch):
+    con, days = year
+    asked = []
+
+    def quarterly(s):
+        asked.append(s)
+        if s == "DEAR":
+            raise OSError("NSE does not answer")
+        return [{"quarter": "2026-09-30", "revenue_cr": 2206.4, "profit_cr": -36.24}, {"quarter": "2026-06-30", "revenue_cr": None, "profit_cr": 362.1}, {"quarter": "2026-03-31", "revenue_cr": 5.0, "profit_cr": None}]
+    monkeypatch.setattr(m.nse_results, "quarterly", quarterly)
+    records = {"days": {"2026-12-30": {"trades": [{"s": "PLAIN", "net": 5}], "calls": [{"s": "DEAR"}, {"s": "UNKNOWN"}]}}, "now": {"held": [{"s": "PLAIN"}], "server": {"starts": [["x", "y"]]}}}
+    m.stocks(con, records, {"firms": {"OLDONE": [["2026-09-30", 1, 2]]}})
+    x = json.loads(m.file("stocks").read_text())["firms"]
+    assert sorted(asked) == ["DEAR", "PLAIN"]                                                                                # a stock without a price at NSE is not asked
+    assert x == {"OLDONE": [["2026-09-30", 1, 2]], "DEAR": [], "PLAIN": [["2026-09-30", 2206, -36.2], ["2026-06-30", None, 362]]}
+
+
+def test_a_known_company_is_asked_again_once_a_week_when_its_next_quarter_can_be_there(monkeypatch):
+    asked = []
+    monkeypatch.setattr(m.nse_results, "quarterly", lambda s: asked.append(s) or [])
+    old = {"AB": [["2026-09-30", 10, 1]]}                                                                                    # 65 + 66 = 131, so its day is a Tuesday
+    week = lambda first: [m.firms(["AB"], old, first + timedelta(days=i)) for i in range(5)]  # noqa: E731
+    assert week(date(2026, 12, 28)) == [old] * 5 and asked == []                                                             # the quarter is known
+    assert week(date(2027, 1, 11)) == [old] * 5 and asked == ["AB"]                                                          # nothing new yet: the old figures stay
+
+
+def test_what_a_bank_files_is_read_as_well(tmp_path, monkeypatch):
+    from tradelab.data import nse_results as n
+    line = lambda tag, v, when="OneD": f'<in-capmkt:{tag} contextRef="{when}" unitRef="INR">{v}</in-capmkt:{tag}>'  # noqa: E731
+    texts = {"bank.xml": line("Income", 9e9, "FourD") + line("Income", 5e9) + line("ProfitLossForThePeriod", 1e9), "firm.xml": line("RevenueFromOperations", 7e9) + line("ProfitLossForPeriod", -2e9)}
+    monkeypatch.setattr(n, "_cache", lambda name: tmp_path / name)
+    monkeypatch.setattr(n, "archive", lambda url: url)
+    monkeypatch.setattr(n, "shared", lambda: SimpleNamespace(get=lambda url: SimpleNamespace(text=texts[url.rsplit("/", 1)[-1]])))
+    (tmp_path / "bank.xml.json").write_text('{"revenue": null, "profit": null}')                                             # an older version of the program did not know banks
+    assert [(v["revenue"], v["profit"]) for v in (n._figures("https://x/bank.xml"), n._figures("https://x/firm.xml"))] == [(5e9, 1e9), (7e9, -2e9)]
+    texts.clear()
+    assert n._figures("https://x/bank.xml")["profit"] == 1e9                                                                 # a filing never changes: asked only once
