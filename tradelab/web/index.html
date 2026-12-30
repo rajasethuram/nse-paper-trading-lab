@@ -741,7 +741,7 @@ function cardHTML(raw, live){
   let line;
   if(!open) line = `${t.short?"Sold first":"Bought"} ${d(t.entry_time)} at ₹${f2(t.entry)} → ${t.short?"bought back":"sold"} ${d(t.exit_time)} at ₹${f2(t.exit)}. <b style="color:var(--ink)">${esc(EXIT_WORDS[t.reason]||t.reason||"")}</b>.`+
     (t.reason==="mean_reverted" && (pnl??0)<0 ? ` <span class="sub">Sold at a loss on purpose: this method bets on a quick bounce. The bounce came but stayed below the buy price, so the bet was over. Waiting for a profit was tested and lost more money.</span>` : "");
-  else if(intr) line = `Bought ${d(t.entry_time)} at ₹${f2(t.entry)}. Still open.`;
+  else if(intr) line = `${t.short?"Sold first":"Bought"} ${d(t.entry_time)} at ₹${f2(t.entry)}. Still open.`;
   else { const toT = now ? (t.target/now-1)*100 : null, toS = now ? (1-t.stop/now)*100 : null;
     line = `Bought ${d(t.entry_time)} at ₹${f2(t.entry)}.`+(t.days!=null?` Day <b style="color:var(--ink)">${t.days}${t.max_days?" of "+t.max_days:""}</b>.`:"")+
       (now?` Needs <span class="up">+${toT.toFixed(1)}%</span> to reach target; <span class="down">${toS.toFixed(1)}%</span> above stop-loss.`:""); }
@@ -857,7 +857,7 @@ function ibList(){
     ["Time", t=>`${hmTs(t.entry_ts)} → ${t.exit_ts?hmTs(t.exit_ts):"open"}<div class="sub">${t.exit_ts?Math.round((t.exit_ts-t.entry_ts)/60)+" min":""}</div>`],
     ["Stock", t=>`<b>${esc(t.symbol)}</b>${t.direction==="SHORT"?' <span class="chip blocked">short</span>':""}`],
     ["Buy method", t=>nice(t.setup)],
-    ["Bought / sold", t=>`₹${f2(t.entry_price)} → ${t.exit_price!=null?"₹"+f2(t.exit_price):"—"}<div class="sub">${t.qty} shares</div>`],
+    ["First, then", t=>`${t.direction==="SHORT"?"Sold":"Bought"} ₹${f2(t.entry_price)} → ${t.exit_price!=null?(t.direction==="SHORT"?"bought back":"sold")+" ₹"+f2(t.exit_price):"—"}<div class="sub">${t.qty} shares${t.direction==="SHORT"?" · wins when the price falls":""}</div>`],
     ["How it ended", t=>esc(EXIT_WORDS[t.exit_reason]||t.exit_reason||"still open")],
     ["Charges", t=>inr(t.charges||0)],
     ["Net", t=>`<b>${money(t.net_pnl)}</b>`]], T) : '<div class="empty">No trades this day.</div>';
@@ -968,9 +968,9 @@ function ibFocus(i, quiet){
   s.setData(bars.map(b=>({time:b[0],open:b[1],high:b[2],low:b[3],close:b[4]})));
   s.createPriceLine({price:tr.stop, color:"#e5534b", lineWidth:1, lineStyle:2, title:"stop"});
   s.createPriceLine({price:tr.target, color:"#3fbf7f", lineWidth:1, lineStyle:2, title:"target"});
-  s.createPriceLine({price:tr.entry_price, color:"#7c8cff", lineWidth:1, lineStyle:0, title:"bought"});
-  const mk = IB.D.trades.filter(x=>x.symbol===tr.symbol).flatMap(x=>[{time:x.entry_ts-x.entry_ts%60, position:"belowBar", shape:"arrowUp", color:"#7c8cff", text:x===tr?"buy":""},
-    ...(x.exit_ts?[{time:x.exit_ts-x.exit_ts%60, position:"aboveBar", shape:"arrowDown", color:(x.net_pnl||0)>=0?"#3fbf7f":"#e5534b", text:x===tr?"sell":""}]:[])]).sort((a,b)=>a.time-b.time);
+  s.createPriceLine({price:tr.entry_price, color:"#7c8cff", lineWidth:1, lineStyle:0, title:tr.direction==="SHORT"?"sold first":"bought"});
+  const mk = IB.D.trades.filter(x=>x.symbol===tr.symbol).flatMap(x=>[{time:x.entry_ts-x.entry_ts%60, position:"belowBar", shape:"arrowUp", color:"#7c8cff", text:x===tr?(x.direction==="SHORT"?"sell":"buy"):""},
+    ...(x.exit_ts?[{time:x.exit_ts-x.exit_ts%60, position:"aboveBar", shape:"arrowDown", color:(x.net_pnl||0)>=0?"#3fbf7f":"#e5534b", text:x===tr?(x.direction==="SHORT"?"buy back":"sell"):""}]:[])]).sort((a,b)=>a.time-b.time);
   LC.createSeriesMarkers(s, mk);
   IB.chart.timeScale().fitContent();
 }
