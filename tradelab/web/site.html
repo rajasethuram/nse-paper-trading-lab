@@ -196,6 +196,8 @@ function day(d) {
     const o = d.orders || [], ord = (what, title) => { const r = o.filter(x => x.do === what), n = stocks(r).length; return r.length ? more(`${title} ${list([n ? many(n, "stock") : "", ...r.filter(x => FUND[x.s]).map(x => FUND[x.s].split(" (")[0].toLowerCase())].filter(Boolean))}`, `<table><thead><tr><th>Stock</th><th class="n">Shares</th><th class="n">Price</th>${what === "sell" ? '<th class="n">Result</th>' : ""}</tr></thead><tbody>${
       r.map(x => `<tr><td>${name(x.s)}<small>${esc(x.why)}</small></td><td class="n">${num(x.q)}</td><td class="n">${px(x.px)}</td>${what === "sell" ? `<td class="n">${pm(x.pnl)}</td>` : ""}</tr>`).join("")}</tbody></table>`) : ""; };
     out.push(`<h3>Swing book of ₹20 lakh: ${pm(d.swing.gain)}</h3><p>Now ${rs(d.swing.nav)}.${d.swing.calm_gain != null ? ` The calm trial beside it: ${pm(d.swing.calm_gain)}, now ${rs(d.swing.calm)}.` : ""}</p>${ord("sell", "Sold")}${ord("buy", "Bought")}`);
+    const by = d.swing.by || [], told = s => d.plan?.held_news?.[s] ? "Why: " + esc(d.plan.held_news[s]) : "", most = [...by.filter(x => x[1] < 0).slice(0, 3), ...by.filter(x => x[1] > 0).slice(-3).reverse()];
+    if (most.length) out.push(`<p>What moved it most:</p><ul class="rows">${most.map(([s, v]) => row(name(s), pm(v), [told(s)])).join("")}</ul>`);
   }
   if (d.sold_old?.length) out.push(`<h3>Old swing trades sold</h3><ul class="rows">${d.sold_old.map(x => row(esc(x.s), pm(x.pnl), [[x.px ? "Sold at " + px(x.px) : "", x.q ? many(x.q, "share") : ""].filter(Boolean).join(", ")])).join("")}</ul>`);
   if (d.old_total != null) out.push(`<p class="mute">All old swing trades together up to this evening: ${pm(d.old_total)}</p>`);

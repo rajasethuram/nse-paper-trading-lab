@@ -231,6 +231,14 @@ def lists(day: dict) -> dict:
             "up": (plan.get("calls") or {}).get("up", []), "down": (plan.get("calls") or {}).get("down", [])}
 
 
+def _by_stock(got: dict) -> dict:
+    """What each stock of the swing book did to the day, the worst first."""
+    by: dict[str, int] = {}
+    for t in [*got.get("held", []), *got.get("sold", []), *got.get("swing", [])]:
+        by[t["symbol"]] = by.get(t["symbol"], 0) + (t.get("result") or 0)
+    return {"by": sorted(([s, r] for s, r in by.items() if r), key=lambda x: x[1])} if any(by.values()) else {}
+
+
 def live(data: dict, d: date) -> dict:
     """The day so far. Before the close it is only shown, from the close on it counts until the evening's official books replace it."""
     day = day_of(data, d)
@@ -244,7 +252,7 @@ def live(data: dict, d: date) -> dict:
     day |= {"state": "first" if d < now().date() or got["time"] >= "15:41" else "live", "seen": got["time"], "net": got["day_trades_net"], "nifty": got["nifty_from_open_pct"],
             "trades": [{"s": t["symbol"], "q": t.get("qty"), "open": t.get("opening_price"), "sold": t.get("sold"), "p0916": t.get("price_0916"), "back": t.get("price"),
                         "at": t.get("time"), "how": HOW.get(t["status"], t["status"]), "net": t.get("net"), "path": t.get("path", [])} for t in got["day_trades"]],
-            "swing": {"before": before, "gain": gain, "nav": before + gain}, "old_gain": got["old_swing_result"],
+            "swing": {"before": before, "gain": gain, "nav": before + gain} | _by_stock(got), "old_gain": got["old_swing_result"],
             "sold_old": [{"s": t["symbol"], "q": t["qty"], "px": t.get("sold")} for t in got["old_swing"] if "sold" in t]}
     if got.get("calls"):
         day["calls"] = [{"s": c["symbol"], "c": c["call"], "m": c.get("move_pct"), "ok": c.get("hit")} for c in got["calls"]["list"]]
@@ -286,6 +294,7 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     """One evening of cloud_day.run into the records: that day, what we hold now and the next day's orders."""
     d, day = out["upto"], day_of(data, out["upto"])
     trades, w, main = out["day_trades"][-1], out["where_money_went"], out["momentum"]["main"]
+    was = day.get("state")
     day |= {"state": "official", "late": day.get("late", not (day.get("plan") or {}).get("trades")), "net": round(trades["net"], 2), "crowd": trades.get("crowd_trap_net"), "trades": [
         {"s": t["symbol"], "q": t["qty"], "sold": t["sold"], "p0916": t["price_0916"], "back": t["bought"], "at": t["time"], "how": HOW.get(t["why"], t["why"]), "net": round(t["net"] or 0, 2)}
         for t in trades["trades"]]}
@@ -297,7 +306,8 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     navs = {b: [r[0] for r in con.execute(f"SELECT SUM(nav) FROM mom_nav WHERE {momentum_book.BOOKS[b]} AND date<=? GROUP BY date ORDER BY date DESC LIMIT 2", (d,))] for b in ("main", "calm")}
     before = navs["main"][1] if len(navs["main"]) > 1 else SWING_CAPITAL
     calm = navs["calm"] + [SWING_CAPITAL] if len(navs["calm"]) == 1 else navs["calm"] or [0, 0]
-    day["swing"] = {"before": round(before), "nav": round(navs["main"][0]), "gain": round(navs["main"][0] - before), "calm": round(calm[0]), "calm_gain": round(calm[0] - calm[1])}
+    by = {k: v for k, v in (day.get("swing") or {}).items() if k == "by"} if was in ("first", "official") else {}                  # worked out at the closing prices
+    day["swing"] = by | {"before": round(before), "nav": round(navs["main"][0]), "gain": round(navs["main"][0] - before), "calm": round(calm[0]), "calm_gain": round(calm[0] - calm[1])}
     done: dict[tuple, dict] = {}
     for o in (o for o in main["orders"] if o["status"] == "filled" and o["fill_date"] == d):                       # both halves traded the same stock: one line
         x = done.setdefault((o["side"], o["symbol"]), {"do": o["side"].lower(), "s": o["symbol"], "q": 0, "px": 0.0, "pnl": o["pnl"] and 0.0, "why": _note(o["note"])})

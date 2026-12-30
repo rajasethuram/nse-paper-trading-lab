@@ -65,3 +65,5 @@ on ₹1 lakh. The day brain itself changes only at the quarterly training.
 | 30 Dec 2026 | Swing of 1 to 3 weeks: breakout to a 60-day high, or the strongest of the week (6 versions) | -21 to -5 and -16 to -8 points a year | no |
 | 30 Dec 2026 | Swing of 1 to 3 weeks: strength of only 1 or 3 months (6 versions) | -17 to -4 and -19 to -9 points a year | no |
 | 30 Dec 2026 | Swing of 1 to 3 weeks: what fell or rose most this week among all 200 (6 versions) | -27 to -13 and -27 to -18 points a year | no |
+| 30 Dec 2026 | Swing: no stock on NSE's watch lists, 2024 to 2026 (2 versions; there are no older lists) | +0.8 and +1.3 points a year, t 1.1 and 1.4, worse in 2026 | no |
+| 30 Dec 2026 | Swing: no stock with a price limit of 5% or 10%, since 2020 (2 versions) | -1.0 and -1.4 points a year | no |

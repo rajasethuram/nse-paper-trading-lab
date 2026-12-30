@@ -74,10 +74,11 @@ def test_the_day_is_followed_with_exactly_what_was_planned(data):
 def test_live_figures_wait_for_the_close(data, monkeypatch, clock, state):
     monkeypatch.setattr(w, "now", lambda: __import__("datetime").datetime(2026, 12, 30, *map(int, clock.split(":"))))
     monkeypatch.setattr(live_day, "run", lambda d=None, **k: {"day": D, "time": clock, "day_trades": [{"symbol": "SHRT", "opening_price": 10, "qty": 5, "sold": 9.99, "price_0916": 10, "status": "stopped", "price": 10.3, "time": "11:00", "net": -20.0}],
-                                                              "day_trades_net": -20.0, "swing_result": -100, "held_result": 500, "sold_result": 100, "old_swing": [{"symbol": "OLDY", "qty": 10, "sold": 94.0, "result": -12}],
+                                                              "day_trades_net": -20.0, "swing_result": -100, "held_result": 500, "sold_result": 100, "held": [{"symbol": "UPPY", "result": 900}, {"symbol": "BOTH", "result": -400}, {"symbol": "CALM", "result": 0}, {"symbol": "DEAD", "status": "no trades yet"}],
+                                                              "sold": [{"symbol": "BOTH", "result": 100}], "swing": [{"symbol": "NEWY", "result": -100}], "old_swing": [{"symbol": "OLDY", "qty": 10, "sold": 94.0, "result": -12}],
                                                               "old_swing_result": -12, "nifty_from_open_pct": .1, "calls": {"list": [{"symbol": "UPUP", "call": "UP", "move_pct": 1.0, "hit": True}]}})
     got, day = w.live(data, date.fromisoformat(D)), data["days"][D]
-    assert day["state"] == state and day["swing"] == {"before": 2_000_000, "gain": 500, "nav": 2_000_500} and day["trades"][0]["how"] == "3% stop-loss"
+    assert day["state"] == state and day["swing"] == {"before": 2_000_000, "gain": 500, "nav": 2_000_500, "by": [["BOTH", -300], ["NEWY", -100], ["UPPY", 900]]} and day["trades"][0]["how"] == "3% stop-loss"
     assert ("earned" in day) == (state == "first") and got["expected_day_trades"] == 400 and day["sold_old"][0]["px"] == 94.0
     day["state"], day["net"] = "official", 7
     w.live(data, date.fromisoformat(D))
@@ -237,3 +238,13 @@ def test_the_page_is_one_working_script():
     if node:
         r = subprocess.run([node, "--check", "-"], input=code, text=True, capture_output=True)
         assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize(("before", "kept"), [("first", True), ("official", True), ("live", False), (None, False)])
+def test_what_moved_the_swing_book_stays_only_with_closing_prices(con, data, before, kept):
+    momentum_book._ensure(con)
+    con.executemany("INSERT INTO mom_nav(date, half, cash, invested, nav) VALUES (?,?,0,0,?)", [("2026-12-29", 0, 2_000_000), (D, 0, 2_010_000)])
+    data["days"][D] = (data["days"].get(D) or {}) | {"k": "day", "day": D, "state": before, "swing": {"before": 1, "gain": 2, "nav": 3, "by": [["BOTH", -300]]}}
+    w.book(con, data, evening())
+    s = data["days"][D]["swing"]
+    assert s["gain"] == 10_000 and s.get("by") == ([["BOTH", -300]] if kept else None)
