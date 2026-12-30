@@ -16,6 +16,7 @@ from datetime import date, datetime, time
 
 from . import charges, day_brain, momentum_book, news
 from .data import nse_chart
+from .handover import path
 from .market import flat_by, is_trading_day, now, previous_trading_day, round_to_tick
 
 CAPITAL, CASH_KEPT, SWING_EACH = 100_000, 0.05, 50_000
@@ -45,16 +46,6 @@ def _last(rows: list[tuple]) -> tuple[float, str, bool] | None:
 
 def _clock(m: int) -> str:
     return f"{m // 60:02d}:{m % 60:02d}"
-
-
-def path(rows: list[tuple], until: int) -> list[float]:
-    """The price at the open and then every five minutes until a minute of the day, for the picture of the day."""
-    out, last, i = [], rows[0][1] if rows else 0.0, 0
-    for m in range(555, until + 1, 5):
-        while i < len(rows) and rows[i][0] < m:
-            last, i = rows[i][4], i + 1
-        out.append(round(last, 2))
-    return out if rows else []
 
 
 def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: bool = False) -> dict:

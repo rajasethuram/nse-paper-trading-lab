@@ -1,4 +1,5 @@
 """The old practice trades travel locked from the phone and the Mac to the website, once each, and nothing on the devices is touched. All figures are invented."""
+import calendar
 import json
 import shutil
 import sqlite3
@@ -38,6 +39,12 @@ def world(tmp_path):
             con.execute("INSERT INTO trades(symbol, setup, style, product, direction, qty, entry_time, entry_price, stop, target, risk_per_unit, exit_time, exit_price, exit_reason, net_pnl, status) "
                         "VALUES (?,'x',?,'intraday',?,5,?,100,1,2,3,?,?,?,?,?)", (s, style, side, start, end, 101.0 if end else None, why, net, status))
         con.executemany("INSERT INTO daily_calls(session_date, symbol, side, hit) VALUES (?,?,'UP',?)", [("2026-12-08", "A", 1), ("2026-12-08", "B", 0), ("2026-12-09", "A", None), ("2026-12-29", "A", 1)])
+        con.executemany("INSERT INTO predictions(created_at, session_date, style, status, status_note, symbol, setup, direction, product, trigger_type, stop, target, valid_until) "
+                        "VALUES ('x',?,?,?,?,hex(randomblob(4)),'x','LONG','intraday','x',1,1,'x')", [
+            ("2026-12-08", "intraday", "triggered", None), ("2026-12-08", "intraday", "blocked", "quality 41/100"), ("2026-12-08", "intraday", "blocked", "quality 52/100"),
+            ("2026-12-08", "intraday", "blocked", "something new"), ("2026-12-08", "swing", "blocked", "quality 1/100"), ("2026-12-28", "intraday", "blocked", "quality 1/100")])
+        nine = calendar.timegm((2026, 12, 8, 9, 15, 0))
+        con.executemany("INSERT INTO intraday_bars(symbol, ts, open, high, low, close, volume, source) VALUES ('AAA',?,?,0,0,?,1,'t')", [(nine + 60 * i, 100 + i / 100, 100.01 + i / 100) for i in range(375)])
     return type("World", (), {"far": far, "clone": clone, "lab": lab, "db": file, "private": private, "public": public})
 
 
@@ -82,6 +89,7 @@ def test_the_website_shows_each_old_trade_once(world, tmp_path, monkeypatch):
     assert w.take_over(data, {"phone": phone, "mac": mac}) == 2 and data["now"]["devices"] == ["mac", "phone"]
     w.save(data)
     rows = w.load()["past"]
-    assert rows[0] == {"k": "past", "style": "day", "day": "2026-12-08", "at": "09:31", "s": "AAA", "short": False, "q": 5, "px": 100, "out": 101, "to": "2026-12-08T14:10", "net": 120.46, "why": "target reached"}
+    assert rows[0] == {"k": "past", "style": "day", "day": "2026-12-08", "at": "09:31", "s": "AAA", "short": False, "q": 5, "px": 100, "out": 101, "to": "2026-12-08T14:10", "net": 120.46, "why": "target reached", "stop": 1, "by": "x", "path": rows[0]["path"]}
+    assert rows[0]["path"][:3] == [100, 100.05, 100.1] and len(rows[0]["path"]) == 60                                                       # 9:15 to 14:10, every five minutes
     assert rows[1]["s"] == "BBB" and rows[1]["short"] and rows[1]["net"] == 4.0 and rows[1]["why"] == "fixed time"
-    assert rows[2] == {"k": "past", "style": "calls", "day": "2026-12-08", "of": 2, "right": 1} and len(rows) == 3
+    assert rows[2] == {"k": "past", "style": "calls", "day": "2026-12-08", "of": 2, "right": 1} and rows[3] == {"k": "past", "style": "ideas", "day": "2026-12-08", "n": 4, "skip": {"Quality too low": 2, "Another safety rule": 1}} and len(rows) == 4

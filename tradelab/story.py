@@ -254,6 +254,8 @@ BUILT = [
     ["30 Dec", "The whole market on the website", "What goes up and down now, a map of the market, company news, what big traders bet on, a chart with plain words for every stock, what our companies sell and earn, all trades in one list, and the results of the test years."],
     ["30 Dec", "The program checks its own repairs", "Every evening it asks the real books: right size, right price, does the money add up, is every loss explained, are the old rules off."],
     ["30 Dec", "Swing trades of 1 to 3 weeks?", "31 versions tested on 20 years: dips, breakouts, the strongest of the week. All made less than stocks held for about two months, most of them much less. Charges eat short trades."],
+    ["30 Dec", "A page for the day trades", "The old laptop website had one, the new one did not. Now every day trade day can be opened: each trade with its course, charges and stop-loss, "
+     "what was left out for safety, and all days in one table."],
     ["30 Dec", "What we tried against the swing loss", "24 ideas in 95 versions, on up to 20 years: selling after a crash, stop orders, more stocks, only stocks that funds own, only one stock "
      "of the same owner, no stock that is new in futures and options, and many more. None passed the test marks that were written down before. A stop order inside the day cost 2 to 12 points a year: it sells at the lowest moment."],
     ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],

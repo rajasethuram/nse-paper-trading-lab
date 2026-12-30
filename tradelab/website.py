@@ -71,7 +71,7 @@ def save(data: dict) -> list[str]:
 
 def take_over(data: dict, got: dict[str, dict]) -> int:
     """What the phone and the Mac handed over (handover.py): their practice trades from before the test, each one once, and how often their calls were right."""
-    known, trades, calls = {(r["s"], r["bought"]) for r in data["old"]}, {}, {}
+    known, trades, calls, ideas = {(r["s"], r["bought"]) for r in data["old"]}, {}, {}, {}
     for x in got.values():
         for t in x["trades"]:
             day, k = t["entry_time"][:10], (t["symbol"], t["entry_time"][:16], t["direction"])
@@ -80,9 +80,11 @@ def take_over(data: dict, got: dict[str, dict]) -> int:
             why, end = t["exit_reason"] or "", t["exit_time"] or ""
             trades[k] = {"k": "past", "style": "swing" if t["style"] == "swing" else "day", "day": day, "at": t["entry_time"][11:16], "s": t["symbol"], "short": t["direction"] == "SHORT", "q": t["qty"],
                          "px": round(t["entry_price"], 2), "out": round(t["exit_price"], 2) if t["exit_price"] else None, "to": end[:16], "net": round(t["net_pnl"], 2) if t["net_pnl"] is not None else None,
-                         "why": {"stop": "stop-loss", "stopped": "stop-loss"}.get(why) or HOW.get(why) or why.replace("_", " ")}
+                         "why": {"stop": "stop-loss", "stopped": "stop-loss"}.get(why) or HOW.get(why) or why.replace("_", " "),
+                         **{name: v for name, v in (("stop", t.get("stop")), ("by", t.get("setup")), ("path", t.get("path") or trades.get(k, {}).get("path"))) if v}}
         calls |= {d: {"k": "past", "style": "calls", "day": d, "of": n, "right": right} for d, n, right in x["calls"]}
-    data["past"] = [*(trades[k] for k in sorted(trades, key=lambda k: k[1])), *(calls[d] for d in sorted(calls))]
+        ideas |= {d: {"k": "past", "style": "ideas", "day": d} | i for d, i in x.get("ideas", {}).items() if i["n"] > ideas.get(d, {}).get("n", 0)}
+    data["past"] = [*(trades[k] for k in sorted(trades, key=lambda k: k[1])), *(calls[d] for d in sorted(calls)), *(ideas[d] for d in sorted(ideas))]
     data["now"]["devices"] = sorted(got)
     return len(trades)
 
