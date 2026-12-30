@@ -163,6 +163,7 @@ function planned(d) {
 function day(d) {
   const t = d.trades || [], pt = Object.fromEntries((d.plan?.trades || []).map(x => [x.s, x])), c = d.calls || [], ok = c.filter(x => x.ok === true).length, wrong = c.filter(x => x.ok === false);
   const lost = (d.loss || []).filter(x => x.net < 0), notes = Object.fromEntries((d.loss || []).filter(x => x.b === "day" && x.learn).map(x => [x.s, x.learn])), out = [], b = kind("built").filter(x => x.day === d.day);
+  if (d.market) out.push(`<p>${esc(d.market)}</p>`);
   if (d.state === "live") out.push(`<p class="tag">Market open, prices of ${esc(d.seen)}</p>`);
   if (d.state === "first") out.push(`<p class="tag">First result at the close. NSE's official books come at about 17:00</p>`);
   if (d.late && t.length) out.push(`<p class="tag">These day trades were not written down before the open, but worked out afterwards from what was known then</p>`);
@@ -176,14 +177,22 @@ function day(d) {
     out.push(`<h3>Swing book of ₹20 lakh: ${pm(d.swing.gain)}</h3><p>Now ${rs(d.swing.nav)}.${d.swing.calm_gain != null ? ` The calm trial beside it: ${pm(d.swing.calm_gain)}, now ${rs(d.swing.calm)}.` : ""}</p>${ord("sell", "Sold")}${ord("buy", "Bought")}`);
   }
   if (d.sold_old?.length) out.push(`<h3>Old swing trades sold</h3><ul class="rows">${d.sold_old.map(x => row(esc(x.s), pm(x.pnl), [[x.px ? "Sold at " + px(x.px) : "", x.q ? many(x.q, "share") : ""].filter(Boolean).join(", ")])).join("")}</ul>`);
+  if (d.old_total != null) out.push(`<p class="mute">All old swing trades together up to this evening: ${pm(d.old_total)}</p>`);
   if (lost.length) out.push(`<h3>Where money was lost, and why</h3><ul class="rows">${lost.map(lossRow).join("")}</ul>`);
   if (c.length) out.push(`<h3>Our 20 calls: ${ok} of ${c.filter(x => x.ok != null).length} right</h3><p class="mute">For learning only, no money in them.</p>${wrong.length ? `<ul class="rows">${wrong.map(x => row(`${esc(x.s)}, we said ${esc(x.c)}`, pct(x.m), [x.why ? "Why wrong: " + esc(x.why) : ""])).join("")}</ul>` : ""}
     ${more(`The ${ok} right ones`, `<p>${c.filter(x => x.ok).map(x => `${esc(x.s)} ${esc(x.c)} (${pct(x.m)})`).join(", ")}</p>`)}`);
-  if (d.chart?.calls) { const h = d.chart.calls.filter(x => x.ok).length; out.push(`<h3>Older chart calls: ${h} of ${d.chart.calls.length} right, ${pm(d.chart.net)}</h3><p class="mute">Made from charts alone, with ₹1 lakh each on paper. Our own brain replaced them.</p>${more("All of them",
-    `<table><thead><tr><th>Stock</th><th>Call</th><th class="n">Move</th><th class="n">Right?</th></tr></thead><tbody>${d.chart.calls.map(x => `<tr><td>${esc(x.s)}</td><td>${esc(x.c)}</td><td class="n">${pct(x.m)}</td><td class="n">${x.ok ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table>`)}`); }
+  if (d.chart?.calls) out.push(chart(d.chart));
+  if (d.read) out.push(more("The market of that day in detail", `<p class="mute">${esc(d.read)}</p>`));
   if (d.learned?.length) out.push(`<h3>What we learned</h3><ul class="dots">${d.learned.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`);
   if (b.length) out.push(`<h3>What we changed or tested</h3>${more(many(b.length, "change"), `<ul class="rows">${b.map(x => row(esc(x.what), "", [esc(x.text)])).join("")}</ul>`)}`);
   return out.join("");
+}
+const SURE = c => c.ok == null ? "Checked at the close" : `${c.ok ? "Right" : "Wrong"}${c.pnl != null ? `, ${pm(c.pnl)}` : ""}`;
+function chart(x) {                                                                  // the older calls, made from charts alone until 30 December
+  const c = x.calls, done = c.filter(y => y.ok != null), h = done.filter(y => y.ok).length;
+  return `<h3>Older chart calls: ${done.length ? `${h} of ${done.length} right, ${pm(x.net)}` : `${c.length} for this day`}</h3><p class="mute">Made from charts alone by the old evening job. Checked at the next close, with ₹1 lakh each on paper and ₹250 of costs. Our own brain replaced them.</p>
+    ${more(`All ${c.length}, with their reasons`, `<ul class="rows">${c.map(y => row(`${esc(y.s)}, ${esc(y.c)}`, pct(y.m), [`${SURE(y)}. ${[y.ref ? px(y.ref) + (y.close ? " to " + px(y.close) : "") : "", y.p ? `${y.p}% sure` : ""].filter(Boolean).join(", ")}`, y.why ? `<span class="mute">${esc(y.why)}</span>` : ""])).join("")}</ul>`)}
+    ${x.notes?.length ? more("What was written about them", x.notes.map(t => `<p class="mute">${esc(t)}</p>`).join("")) : ""}`;
 }
 function lossRow(x) {
   return row(`${esc(x.s[0].toUpperCase() + x.s.slice(1))} <span class="tag">${BOOK[x.b]}</span>`, pm(x.net), [esc(x.say || x.why), x.p?.length ? `<span class="mute">${PART.map((n, i) => x.p[i] ? `${n} ${pm(x.p[i])}` : "").filter(Boolean).join(", ")}</span>` : "",
@@ -194,6 +203,7 @@ function brief(d) {
   if (d.earned == null && d.plan) return `Plan: ${d.plan.trades?.length ? list(d.plan.trades.map(x => esc(x.s))) : "4 day trades come at about 7:00"}`;
   if (d.trades?.length) return `${d.trades.filter(x => x.net > 0).length} of ${d.trades.length} day trades won`;
   if (d.chart) return `Chart calls: ${d.chart.calls.filter(x => x.ok).length} of ${d.chart.calls.length} right`;
+  if (d.market && !d.sold_old?.length && d.earned == null) return "Only the market of that day";
   return d.sold_old?.length ? `Old swing trades sold: ${list(d.sold_old.map(x => esc(x.s)))}` : d.earned != null ? "No day trades" : "";
 }
 function days(open) {
@@ -204,6 +214,8 @@ function days(open) {
 }
 
 // ---------------------------------------------------------------- swing
+const SETUP = {old: "an earlier chart rule", swing_breakout20: "a new 20-day high", swing_ema20_pullback: "a dip to its 20-day average", swing_triple_ema_4_9_18: "three short averages turning up"};
+const oldPlan = x => x.stop && x.days ? `Its plan: stop ${px(x.stop)}${x.exit === "trail" ? " that followed the price" : ""}, target ${px(x.target)}, at most ${x.days} trading days${x.setup ? `. Found by ${esc(SETUP[x.setup] || x.setup)}` : ""}${x.atr ? `. Usual move: ${px(x.atr)} a day` : ""}` : "";
 function swing() {
   const h = NOW.held || [], f = NOW.funds || [], next = DAYS.filter(d => d.plan && d.day > NOW.day).at(0), b = (NOW.brake || [])[0];
   $("hero").innerHTML = `<h1>${many(h.length, "swing stock")}, ${pm(NOW.nav - 2000000)} so far</h1><p>The book started with ₹20 lakh on 28 December and stands at ${rs(NOW.nav)} (close of ${short(NOW.day)}). ${f.map(x => `${rs(x.q * x.now)} of it is in the ${x.fund} fund. `).join("")}${rs(NOW.cash)} is cash.</p>`;
@@ -215,7 +227,7 @@ function swing() {
     <h2>What we hold now</h2><p class="mute">Under each name: how much it had risen in a year when we bought it, and its rank among the 200.</p><table><thead><tr><th>Stock</th><th class="n">Bought</th><th class="n">Now</th><th class="n">Result</th></tr></thead><tbody>${h.map(x => `<tr><td>${esc(x.s)}<small>${esc(reason(x.why))}</small></td><td class="n">${px0(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px0(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}${f.map(x => `<tr><td>${name(x.s)}<small>${x.fund === "gold" ? "A quarter of the money, against bad years" : "Money that is not needed now"}</small></td><td class="n">${px0(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px0(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}</tbody></table>
     <h2>The old swing trades: ${pm(OLD.reduce((a, x) => a + (x.pnl || 0), 0))}</h2><p>Bought from 7 to 14 December by three chart rules. A test of 10 years showed that they had no edge, so they are switched off.</p>
     <ul class="rows">${OLD.map(x => { const l = DAYS.flatMap(d => d.loss || []).find(y => y.b === "old" && y.s === x.s); return row(`${esc(x.s)} ${x.state === "open" ? '<span class="tag">still open</span>' : ""}`, pm(x.pnl), [
-      x.buy ? `Bought ${short(x.bought)} at ${px(x.buy)}, ${x.state === "open" ? "last price" : "sold " + short(x.sold) + " at"} ${px(x.px)}, ${many(x.q, "share")}` : `Sold ${short(x.sold)}`, l ? esc(l.say || l.why) : x.state === "open" ? "Sold at the open on 30 December" : esc(x.why), l?.learn ? "What we changed: " + esc(l.learn) : ""]); }).join("")}</ul>`;
+      x.buy ? `Bought ${short(x.bought)} at ${px(x.buy)}, ${x.state === "open" ? "last price" : "sold " + short(x.sold) + " at"} ${px(x.px)}, ${many(x.q, "share")}` : `Sold ${short(x.sold)}`, oldPlan(x), l ? esc(l.say || l.why) : x.state === "open" ? "Sold at the open on 30 December" : esc(x.why), l?.learn ? "What we changed: " + esc(l.learn) : ""]); }).join("")}</ul>`;
 }
 
 // ---------------------------------------------------------------- losses
@@ -243,10 +255,18 @@ function fixes() {
 }
 
 // ---------------------------------------------------------------- tests
+const SIGN = {A: "All three averages agree", V: "Volume 1.5 times or more", N: "Near the high or low of the year", M: "Moved 3% or more that day", B: "Same way as most shares"};
+function signs() {                                                                  // the older chart calls: was a sign worth anything?
+  const c = DAYS.flatMap(d => d.chart?.calls || []).filter(x => x.ok != null), right = a => a.filter(x => x.ok).length, two = f => ["UP", "DOWN"].map(u => f(u, c.filter(x => x.c === u))).join("");
+  const share = a => a.length ? `${Math.round(right(a) / a.length * 100)}%<small>${right(a)} of ${a.length}</small>` : "", net = DAYS.reduce((a, d) => a + (d.chart?.net || 0), 0);
+  return !c.length ? "" : more(`The ${c.length} older chart calls: which sign helped`, `<p>${right(c)} of ${c.length} were right (${["UP", "DOWN"].map(u => `${u} ${right(c.filter(x => x.c === u))} of ${c.filter(x => x.c === u).length}`).join(", ")}), ${pm(net)} after costs. A sign needs at least 30 calls on each side to prove anything, and these calls were stopped before that. Our own brain, tested on years of prices, replaced them.</p>
+    <table><thead><tr><th>Sign</th><th class="n">Right with it</th><th class="n">Without it</th></tr></thead><tbody>${Object.keys(SIGN).map(k => two((u, a) => `<tr><td>${SIGN[k]}<small>${u}</small></td><td class="n">${share(a.filter(x => x.f.includes(k)))}</td><td class="n">${share(a.filter(x => !x.f.includes(k)))}</td></tr>`)).join("")}</tbody></table>
+    <table><thead><tr><th>How sure the call was</th><th class="n">Right</th></tr></thead><tbody>${[[50, 52], [53, 54], [55, 65]].map(([lo, hi]) => two((u, a) => `<tr><td>${lo} to ${hi}%<small>${u}</small></td><td class="n">${share(a.filter(x => x.p >= lo && x.p <= hi))}</td></tr>`)).join("")}</tbody></table>`);
+}
 function tests() {
   const a = kind("idea"), used = a.filter(x => x.yes), r = ideaOf === "all" ? a : ideaOf === "yes" ? used : a.filter(x => !x.yes), chip = (k, t) => `<button data-idea="${k}" aria-pressed="${ideaOf === k}">${t}</button>`;
   $("hero").innerHTML = `<h1>${a.length} ideas tested, ${used.length} in use</h1><p>An idea is used only if it was better in two separate periods and in at least 4 of 5 years. Most ideas fail. That is the point of testing.</p>`;
-  $("main").innerHTML = `<div class="chips">${chip("all", "All")}${chip("yes", "In use")}${chip("no", "Not used")}</div><ul class="rows">${r.map(x => row(esc(x.what), `<span class="tag">${x.yes ? "In use" : "Not used"}</span>`, [esc(x.result), x.yes || /^no$/i.test(x.used) ? "" : esc(x.used[0].toUpperCase() + x.used.slice(1)), `<span class="mute">${short(x.day)}</span>`])).join("")}</ul>`;
+  $("main").innerHTML = `${signs()}<div class="chips">${chip("all", "All")}${chip("yes", "In use")}${chip("no", "Not used")}</div><ul class="rows">${r.map(x => row(esc(x.what), `<span class="tag">${x.yes ? "In use" : "Not used"}</span>`, [esc(x.result), x.yes || /^no$/i.test(x.used) ? "" : esc(x.used[0].toUpperCase() + x.used.slice(1)), `<span class="mute">${short(x.day)}</span>`])).join("")}</ul>`;
 }
 
 // ---------------------------------------------------------------- routes

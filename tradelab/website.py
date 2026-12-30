@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 
 from . import autopsy, checks, cloud_day, config, day_brain, live_day, momentum_book, story
+from .data import bhavcopy
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
 
 CAPITAL, SWING_CAPITAL = 100_000, 2_000_000
@@ -32,6 +33,9 @@ PAGE, IDEAS = HERE / "web" / "site.html", HERE.parent / "research" / "ideas_log.
 MONTHS = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 HOW = {"flat_by": "fixed time", "day_end": "fixed time", "stop": "3% stop-loss", "stopped": "3% stop-loss", "bought back at day end": "fixed time",
        "rule_switched_off": "its old rule is switched off", "time": "time limit", "target": "target reached", "breakeven": "stop at the buying price"}
+INDUSTRIES = {"Auto": "cars", "Bank": "banks", "Capital Markets": "stock exchanges and brokers", "Cement": "cement", "Chemicals": "chemicals", "Consumer Durables": "household goods", "FMCG": "daily goods",
+              "Healthcare Index": "health care", "IT": "IT", "India Defence": "defence", "India Tourism": "travel", "Insurance": "insurers", "Media": "media", "Metal": "metals", "NBFC": "lenders",
+              "Oil & Gas": "oil and gas", "PSU Bank": "state banks", "Pharma": "medicines", "Power": "power", "Realty": "property", "Telecommunications": "telecom"}
 
 
 # ------------------------------------------------------------------ the records
@@ -115,6 +119,33 @@ def ideas() -> list[dict]:
     return sorted(reversed(out), key=lambda x: x["day"], reverse=True)          # the newest on top
 
 
+# ------------------------------------------------------------------ the market of a day, in words
+
+def market(con: sqlite3.Connection, d: date) -> str:
+    """From NSE's index file, which comes later in the evening than the prices. Empty as long as NSE has not published it."""
+    x = {r["name"]: (r["close"], (r["close"] / r["prev_close"] - 1) * 100) for r in bhavcopy.load_index_close(d).to_dict("records") if r["close"] and r["prev_close"]}
+    if "Nifty 50" not in x:
+        return ""
+    up, down = con.execute("SELECT SUM(close>prev_close), SUM(close<prev_close) FROM daily_bars WHERE date=?", (d.isoformat(),)).fetchone()
+    pct = lambda v: f"{v:+.1f}%".replace("-", "−") if round(v, 1) else "0%"  # noqa: E731
+    kinds = sorted(((v[1], INDUSTRIES[n[6:]]) for n, v in x.items() if n[6:] in INDUSTRIES), reverse=True)
+    move = x["Nifty 50"][1]
+    out = [f"Nifty 50 {'rose' if move > 0 else 'fell'} {abs(move):.1f}% to {x['Nifty 50'][0]:,.0f}." if round(move, 1) else f"Nifty 50 stood still at {x['Nifty 50'][0]:,.0f}."]
+    out += [f"{up:,} shares rose, {down:,} fell."] if up else []
+    out += [f"Best: {', '.join(f'{n} {pct(v)}' for v, n in kinds[:2])}. Worst: {', '.join(f'{n} {pct(v)}' for v, n in kinds[:-3:-1])}."] if len(kinds) > 3 else []
+    return " ".join(out + ([f"Fear index (India VIX): {x['India VIX'][0]:.1f}."] if "India VIX" in x else []))
+
+
+def markets(con: sqlite3.Connection, data: dict, upto: str) -> None:
+    """Every finished day gets its line about the market, a late file with the next job."""
+    for ds, day in data["days"].items():
+        if ds <= upto and not day.get("market"):
+            try:
+                day["market"] = market(con, date.fromisoformat(ds))
+            except Exception:  # noqa: BLE001,S110  (not published yet: the next job looks again)
+                pass
+
+
 # ------------------------------------------------------------------ before the open
 
 def morning(con: sqlite3.Connection, data: dict, d: date, skip: list[str] | None = None) -> dict:
@@ -122,6 +153,7 @@ def morning(con: sqlite3.Connection, data: dict, d: date, skip: list[str] | None
     skip: stocks that cannot be traded today (trading is suspended); the next ones of the list take their places."""
     got, day = cloud_day.picks(con, d), day_of(data, d)
     plan = day.setdefault("plan", {})
+    markets(con, data, previous_trading_day(d).isoformat())
     if got.get("error"):
         return {"day": d.isoformat(), "error": got["error"], "plan": plan}
     got["picks"] = [x for x in got["picks"] if x[0] not in (skip or [])]
@@ -235,6 +267,8 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     rows = [_loss("day", x, wrong.get((x["symbol"], "SHORT"), "")) for x in w.get("day trades", {}).get("list", [])]
     rows += [_loss("swing", x) for x in _joined([x for x in w.get("swing", {}).get("list", []) if x.get("to") == d and x["symbol"] != momentum_book.cfg().get("idle")])]
     rows += [_loss("old", x) for x in w.get("older swing", {}).get("list", []) if x.get("to") == d]
+    if any(c.get("ok") is None for c in day.get("chart", {}).get("calls", [])):
+        _chart(con, day)
     for name, kind in (("swing", "swing"), ("swing, calm", "calm")):
         if t := w.get(name, {}).get("today"):
             cause = min(t["parts"], key=t["parts"].get)
@@ -249,6 +283,16 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     return day
 
 
+def _chart(con: sqlite3.Connection, day: dict) -> None:
+    """The older chart calls: Rs 1 lakh each from the close before to this close, Rs 250 of costs."""
+    for c in day["chart"]["calls"]:
+        r = con.execute("SELECT close, prev_close FROM daily_bars WHERE symbol=? AND date=?", (c["s"], day["day"])).fetchone()
+        if r and r[1]:
+            move = r[0] / r[1] - 1
+            c |= {"close": r[0], "m": round(move * 100, 2), "ok": move > 0 if c["c"] == "UP" else move < 0, "pnl": round((move if c["c"] == "UP" else -move) * CAPITAL - 250)}
+    day["chart"]["net"] = sum(c.get("pnl") or 0 for c in day["chart"]["calls"])
+
+
 def _older(data: dict, day: dict, rows: list[dict]) -> None:
     mine = {(r["s"], r["bought"]): r for r in data["old"]}
     for x in rows:
@@ -256,6 +300,8 @@ def _older(data: dict, day: dict, rows: list[dict]) -> None:
         if r:
             r |= {"state": "sold" if x["status"] == "closed" else "open", "px": round(x["price"], 2), "sold": x["sold_on"], "pnl": round(x["pnl"]), "why": HOW.get(x["why"], x["why"] or "")}
     day["sold_old"] = [{"s": x["symbol"], "q": x["qty"], "px": round(x["price"], 2), "pnl": round(x["pnl"])} for x in rows if x["sold_on"] == day["day"]]
+    if rows:
+        day["old_total"] = sum(r.get("pnl") or 0 for r in data["old"])
 
 
 def _now(con: sqlite3.Connection, data: dict, out: dict) -> None:
@@ -313,6 +359,7 @@ def evening(con: sqlite3.Connection, data: dict, upto: date) -> dict:
         book(con, data, out)
         done.append(ds)
     chain(data)
+    markets(con, data, done[-1] if done else "")
     if not done:
         return {"booked": [], "not_published": waiting}
     day = data["days"][done[-1]]

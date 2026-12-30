@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from datetime import date
 
+import pandas as pd
 import pytest
 
 from tradelab import checks, cloud_day, day_brain, live_day, momentum_book, website as w
@@ -93,6 +94,7 @@ def test_an_evening_fills_the_day_what_we_hold_and_tomorrow(booked):
     assert nxt["plan"]["swing"] == [{"do": "sell", "s": "AAA", "q": 60, "of": 100, "why": "No longer among the best 20"},
                                     {"do": "buy", "s": "NEW", "money": 50000, "why": "Number 2 of 200: rose +90% in a year on its own, beyond the market's move"}]
     assert nxt["start"]["held"] == [["AAA", 100, 51.0]] and nxt["start"]["old"] == [] and booked["old"][0]["state"] == "sold" and booked["old"][0]["why"] == "its old rule is switched off"
+    assert day["old_total"] == -62
 
 
 def test_the_two_funds_stand_apart_from_the_stocks(con, booked):
@@ -159,6 +161,29 @@ def test_missed_evenings_are_made_up_for_one_by_one(con, data, monkeypatch):
     assert ran[-1][3] == ["OLD1", "OLD2"]                                                                                    # booked again, but without a written plan: its trades stay
     monkeypatch.setattr(cloud_day, "run", lambda con, d, *a, **k: {"not_published": [d.isoformat()], "day_trades": []})
     assert w.evening(con, data, date(2026, 12, 31)) == {"booked": [], "not_published": [NEXT]}
+
+
+def test_the_older_chart_calls_are_checked_at_the_close(con, booked):
+    con.executemany("INSERT INTO daily_bars(symbol, date, series, close, prev_close) VALUES (?,?,'EQ',?,?)", [("GOUP", D, 102.0, 100.0), ("GODN", D, 101.0, 100.0), ("FLAT", D, 100.0, 100.0)])
+    calls = [{"s": "GOUP", "c": "UP", "ok": None}, {"s": "GODN", "c": "DOWN", "ok": None}, {"s": "FLAT", "c": "UP", "ok": None}, {"s": "GONE", "c": "UP", "ok": None}]
+    w.note(booked, {"day": D, "chart": {"calls": calls}})
+    w.book(con, booked, evening())
+    chart = booked["days"][D]["chart"]
+    assert [(c["ok"], c.get("m"), c.get("pnl")) for c in chart["calls"]] == [(True, 2.0, 1750), (False, 1.0, -1250), (False, 0.0, -250), (None, None, None)] and chart["net"] == 250
+
+
+def test_every_finished_day_gets_a_line_about_the_market(con, data, monkeypatch):
+    def index_file(d):
+        if d.isoformat() == D:
+            raise RuntimeError("not published yet")
+        rows = [("Nifty 50", 25300.0, 25400.0), ("Nifty IT", 102.0, 100.0), ("Nifty Media", 101.0, 100.0), ("Nifty Bank", 100.0, 100.0), ("Nifty Metal", 98.0, 100.0), ("Nifty Auto", 97.0, 100.0), ("India VIX", 13.1, 12.9)]
+        return pd.DataFrame(rows, columns=["name", "close", "prev_close"])
+    monkeypatch.setattr(w.bhavcopy, "load_index_close", index_file)
+    con.executemany("INSERT INTO daily_bars(symbol, date, series, close, prev_close) VALUES (?,'2026-12-29','EQ',?,100)", [("A", 101), ("B", 99), ("C", 98), ("D", 100)])
+    data["days"] |= {"2026-12-29": {"k": "day", "day": "2026-12-29"}, NEXT: {"k": "day", "day": NEXT}}
+    w.markets(con, data, D)
+    assert data["days"]["2026-12-29"]["market"] == "Nifty 50 fell 0.4% to 25,300. 1 shares rose, 2 fell. Best: IT +2.0%, media +1.0%. Worst: cars −3.0%, metals −2.0%. Fear index (India VIX): 13.1."
+    assert "market" not in data["days"][D] and "market" not in data["days"][NEXT]                                            # too early: the next job looks again
 
 
 def test_files_keep_every_record_and_the_repairs(data, monkeypatch, tmp_path):
