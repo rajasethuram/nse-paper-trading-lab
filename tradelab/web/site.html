@@ -315,7 +315,8 @@ function ours() {                                                               
 }
 function market() {
   const m = D.market, n = m.index[0], way = Math.abs(n[2]) < .1 ? 1 : n[2] > 0 ? 2 : 0, fear = m.index.find(x => x[0] === "Fear index"), side = m.index.filter(x => x !== n && x !== fear);
-  $("hero").innerHTML = `<h1>The market ${(m.open ? ["is going down", "stands still", "is going up"] : ["went down", "stood still", "went up"])[way]}</h1>
+  const [up, down] = m.count, split = way === 2 && down > up * 1.1 ? ["Big stocks rise, most others fall", "Big stocks rose, most others fell"] : way === 0 && up > down * 1.1 ? ["Big stocks fall, most others rise", "Big stocks fell, most others rose"] : null;
+  $("hero").innerHTML = `<h1>${split ? split[m.open ? 0 : 1] : `The market ${(m.open ? ["is going down", "stands still", "is going up"] : ["went down", "stood still", "went up"])[way]}`}</h1>
     <p>${m.open ? `At ${clock(m.at)}` : `On ${long(m.at.slice(0, 10))}`} Nifty 50 ${m.open ? "is" : "ended"} ${way === 1 ? "almost unchanged" : `${num(Math.abs(n[2]), 1)}% ${way ? "up" : "down"}`} at ${num(n[1])}.${fear ? ` The fear index is ${num(fear[1], 1)}: ${fear[1] < 13 ? "calm" : fear[1] < 18 ? "normal" : fear[1] < 25 ? "nervous" : "fear"}.` : ""}</p>
     <div class="split" aria-hidden="true"><i style="flex:${m.count[0]}"></i><i style="flex:${m.count[1]}"></i></div><p>${num(m.count[0])} stocks up, ${num(m.count[1])} down</p>
     <div class="figs">${side.map(x => `<div><b>${pc(x[2])}</b>${x[0]}</div>`).join("")}</div>`;
