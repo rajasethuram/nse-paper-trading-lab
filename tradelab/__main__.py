@@ -22,7 +22,7 @@
   site-morning | site-live | site-evening [--date D]   fill the one website: plan before the open, live result, official books (see website.py)
   site-note --file F       texts for the website (news, reasons, lessons); site-build writes its two files again
   live [--until 12:20] the newest prices for the owner's page every minute while the market is open (see live_feed.py)
-  online [--file F] [--all] everything of the website that is due now, on the free server (see online.py); online-link shows the private link
+  online [--file F] [--all] [--again] everything of the website that is due now, on the free server (see online.py); online-link shows the private link
   where-money [--date]     every result split into market, industry, stock, exit, slippage and charges, with news, insiders and business of the losers
   cloud-run [--date]       evening job in a fresh cloud session: restore, eod, save, push
   live                     market-hours intraday loop (run from 09:10; exits after the close)
@@ -75,6 +75,7 @@ def main() -> None:
     ap.add_argument("--file", help="site-note: the texts of one day")
     ap.add_argument("--until", help="live: stop at this time, for example 12:20")
     ap.add_argument("--all", action="store_true", help="online: build every page again")
+    ap.add_argument("--again", action="store_true", help="online: book the last evening once more, after a rule was changed before the next open")
     ap.add_argument("--skip", default="", help="site-morning: stocks that are suspended today, comma separated")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--role", choices=["laptop", "phone"], help="failover runner role")
@@ -116,7 +117,7 @@ def main() -> None:
         cloud_day.main_picks(_d(a.date) if a.date else None)
     elif a.cmd == "online":
         from . import online
-        online.main(a.file, a.all)
+        online.main(a.file, a.all, a.again)
     elif a.cmd == "live":
         from . import live_feed
         live_feed.main(a.until)

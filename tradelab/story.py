@@ -262,11 +262,16 @@ BUILT = [
      "what was left out for safety, and all days in one table."],
     ["30 Dec", "What we tried against the swing loss", "24 ideas in 95 versions, on up to 20 years: selling after a crash, stop orders, more stocks, only stocks that funds own, only one stock "
      "of the same owner, no stock that is new in futures and options, and many more. None passed the test marks that were written down before. A stop order inside the day cost 2 to 12 points a year: it sells at the lowest moment."],
+    ["30 Dec", "How tight may the swing stop-loss be?", "Tested with the whole setup on 20 years: 25, 20, 15, 12 and 10%. With 10% we would earn 1.1 to 1.8 points a year less. With 20% it is 0 to 0.5 points, and bad days "
+     "are a little smaller. So it is 20%, and smaller positions do the rest."],
     ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],
     ["28 Dec", "Minute prices saved daily", "NSE deletes them after about 20 days. We now keep 200 stocks a day for later tests."],
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
+    ["Swing trades were far too big", "Our tests asked how much a rule earns in a year, not how many rupees one stock may cost. A swing rule without a live record got 20 times the money of the day trades, "
+     "and it bought everything in one evening, just before the market fell.",
+     "Only ₹4 lakh takes risk, about ₹7,500 a stock in each half, and a stock that closes 20% lower is sold the next morning. No stock is bought of which one share costs more than its part.", "30 Dec"],
     ["The wrong reason for a wrong call", "Dixon fell because it cancelled a joint venture, announced the evening before. Our list of reasons named a harmless meeting with analysts instead.",
      "The reason is now the weightiest message of the company, in its own words. Meetings, votes and questions from NSE no longer count as a reason.", "30 Dec"],
     ["The first swing list came from the old rule", "The 20 stocks of 28 December were chosen by the old rule, with all their money in stocks. Two of them had the same big investors "

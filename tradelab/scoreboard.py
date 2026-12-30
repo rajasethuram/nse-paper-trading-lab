@@ -107,6 +107,9 @@ def build(con: sqlite3.Connection, trades: list[dict]) -> dict:
             f"SELECT date, SUM(nav) FROM mom_nav WHERE date>=? AND date<=? AND {momentum_book.BOOKS[book]} GROUP BY date ORDER BY date",
             (s, e))])
     m = nav("main", cap)
+    if momentum_book.at_work(0, today.isoformat()) < 1:                          # judged on the money at work, without the interest of the money that waits
+        w_ = _curve(cap, [(d_, cap * v) for d_, v in momentum_book.working(con) if s <= d_ <= e])
+        m |= {k: w_[k] for k in ("pct", "fall_pct")}
 
     def later(ok: bool, started: bool) -> bool | None:
         """Results can still turn, so nothing is called passed or failed before there is something to judge."""

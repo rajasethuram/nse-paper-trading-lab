@@ -45,6 +45,7 @@ def test_counts_only_the_test_and_compares_with_nifty(con, monkeypatch):
     momentum_book._ensure(con)
     for d, v in (("2026-12-31", 2_000_000), ("2027-01-29", 2_100_000)):
         con.execute("INSERT INTO mom_nav VALUES (?,0,0,?,?)", (d, v, v))
+    monkeypatch.setattr(momentum_book, "at_work", lambda h, d: 1.0)
     r, b = _get(con)
     day, mom = b["Day trades (brain)"], b["Swing book"]
     assert day["net"] == 300 and [m["net"] for m in day["months"]] == [400, -100] and day["per_lakh"] == 300

@@ -47,7 +47,7 @@ def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
     buys = [o for o in buys if o["symbol"] not in funds]
     big = max((o["qty"] * o["fill_price"] for o in buys if o["half"] < momentum_book.CALM), default=0)
     each = max((t["qty"] * t["entry_price"] for t in trades), default=0)
-    ok = all(o["qty"] * o["fill_price"] <= o["target_value"] * 1.001 and o["target_value"] <= o["top"] * (1 - momentum_book.in_gold(o["half"], o["decided_on"])) / c["top"] * 1.02 or o["half"] >= momentum_book.CALM for o in buys)
+    ok = all(o["qty"] * o["fill_price"] <= o["target_value"] * 1.001 and o["target_value"] <= o["top"] * momentum_book.in_stocks(o["half"], o["decided_on"]) / c["top"] * 1.02 or o["half"] >= momentum_book.CALM for o in buys)
     say("Is every trade as small as planned?", ok and each <= 100_000 / day_brain.NAMES * 1.001, f"The largest swing buy was {_rs(big)}, the largest day trade {_rs(each)}")
 
     # the money: cash and stocks against what was won and lost
@@ -103,8 +103,10 @@ def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
     if v["nav"] and any(p["fund"] for p in v["positions"]):
         nav, part = v["nav"][-1]["nav"], {k: sum(p["value"] for p in v["positions"] if p["fund"] == k) for k in ("gold", "overnight")}
         cash = v["nav"][-1]["cash"]
-        say("Is a quarter in gold, and does no money lie idle?", abs(part["gold"] / nav - c["gold_part"]) < c["gold_band"] + .03 and cash / nav < .05,
-            f"{part['gold'] / nav * 100:.0f}% in the gold fund, {part['overnight'] / nav * 100:.0f}% in the overnight fund, {cash / nav * 100:.1f}% cash")
+        before = con.execute("SELECT MAX(date) FROM mom_nav WHERE date<?", (d,)).fetchone()[0]            # what we hold now was decided the evening before
+        work = momentum_book.at_work(0, before) if before else 1.0
+        say("Is a quarter in gold, and does no money lie idle?", abs(part["gold"] / nav / work - c["gold_part"]) < c["gold_band"] + .03 and cash / nav < .05,
+            f"{part['gold'] / nav / work * 100:.0f}% {'of the money at risk ' if work < 1 else ''}in the gold fund, {part['overnight'] / nav * 100:.0f}% in the overnight fund, {cash / nav * 100:.1f}% cash")
     else:
         say("Is a quarter in gold, and does no money lie idle?", None, "The two funds are bought for the first time on 31 December")
     lost = [p[0] for p in con.execute("SELECT DISTINCT symbol FROM mom_positions") if not momentum_book._bar(con, p[0], d)]

@@ -243,3 +243,47 @@ def test_buying_time_research_finds_a_known_effect():
         assert (res["new_stocks_open_to_close_pct"]["mean"] < -.3) == (slip > 0)
         assert res["ways"]["open"]["points_better"] == 0
     assert better["slips by day"] > 1 and abs(better["no pattern"]) < better["slips by day"] / 2
+
+
+def test_only_a_part_of_the_book_takes_risk(con, small, monkeypatch):
+    days = _market(con)
+    small |= {"rule": "own", "rule_from": "2025-01-01", "gold": "", "idle": "S01", "funds_from": "2025-01-01", "gold_part": 0, "gold_band": .05, "swing_target": 25, "weak_share": .5,
+              "check": 5, "step": .2, "band": .25, "at_work": [[days[271].isoformat(), .2]]}
+    monkeypatch.setattr(mb, "brake", lambda *a: {"share": 1.0, "swing_pct": 10.0, "weak": False})
+    monkeypatch.setattr(mb, "_year_of_splits", lambda *a: None)
+    mb.run(con, days[270])
+    full = {r[0]: r[1] for r in con.execute("SELECT symbol, target_value FROM mom_orders WHERE half=0 AND side='BUY' AND note LIKE 'rank%'")}
+    assert len(full) == 5 and all(v == pytest.approx(100000) for v in full.values())
+    assert (mb.at_work(0, days[270].isoformat()), mb.at_work(0, days[271].isoformat()), mb.at_work(mb.CALM, days[271].isoformat())) == (1.0, .2, 1.0)
+    old = mb.kv_get(con, "mom_decided")
+    small["at_work"] = [[days[270].isoformat(), .2]]                                      # a new size for an evening already decided: decided again
+    for t in ("mom_orders", "mom_positions", "mom_nav"):
+        con.execute(f"DELETE FROM {t}")
+    con.execute("DELETE FROM kv WHERE k LIKE 'mom_%'")
+    mb.kv_set(con, "mom_decided", old)
+    mb.run(con, days[270])
+    part = {r[0]: r[1] for r in con.execute("SELECT symbol, target_value FROM mom_orders WHERE half=0 AND side='BUY' AND note LIKE 'rank%'")}
+    assert len(part) == 5 and all(v == pytest.approx(20000) for v in part.values())
+    con.execute("UPDATE daily_bars SET close=close*300, open=open*300 WHERE symbol='S29'")
+    assert "S29" not in [p["symbol"] for p in mb.picks(con, days[270].isoformat(), own=True, dearest=20000)]
+
+
+def test_the_result_counts_on_the_money_at_work(con, small, monkeypatch):
+    mb._ensure(con)
+    small |= {"rule": "own", "rule_from": "2026-01-01", "at_work": [["2026-01-02", .2]]}
+    for d, nav in (("2026-01-01", 1_000_000), ("2026-01-02", 1_000_000), ("2026-01-05", 990_000), ("2026-01-06", 994_160)):
+        con.execute("INSERT INTO mom_nav VALUES (?,0,0,?,?)", (d, nav, nav))
+    mb.kv_set(con, "mom_interest", '{"2026-01-06": 200}')
+    got = [round(v, 4) for _, v in mb.working(con)]
+    assert got == [1, 1, .99, .99 * 1.02]            # the day of the change still counts on the whole book, then 3,960 on 198,000; the interest is left out
+
+
+def test_the_main_book_has_its_own_stop(con, small, monkeypatch):
+    mb._ensure(con)
+    small |= {"stop_pct": 25, "own_stop_pct": 20, "rule": "own", "rule_from": "2026-01-01"}
+    mb.kv_set(con, "mom_last_decision", '{"0": "2026-01-01", "10": "2026-01-01"}')
+    for h in (0, mb.CALM):
+        con.execute("INSERT INTO mom_positions VALUES (?, 'DOWN', 10, 100, '2026-01-02')", (h,))
+    for d, c in (("2026-01-02", 100), ("2026-01-05", 78)):
+        con.execute("INSERT INTO daily_bars(symbol, date, series, open, close) VALUES ('DOWN',?,'EQ',?,?)", (d, c, c))
+    assert mb._stops(con, 0, "2026-01-05") == ["DOWN"] and mb._stops(con, mb.CALM, "2026-01-05") == []

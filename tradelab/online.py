@@ -205,12 +205,16 @@ def only_prices(con) -> None:
     con.execute("VACUUM")
 
 
-def main(text_file: str | None = None, every: bool = False) -> None:
+def main(text_file: str | None = None, every: bool = False, again: bool = False) -> None:
+    """again: book the last evening once more, after a rule was changed before the next open."""
     k = key()
     if k is None:
         print("No key yet. The owner adds it once: Settings, Secrets and variables, Actions, New repository secret, name LAB_KEY.")
         return
     engine.refresh_holidays()
+    if again and is_trading_day(now().date()) and "09:00" <= now().strftime("%H:%M") < cloud_day.PUBLISHED:
+        print("The market is open: its orders are fixed until the evening.")
+        return
     for _ in range(4):
         head, blob = fetch()
         if blob:
@@ -227,7 +231,7 @@ def main(text_file: str | None = None, every: bool = False) -> None:
                 con.commit()
             if every:
                 data["now"]["prices"] = ""
-            for name in ["note"] if text_file else due(data, t) or (["pages"] if every else []):
+            for name in ["note"] if text_file else (["evening", *(x for x in due(data, t) if x != "evening")] if again else due(data, t) or (["pages"] if every else [])):
                 start, fault = time.time(), ""
                 if name == "note":
                     x = json.loads(Path(text_file).read_text())

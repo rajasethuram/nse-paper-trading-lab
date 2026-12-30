@@ -64,7 +64,8 @@ BOOKS = {"main": "half < 10", "calm": "half >= 10"}
 def cfg() -> dict:
     c = {"enabled": True, "capital": 2000000, "top": 20, "universe": 200, "halves": 2, "cycle": 21, "offset": 10, "stop_pct": 25,
          "calm_capital": 0, "calm_keep": 0.67, "rule": "own", "rule_from": "2026-12-30", "swing_target": 25, "weak_share": 0.5, "check": 5,
-         "step": 0.2, "band": 0.25, "gold": "GOLDBEES", "gold_part": 0.25, "gold_band": 0.05, "idle": "LIQUIDCASE", "funds_from": "2026-12-30"}
+         "step": 0.2, "band": 0.25, "gold": "GOLDBEES", "gold_part": 0.25, "gold_band": 0.05, "idle": "LIQUIDCASE", "funds_from": "2026-12-30",
+         "at_work": [], "own_stop_pct": 25}
     c.update(settings().get("momentum_book", {}))
     return c
 
@@ -86,10 +87,28 @@ def product(symbol: str) -> str:
     return FUND if symbol in funds() else PRODUCT
 
 
+def at_work(half: int, d: str) -> float:
+    """The part of a half's money that takes risk (stocks and gold). The rest waits in the overnight fund until the rule has earned more.
+    Settings: a list of [from this evening, part]; before the first one all of it works."""
+    parts = [p for since, p in cfg().get("at_work", []) if since <= d] if own_rule(half, d) else []
+    return parts[-1] if parts else 1.0
+
+
+def size_on(before: list[str]) -> float:
+    """The part of the main book that takes risk on a day, from the sessions before it: a new size is decided in one evening, traded the next
+    day and counts from the day after."""
+    return at_work(0, before[-2]) if len(before) > 1 else 1.0
+
+
+def in_stocks(half: int, d: str) -> float:
+    """The part of a half's money that may be in stocks when no brake is on."""
+    return at_work(half, d) - in_gold(half, d)
+
+
 def in_gold(half: int, d: str) -> float:
     """The part of a half's money that belongs into the gold fund."""
     c = cfg()
-    return c["gold_part"] if c.get("gold") and own_rule(half, d) and d >= c.get("funds_from", "") else 0.0
+    return c["gold_part"] * at_work(half, d) if c.get("gold") and own_rule(half, d) and d >= c.get("funds_from", "") else 0.0
 
 
 def _stocks(con: sqlite3.Connection, half: int) -> list:
@@ -182,8 +201,9 @@ def _fill_price(con, symbol: str, d: str, side: str):
 
 
 def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int | None = None,
-          calm: bool = False, own: bool = False) -> list[dict]:
-    """Today's top names, using only data up to d's close. calm: leave out the wildest third first. own: the own-strength rule."""
+          calm: bool = False, own: bool = False, dearest: float | None = None) -> list[dict]:
+    """Today's top names, using only data up to d's close. calm: leave out the wildest third first. own: the own-strength rule.
+    dearest: no stock of which a single share costs more than this (it would not fit into its part of the money)."""
     from .momentum import _panel, _wide, join_names, new_names
     from .research_edge import scores
     c = cfg()
@@ -206,9 +226,11 @@ def picks(con: sqlite3.Connection, d: str, top: int | None = None, universe: int
         x = ret[liq].iloc[k - own_strength.YEAR + 1:k + 1].fillna(0).to_numpy()
         value, alone = own_strength.score(x)
         t = pd.DataFrame({"score": value, "own": alone * 25000, "year": (growth.iloc[k][liq] / growth.iloc[k - 252][liq] - 1).to_numpy() * 100}, index=liq)
-        t = t.dropna().sort_values("score", ascending=False, kind="stable").head(top)
-        return [{"rank": i + 1, "symbol": s, "own_pct": round(float(r["own"]), 1), "year_pct": round(float(r["year"]), 1), "close": float(cls.iloc[k][s])}
-                for i, (s, r) in enumerate(t.iterrows())]
+        t = t.dropna().sort_values("score", ascending=False, kind="stable")
+        t["rank"] = range(1, len(t) + 1)
+        t = (t if dearest is None else t[cls.iloc[k][t.index] <= dearest]).head(top)
+        return [{"rank": int(r["rank"]), "symbol": s, "own_pct": round(float(r["own"]), 1), "year_pct": round(float(r["year"]), 1), "close": float(cls.iloc[k][s])}
+                for s, r in t.iterrows()]
     sc = scores("mom12", k, growth, ret, liq).dropna().nlargest(top)
     return [{"rank": i + 1, "symbol": s, "mom_12_1_pct": round(float(v) * 100, 1), "close": float(cls.iloc[k][s])}
             for i, (s, v) in enumerate(sc.items())]
@@ -399,7 +421,9 @@ def _decide(con, half: int, d: str, cash: float, top: list[dict], b: dict | None
                                                 f"{p['mom_12_1_pct']:+.0f}% in the year to last month") for p in top}
     _, nav = _nav(con, half, d, cash)
     b = (b or brake(con, d, want)) if own else {"share": 1.0}
-    each = round(nav * (1 - in_gold(half, d)) * b["share"] / c["top"], 2)
+    each = round(nav * in_stocks(half, d) * b["share"] / c["top"], 2)
+    smaller = half < CALM and at_work(half, d) < 1 and held and not con.execute("SELECT 1 FROM mom_orders WHERE half=? AND decided_on<? AND decided_on>=?",
+                                                                               (half, d, c["at_work"][-1][0])).fetchone()
     sells, buys = sorted(set(held) - set(want)), [s for s in want if s not in held]
     for s in sells:
         con.execute("INSERT OR IGNORE INTO mom_orders(decided_on, half, symbol, side, status, note) "
@@ -412,7 +436,7 @@ def _decide(con, half: int, d: str, cash: float, top: list[dict], b: dict | None
     kv_set(con, "mom_last_decision", json.dumps(last))
     out = {"half": half, "sell": sells, "buy": buys, "keep": sorted(set(held) & set(want))}
     if own:
-        out["sized"] = [s for s in want if s in held and _resize(con, half, d, s, held[s], each, c["band"], "makes room for the gold fund" if room else "back to an equal part")]
+        out["sized"] = [s for s in want if s in held and _resize(con, half, d, s, held[s], each, c["band"], "a smaller position: less money at risk" if smaller else "makes room for the gold fund" if room else "back to an equal part")]
         state = _state(con)
         state[str(half)] = b | {"looked": d, "names": want}
         kv_set(con, "mom_share", json.dumps(state))
@@ -457,7 +481,7 @@ def _look(con, half: int, d: str, cash: float, decided: dict | None = None) -> d
     value = {r["symbol"]: r["qty"] * (_last_close(con, r["symbol"], d) or 0) for r in held}
     _, nav = _nav(con, half, d, cash)
     now_in = sum(value.values())
-    factor = nav * (1 - in_gold(half, d)) * b["share"] * len(held) / c["top"] / now_in if now_in else 1
+    factor = nav * in_stocks(half, d) * b["share"] * len(held) / c["top"] / now_in if now_in else 1
     note = f"money in stocks {s['share'] * 100:.0f}% -> {b['share'] * 100:.0f}%: {_because(b)}"
     sized = [r["symbol"] for r in held if _resize(con, half, d, r["symbol"], r["qty"], value[r["symbol"]] * factor, 0, note)]
     state[str(half)] = s | b
@@ -466,8 +490,9 @@ def _look(con, half: int, d: str, cash: float, decided: dict | None = None) -> d
 
 
 def _stops(con, half: int, d: str) -> list[str]:
-    """Queue a sale at the next open for holdings that closed stop_pct below the start of this cycle."""
+    """Queue a sale at the next open for holdings that closed the stop's per cent below the start of this cycle."""
     c, out = cfg(), []
+    c = c | {"stop_pct": c.get("own_stop_pct", 25)} if own_rule(half, d) else c
     last = json.loads(kv_get(con, "mom_last_decision") or "{}").get(str(half))
     if not c.get("stop_pct") or not last or last == d:
         return out
@@ -517,8 +542,8 @@ def _park(con, half: int, d: str, cash: float, new_list: bool) -> list[str]:
     gold, idle, part = c.get("gold"), c.get("idle"), in_gold(half, d)
     if price.get(gold):
         value = have.get(gold, 0) * price[gold]
-        if not value or new_list and abs(value / nav - part) >= c["gold_band"]:
-            order(gold, part * nav - value, f"{part * 100:.0f}% of the money is kept in gold")
+        if not value or new_list and abs(value / nav - part) >= c["gold_band"] * at_work(half, d):
+            order(gold, part * nav - value, f"{part * 100:.0f}% of the money is kept in gold" + (", a quarter of what is at work" if at_work(half, d) < 1 else ""))
     if price.get(idle):
         buys, sells = 0.0, 0.0
         for o in con.execute("SELECT symbol, side, qty, target_value FROM mom_orders WHERE half=? AND status='pending'", (half,)).fetchall():
@@ -582,6 +607,7 @@ def run(con: sqlite3.Connection, d: date) -> dict:
     _ensure(con)
     ds = d.isoformat()
     cash = _cash(con)
+    interest = _interest(con, ds)
     renamed, unlisted = _renamed(con, ds), _unlisted(con, ds)
     splits = _corp_actions(con, ds)               # before the fills: today's open is already the after-split price
     out = {"date": ds, "fills": _fill(con, ds, cash), "splits": splits, "renamed": renamed, "unlisted": unlisted, "decisions": [],
@@ -592,16 +618,21 @@ def run(con: sqlite3.Connection, d: date) -> dict:
     looked = [_look(con, h, ds, cash[h], decided) for h in _halves() if not _due(con, h, ds)]
     out["brake"] = [x for x in looked if x]
     tops: dict = {}
+    splits_known = False
     for h in _halves():
         if _due(con, h, ds):
             calm, was = h >= CALM, decided.get(f"{ds}:{h}")
-            if was and "top" in was:
+            if was and "top" in was and was.get("work", 1.0) == at_work(h, ds):
                 out["decisions"].append(_decide(con, h, ds, cash[h], was["top"], was.get("brake")))
                 continue
-            if not tops:
+            if not splits_known:
                 _year_of_splits(con, d)
+                splits_known = True
+            if at_work(h, ds) < 1:
+                tops.pop(calm, None)                             # the price of a share must fit into this half's own part
             if calm not in tops:
-                tops[calm] = picks(con, ds, calm=calm, own=own_rule(h, ds))
+                fits = _nav(con, h, ds, cash[h])[1] * in_stocks(h, ds) / c["top"] if at_work(h, ds) < 1 else None
+                tops[calm] = picks(con, ds, calm=calm, own=own_rule(h, ds), **({"dearest": fits} if fits else {}))
                 if calm and weak_market(con, ds):
                     tops[calm] = tops[calm][:c["top"] // 2]
                     out["weak_market"] = True
@@ -610,7 +641,7 @@ def run(con: sqlite3.Connection, d: date) -> dict:
                 out["warning"] = "not enough price history yet (needs 260 sessions); more is loaded each evening"
                 break
             b = brake(con, ds, [p["symbol"] for p in top]) if own_rule(h, ds) else None
-            decided[f"{ds}:{h}"] = {"top": top} | ({"brake": b} if b else {})
+            decided[f"{ds}:{h}"] = {"top": top} | ({"brake": b} if b else {}) | ({"work": at_work(h, ds)} if at_work(h, ds) < 1 else {})
             out["decisions"].append(_decide(con, h, ds, cash[h], top, b))
     kv_set(con, "mom_decided", json.dumps(decided))
     new_lists = {x["half"] for x in out["decisions"]}
@@ -620,6 +651,32 @@ def run(con: sqlite3.Connection, d: date) -> dict:
         con.execute("INSERT OR REPLACE INTO mom_nav(date, half, cash, invested, nav) VALUES (?,?,?,?,?)",
                     (ds, h, round(cash[h], 2), round(inv, 2), round(nav, 2)))
     _set_cash(con, cash)
+    kv_set(con, "mom_interest", json.dumps(interest))
+    return out
+
+
+def _interest(con, d: str) -> dict[str, float]:
+    """What the overnight fund of the main book earned each day: known before the day's orders are filled."""
+    known, idle = json.loads(kv_get(con, "mom_interest") or "{}"), cfg().get("idle")
+    before = con.execute("SELECT MAX(date) FROM daily_bars WHERE date<?", (d,)).fetchone()[0]
+    qty = con.execute("SELECT SUM(qty) FROM mom_positions WHERE half<? AND symbol=?", (CALM, idle)).fetchone()[0]
+    a, b = (_last_close(con, idle, x) if qty and x else None for x in (before, d))
+    if d not in known:
+        known[d] = round(qty * (b - a), 2) if a and b else 0.0
+    return known
+
+
+def working(con: sqlite3.Connection) -> list[tuple[str, float]]:
+    """The main book as if only the money at work existed: 1.0 at the start, one value a day. This is what has to beat Nifty; the interest
+    of the money that waits is left out."""
+    c, out, value, seen = cfg(), [], 1.0, []
+    known, was = json.loads(kv_get(con, "mom_interest") or "{}"), float(c["capital"])
+    for d, nav in con.execute("SELECT date, SUM(nav) FROM mom_nav WHERE half<? GROUP BY date ORDER BY date", (CALM,)).fetchall():
+        part = size_on(seen)
+        value *= 1 + (nav - was - (known.get(d, 0.0) if part < 1 else 0.0)) / (was * part)
+        out.append((d, value))
+        was = nav
+        seen.append(d)
     return out
 
 
@@ -664,6 +721,7 @@ def view(con: sqlite3.Connection, book: str = "main", upto: str = "9999") -> dic
     nxt = {h: (c["cycle"] - _sessions(con, last[h], latest)) if latest else None for h in last}
     state = {h: {k: x.get(k) for k in ("share", "swing_pct", "weak", "looked")} for h, x in _state(con).items()} if book == "main" else {}
     return {"next_in_sessions": nxt, "brake": state, "rule": "own" if book == "main" and c.get("rule") == "own" else "plain", "capital": capital, "top": c["top"], "halves": c["halves"], "cycle": c["cycle"],
+            "at_work": at_work(0, latest or "") if book == "main" else 1.0, "interest": json.loads(kv_get(con, "mom_interest") or "{}") if book == "main" else {},
             "nav": nav.round(2).to_dict("records"), "positions": pos, "orders": orders,
             "realised": round(con.execute(f"SELECT COALESCE(SUM(pnl),0) FROM mom_orders WHERE status='filled' AND {mine}"
                                           ).fetchone()[0], 2),
