@@ -1349,8 +1349,8 @@ async function load(){
       ["Est. tax",t=>t.tax_est!=null?`${inr(t.tax_est)} <span class="sub">${esc(t.tax_rule)}</span>`:"—"]], closed);
     const st = await get("/api/setups");
     document.getElementById("setups").innerHTML = table([["Setup",r=>`<b>${nice(r.setup)}</b>`],["Style",r=>esc(r.style)],["Trades",r=>r.trades],
-      ["Win %",r=>r.win_rate],["Avg net R",r=>`<span class="${sign(r.avg_r_net)}">${r.avg_r_net}</span><div class="bar" style="width:120px"><i style="width:${Math.min(100,Math.abs(r.avg_r_net)*50)}%;background:${r.avg_r_net>=0?"var(--up)":"var(--down)"}"></i></div>`],
-      ["Avg gross R",r=>r.avg_r_gross],["Net P&L",r=>inr(r.net_pnl)],["Max DD",r=>inr(r.max_drawdown)],["t",r=>r.t_stat],["PSR",r=>r.psr??"—"],["DSR",r=>r.dsr??"—"],["½ Kelly",r=>r.half_kelly??"—"],["Status",r=>`<span class="chip ${esc(r.status)}">${esc(r.status)}</span>`]], st);
+      ["Win %",r=>r.win_rate],["Avg net R",r=>`<span class="${sign(r.avg_r_net)}">${r.avg_r_net??"—"}</span><div class="bar" style="width:120px"><i style="width:${Math.min(100,Math.abs(r.avg_r_net)*50)}%;background:${r.avg_r_net>=0?"var(--up)":"var(--down)"}"></i></div>`],
+      ["Avg gross R",r=>r.avg_r_gross??"—"],["Net P&L",r=>inr(r.net_pnl)],["Max DD",r=>inr(r.max_drawdown)],["t",r=>r.t_stat??"—"],["PSR",r=>r.psr??"—"],["DSR",r=>r.dsr??"—"],["½ Kelly",r=>r.half_kelly??"—"],["Status",r=>`<span class="chip ${esc(r.status)}">${esc(r.status)}</span>`]], st);
     const lg = await get("/api/log?limit=60");
     document.getElementById("log").innerHTML = table([["Time",l=>esc(l.ts.slice(5,19).replace("T"," "))],["Level",l=>`<span class="${l.level==="error"?"down":l.level==="warning"?"warn":""}">${esc(l.level)}</span>`],["Kind",l=>esc(l.kind)],["Message",l=>esc(l.message)]], lg);
     document.getElementById("report").textContent = await get("/api/report");
