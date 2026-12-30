@@ -316,7 +316,7 @@ def day_detail(day: str) -> dict:
     """Every trade bought or sold on one day, with the day's totals."""
     with session() as con:
         rows = _rows(con.execute(
-            "SELECT id, symbol, style, setup, qty, entry_time, entry_price, stop, target, exit_time, exit_price, "
+            "SELECT id, symbol, style, setup, direction, qty, entry_time, entry_price, stop, target, exit_time, exit_price, "
             "exit_reason, charges, net_pnl, status FROM trades WHERE substr(entry_time,1,10)=? "
             "OR substr(exit_time,1,10)=? ORDER BY entry_time", (day, day)))
     sold = [r for r in rows if (r["exit_time"] or "")[:10] == day]

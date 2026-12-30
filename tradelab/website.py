@@ -16,6 +16,7 @@ Paper trading only: nothing here places an order.
 from __future__ import annotations
 
 import calendar
+import base64
 import json
 import re
 import shutil
@@ -65,8 +66,21 @@ def save(data: dict) -> list[str]:
         shutil.copy(f, keep)
     f.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":"), default=str) for r in rows) + "\n]\n")
     page = f.with_name("index.html")
-    page.write_text(PAGE.read_text())
+    page.write_text(dark())
+    page.with_name("more.html").write_text(PAGE.read_text())
     return [str(page), str(f)]
+
+
+def dark() -> str:
+    """The lab's own website (web/index.html) for the free host: online.js answers instead of the server."""
+    x, web = (HERE / "web" / "index.html").read_text(), HERE / "web"
+    icon = "data:image/svg+xml;base64," + base64.b64encode((web / "icon.svg").read_bytes()).decode()
+    for a, b in (('<link rel="manifest" href="/manifest.json">\n', '<meta name="robots" content="noindex,nofollow">\n'), ('href="/icon.svg" type', f'href="{icon}" type'), ('<link rel="apple-touch-icon" href="/icon.svg">\n', ""),
+                 ('<script src="/vendor/lightweight-charts.js"></script>', '<script src="charts.js"></script>\n<script>\n' + (web / "online.js").read_text() + "</script>")):
+        if x.count(a) != 1:
+            raise ValueError(f"web/index.html changed: {a}")
+        x = x.replace(a, b)
+    return x
 
 
 def take_over(data: dict, got: dict[str, dict]) -> int:

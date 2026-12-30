@@ -74,6 +74,8 @@ def skip_group(note: str | None) -> str:
     n = note or ""
     if "quality" in n:
         return "Quality too low"
+    if n.startswith("Brokers refuse"):
+        return "Brokers refuse to sell it first"
     if "switched off" in n:
         return "Method switched off"
     if "swing 4 rules" in n or "rules" in n:

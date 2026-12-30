@@ -28,7 +28,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import cloud_day, config, engine, handover, market_pages, momentum_book, website
+from . import cloud_day, config, engine, handover, market_pages, momentum_book, screens, website
 from .data import store
 from .db import kv_get, kv_set, session
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -38,7 +38,7 @@ SITE = "https://rajasethuram.github.io/nse-paper-trading-lab/"
 ALWAYS = {".nojekyll": b"", "robots.txt": b"User-agent: *\nDisallow: /\n"}
 REPO = Path(__file__).resolve().parent.parent
 PRICES = {"announcements", "big_deals", "corp_actions", "daily_bars", "delivery", "fii_dii", "fo_bars", "fo_facts", "fo_summary", "index_bars", "limits", "participant_oi", "sectors"}    # NSE's public files
-PAGES = re.compile(r"(?:records|market|stocks|bets|c-\d\d|before-[a-z]{3})\.bin|charts\.js")     # what stays on the branch when a start does not write it again
+PAGES = re.compile(r"(?:records|market|stocks|bets|now|minutes|evening|options|strategies|books|(?:c|page)-\d\d|before-[a-z]{3})\.bin|charts\.js")     # what stays on the branch when a start does not write it again
 CHARTS = website.HERE / "web" / "vendor" / "lightweight-charts.standalone.production.js"
 
 
@@ -160,6 +160,28 @@ def market_side(con, data: dict, t: datetime, did: list[str]) -> tuple[list[str]
     return names, trouble
 
 
+OWN = ("trades", "predictions", "mom_positions", "mom_orders", "mom_nav", "log", "kv")          # our own books. The server's database forgets them, so a locked file keeps them
+
+
+def dark_side(con, data: dict, did: list[str], fresh: bool) -> tuple[list[str], str]:
+    """The answers for the dark pages (screens.py). fresh: the prices of a new day are there, so the slow pages are worked out again too."""
+    try:
+        if con.execute("SELECT 1 FROM mom_nav LIMIT 1").fetchone():
+            books = {t: [[c[0] for c in con.execute(f"SELECT * FROM {t} LIMIT 0").description], [list(r) for r in con.execute(f"SELECT * FROM {t}")]] for t in OWN}
+            names = [market_pages.write("books", books)]
+        else:
+            books, names = last_time("books"), []
+        near = lambda n: json.loads(market_pages.file(n).read_text()) if market_pages.file(n).exists() else last_time(n)  # noqa: E731
+        records = [json.loads(x.rstrip(",")) for x in website.file().read_text().splitlines()[1:-1]]
+        files, said = screens.answers(records, near("market"), near("stocks"), books, fresh or did != ["live"])
+        for n, x in files.items():
+            market_pages.file(n).write_bytes(x)
+        print(said if not os.environ.get("GITHUB_ACTIONS") else f"{len(files)} files", flush=True)          # the server's log is public
+        return names + list(files), "" if "now" in files else said[-1500:]
+    except Exception:  # noqa: BLE001
+        return [], traceback.format_exc()[-1500:]
+
+
 def old_devices(data: dict) -> str:
     """The old practice trades of the phone and the Mac, as soon as they have handed them over. Only the lab's cloud folder can open them."""
     private = config.ROOT / "handover.pem"
@@ -233,7 +255,15 @@ def main(text_file: str | None = None, every: bool = False) -> None:
         if blob and was and was[:10] < t.date().isoformat():                               # the first start of a day keeps the records of the day before
             files[f"before-{date.fromisoformat(was[:10]):%a}.bin".lower()] = blob
         page, records = website.save(data)
-        files |= {"index.html": Path(page).read_bytes(), "charts.js": CHARTS.read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}
+        if did != ["note"]:
+            with session() as con:
+                extra, fault = dark_side(con, data, did, every or "stocks" in names)
+            names += extra
+            print(f"the dark pages: {'a fault, see the website' if fault else 'done'}", flush=True)
+            if fault and not trouble:
+                data["now"]["server"]["trouble"] = fault
+                page, records = website.save(data)
+        files |= {"index.html": Path(page).read_bytes(), "more.html": Path(page).with_name("more.html").read_bytes(), "charts.js": CHARTS.read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}
         files |= {f"{n}.bin": lock(market_pages.file(n).read_bytes(), k) for n in names}
         if publish(head, files, f"{', '.join(did)}, {t:%d %b %H:%M}"):
             print("The website is updated.")

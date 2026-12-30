@@ -75,7 +75,7 @@
   @media(max-width:900px){nav a{padding:6px 9px}input.q{width:100%}.big{font-size:28px}}
   @media(max-width:700px){header{padding:10px 12px;gap:8px}header h1{font-size:14px}.status{display:none}
     nav{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a,nav summary{white-space:nowrap}
-    nav details.more .menu{position:fixed;left:8px;right:8px;top:90px}.hero h1{font-size:21px}.say li{font-size:14px}}
+    nav details.more .menu{position:fixed!important;left:8px!important;right:8px;top:74px!important}.hero h1{font-size:21px}.say li{font-size:14px}}
   /* readable links on the dark background */
   main a{color:#aab4ff}
   table a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--mute)}
@@ -84,7 +84,7 @@
   nav details.more summary{list-style:none;cursor:pointer;color:var(--mute);padding:6px 12px;border-radius:999px;font-size:13px}
   nav details.more summary::-webkit-details-marker{display:none}
   nav details.more[open] summary,nav details.more summary.on,nav details.more summary:hover{background:var(--card);color:var(--ink)}
-  nav details.more .menu{position:absolute;top:34px;left:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:250px;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  nav details.more .menu{position:absolute;top:34px;left:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:250px;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.5);max-height:calc(100dvh - 90px);overflow-y:auto}
   nav details.more .menu a{display:block;border-radius:8px;padding:8px 10px}
   nav details.more .menu a small{display:block;color:var(--mute);font-size:11px}
   /* Today page */
@@ -298,13 +298,14 @@ section{scroll-margin-top:240px}
     <ul class="say" id="t-say"></ul>
   </div>
 
-  <div class="card c4"><h2><span class="tip" tabindex="0" data-t="Pretend money. No real orders are ever placed.">Virtual account</span> (both books)</h2>
+  <div class="card c3"><h2><span class="tip" tabindex="0" data-t="Pretend money. No real orders are ever placed.">Virtual account</span> (all books)</h2>
     <div class="money" id="equity">—</div><div class="sub" id="equity-sub"></div>
     <div class="row" style="margin-top:12px">
       <div class="kv"><div class="sub">Cash not in use</div><div id="cash" style="font-size:17px">—</div></div>
     </div></div>
-  <div class="card c4"><h2><a href="#intraday">Day-trade money ›</a></h2><div class="money" id="hb-i">—</div><div class="sub" id="hb-i-sub"></div></div>
-  <div class="card c4"><h2><a href="#swing">Old swing trades: money ›</a></h2><div class="money" id="hb-s">—</div><div class="sub" id="hb-s-sub"></div></div>
+  <div class="card c3"><h2><a href="#intraday">Day-trade money ›</a></h2><div class="money" id="hb-i">—</div><div class="sub" id="hb-i-sub"></div></div>
+  <div class="card c3"><h2><a href="#momentum">Swing book ›</a></h2><div class="money" id="hb-m">—</div><div class="sub" id="hb-m-sub"></div></div>
+  <div class="card c3"><h2><a href="#swing">Old swing trades: money ›</a></h2><div class="money" id="hb-s">—</div><div class="sub" id="hb-s-sub"></div></div>
 
   <div class="card c12"><h2 id="tt-h">Trades this day</h2><div id="tt-sum" class="sub" style="margin:-4px 0 10px"></div>
     <div class="grp" id="tt-l1"></div><div class="tcards" id="tt-cards"></div><div class="grp" id="tt-l2"></div><div class="tcards" id="tt-cards2"></div><details class="fold" style="margin-top:10px"><summary>Show as a table</summary><div id="tt-rows"></div></details></div>
@@ -416,7 +417,7 @@ section{scroll-margin-top:240px}
   </div>
   <div class="card c12">
     <div class="tlbar"><button class="play" id="tl-play" title="Play the day (space)">▶</button>
-      <div><b style="font-size:15px">The day, minute by minute</b><div class="sub">Each bar is one trade, from buy to sell. Move the mouse over any minute. Click a bar to look closer.</div></div>
+      <div><b style="font-size:15px">The day, minute by minute</b><div class="sub">Each bar is one trade, from the first order to the second. Move the mouse over any minute. Click a bar to look closer.</div></div>
       <span style="flex:1"></span><div class="tlnow" id="tl-now"></div></div>
     <div class="tlgrid"><div id="tl-wrap"><svg id="tl"></svg><div id="tl-tip" hidden></div></div><div class="focus" id="tl-focus"><div class="empty">Click a trade.</div></div></div>
   </div>
@@ -586,7 +587,7 @@ const inr = (x, d=0) => x==null ? "—" : "₹" + Number(x).toLocaleString("en-I
 const sign = x => x>0 ? "up" : x<0 ? "down" : "";
 const arrow = x => x>0 ? "▲" : x<0 ? "▼" : "";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
-const get = u => fetch(u).then(r => r.ok ? (u.includes("/report") ? r.text() : r.json()) : Promise.reject(r.status));
+const get = window.LAB ? LAB.get : u => fetch(u).then(r => r.ok ? (u.includes("/report") ? r.text() : r.json()) : Promise.reject(r.status));
 
 const HELP = {"Win %":"Share of trades that made money.","Past odds":"How the same kind of trade did on this stock over the last 250 days.","Past odds (last 250 days)":"How the same kind of trade did on this stock over the last 250 days.","Quality":"0-100 score for the idea. Below 60 is skipped.","Why bought":"The buy method that found this idea. Hover for its code name.","Avg net R":"Average profit per trade in units of risk, after charges. Above 0 = makes money.",
   "Avg gross R":"Same, before charges.","Net R":"Profit in units of risk taken, after charges.","Avg R":"Average profit per trade in units of risk.",
@@ -603,8 +604,8 @@ function table(cols, rows){
 
 const predCols = [
   ["Session", p=>esc(p.session_date)], ["Stock", p=>`<a href="#chart/${encodeURIComponent(p.symbol)}"><b>${esc(p.symbol)}</b></a>`], ["Idea", p=>nice(p.setup)],
-  ["Buy above", p=>p.trigger_price], ["Stop", p=>p.stop], ["Target", p=>p.target],
-  ["Status", p=>`<span class="chip ${esc(p.status)}">${esc(p.status)}</span>`],
+  ["Price", p=>p.trigger_price??"—"], ["Stop", p=>p.stop||"—"], ["Target", p=>p.target||"—"],
+  ["Status", p=>`<span class="chip ${esc(p.status)}">${esc({triggered:"traded",blocked:"skipped",pending:"waiting"}[p.status]||p.status)}</span>`],
   ["Why", p=>`<div class="why">${esc((p.reasons||[]).join(" · "))}${p.status_note?`<br><span class="warn">${esc(p.status_note)}</span>`:""}</div>`]];
 
 const CAL = {data:{}, y:null, m:null, sel:null, init:false};
@@ -727,8 +728,8 @@ let CARD_DAY = null;
 const isoTs = iso => Date.parse(iso.slice(0,19)+"Z")/1000;
 function normTrade(t){
   return {symbol:t.symbol, setup:t.setup, style:t.style||((t.entry_date||(t.setup||"").startsWith("swing"))?"swing":"intraday"), short:t.direction==="SHORT", qty:t.qty,
-    entry_time:t.entry_time||(t.entry_date+"T09:15:00"), entry:t.entry_price??t.entry, exit_time:t.exit_time||null, exit:t.exit_price??null,
-    stop:t.stop, target:t.target, pnl:t.net_pnl??t.unrealised??null, last:t.last??null, last_date:t.last_date, days:t.days_held, max_days:t.max_days, reason:t.exit_reason};
+    entry_time:t.entry_time||(t.entry_date+"T09:15:00"), entry:t.entry_price??t.entry, exit_time:t.exit_reason==="now"?null:t.exit_time||null, exit:t.exit_reason==="now"?null:t.exit_price??null,
+    stop:t.stop, target:t.target, pnl:t.net_pnl??t.unrealised??null, last:t.last??(t.exit_reason==="now"?t.exit_price:null), at:t.exit_reason==="now"?t.exit_time.slice(11,16):null, last_date:t.last_date, days:t.days_held, max_days:t.max_days, reason:t.exit_reason};
 }
 function cardHTML(raw, live){
   const t = normTrade(raw), intr = t.style==="intraday", now = t.exit ?? t.last ?? live ?? null;
@@ -741,7 +742,7 @@ function cardHTML(raw, live){
   let line;
   if(!open) line = `${t.short?"Sold first":"Bought"} ${d(t.entry_time)} at ₹${f2(t.entry)} → ${t.short?"bought back":"sold"} ${d(t.exit_time)} at ₹${f2(t.exit)}. <b style="color:var(--ink)">${esc(EXIT_WORDS[t.reason]||t.reason||"")}</b>.`+
     (t.reason==="mean_reverted" && (pnl??0)<0 ? ` <span class="sub">Sold at a loss on purpose: this method bets on a quick bounce. The bounce came but stayed below the buy price, so the bet was over. Waiting for a profit was tested and lost more money.</span>` : "");
-  else if(intr) line = `${t.short?"Sold first":"Bought"} ${d(t.entry_time)} at ₹${f2(t.entry)}. Still open.`;
+  else if(intr) line = `${t.short?"Sold first":"Bought"} ${d(t.entry_time)} at ₹${f2(t.entry)}. ${t.at?`At ${t.at} the price was ₹${f2(t.last)}: we ${pnl>=0?"win":"lose"} so far, because it ${t.last<t.entry?"fell":"rose"}.`:"Still open."}`;
   else { const toT = now ? (t.target/now-1)*100 : null, toS = now ? (1-t.stop/now)*100 : null;
     line = `Bought ${d(t.entry_time)} at ₹${f2(t.entry)}.`+(t.days!=null?` Day <b style="color:var(--ink)">${t.days}${t.max_days?" of "+t.max_days:""}</b>.`:"")+
       (now?` Needs <span class="up">+${toT.toFixed(1)}%</span> to reach target; <span class="down">${toS.toFixed(1)}%</span> above stop-loss.`:""); }
@@ -823,7 +824,7 @@ async function loadIntraday(day){
   if(!R.day){ document.getElementById("ib-head").textContent = "No day trades yet."; return; }
   const S = R.summary, lost = R.trades.filter(t=>t.net_pnl<0).length;
   document.getElementById("ib-head").innerHTML = !R.trades.length ? `${fdate(R.day)}: no day trades.` :
-    `${fdate(R.day)}: ${S.net>=0?"made":"lost"} <span class="${sign(S.net)}">${inr(Math.abs(S.net))}</span> on ${R.trades.length} day trade${R.trades.length>1?"s":""} <span class="sub" style="font-size:16px">(${S.wins} won, ${lost} lost, after charges)</span>`;
+    `${fdate(R.day)}: ${R.trades.some(t=>t.exit_reason==="now")?"so far ":""}${S.net>=0?"made":"lost"} <span class="${sign(S.net)}">${inr(Math.abs(S.net))}</span> on ${R.trades.length} day trade${R.trades.length>1?"s":""} <span class="sub" style="font-size:16px">(${S.wins} won, ${lost} lost, after charges)</span>`;
   const chP = (R.problems||[]).find(p=>/^charges were/i.test(p)), chShare = chP && (chP.match(/\((\d+%)/)||[])[1];
   const pills = [];
   if(R.mood) pills.push(["", `Market mood: <b>${esc(R.mood)}</b>`]);
@@ -854,10 +855,10 @@ function ibPnl(tr, t){ if(t < tr.entry_ts) return null; if(tr.exit_ts && t >= tr
 function ibList(){
   const T = IB.D.trades;
   document.getElementById("ib-list").innerHTML = T.length ? table([
-    ["Time", t=>`${hmTs(t.entry_ts)} → ${t.exit_ts?hmTs(t.exit_ts):"open"}<div class="sub">${t.exit_ts?Math.round((t.exit_ts-t.entry_ts)/60)+" min":""}</div>`],
+    ["Time", t=>`${hmTs(t.entry_ts)} → ${t.exit_reason==="now"?"running":t.exit_ts?hmTs(t.exit_ts):"open"}<div class="sub">${t.exit_ts?Math.round((t.exit_ts-t.entry_ts)/60)+" min":""}</div>`],
     ["Stock", t=>`<b>${esc(t.symbol)}</b>${t.direction==="SHORT"?' <span class="chip blocked">short</span>':""}`],
     ["Buy method", t=>nice(t.setup)],
-    ["First, then", t=>`${t.direction==="SHORT"?"Sold":"Bought"} ₹${f2(t.entry_price)} → ${t.exit_price!=null?(t.direction==="SHORT"?"bought back":"sold")+" ₹"+f2(t.exit_price):"—"}<div class="sub">${t.qty} shares${t.direction==="SHORT"?" · wins when the price falls":""}</div>`],
+    ["First, then", t=>`${t.direction==="SHORT"?"Sold":"Bought"} ₹${f2(t.entry_price)} → ${t.exit_price!=null?(t.exit_reason==="now"?"now":t.direction==="SHORT"?"bought back":"sold")+" ₹"+f2(t.exit_price):"—"}<div class="sub">${t.qty} shares${t.direction==="SHORT"?" · wins when the price falls":""}</div>`],
     ["How it ended", t=>esc(EXIT_WORDS[t.exit_reason]||t.exit_reason||"still open")],
     ["Charges", t=>inr(t.charges||0)],
     ["Net", t=>`<b>${money(t.net_pnl)}</b>`]], T) : '<div class="empty">No trades this day.</div>';
@@ -870,7 +871,8 @@ function ibTimeline(){
   const x = t => L + (t-D.start)/(D.end-D.start)*(W-L-Rp);
   IB.geo = {W,L,Rp,top,band,lane,H,x};
   // profit curve over the day (open trades valued at that minute's price)
-  const pts = []; for(let t=D.start; t<=D.end; t+=60){ let s=0; T.forEach(tr=>{ const p=ibPnl(tr,t); if(p!=null) s+=p; }); pts.push([t,s]); }
+  const until = T.some(t=>t.exit_reason==="now") ? Math.max(...T.map(t=>t.exit_ts||0)) : D.end;
+  const pts = []; for(let t=D.start; t<=until; t+=60){ let s=0; T.forEach(tr=>{ const p=ibPnl(tr,t); if(p!=null) s+=p; }); pts.push([t,s]); }
   IB.curve = pts;
   const lo = Math.min(0,...pts.map(p=>p[1])), hi = Math.max(0,...pts.map(p=>p[1])), sp = (hi-lo)||1;
   const y = v => top + band - (v-lo)/sp*band;
@@ -882,7 +884,7 @@ function ibTimeline(){
   if(nb.length && n0){ const nl = nb.map(b=>b[4]/n0-1), nlo=Math.min(...nl), nhi=Math.max(...nl), ns=(nhi-nlo)||1;
     g += `<polyline clip-path="url(#tlclip)" fill="none" stroke="#5b6276" stroke-width="1" stroke-dasharray="2 2" points="${nb.map((b,i)=>`${x(b[0]).toFixed(1)},${(top+band-(nl[i]-nlo)/ns*band).toFixed(1)}`).join(" ")}"/>`;
     g += `<text x="${L-8}" y="${top+44}" fill="#5b6276" font-size="10" text-anchor="end">┄ Nifty 50</text>`; }
-  const area = `M${x(D.start)},${y(0)} `+pts.map(p=>`L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ")+` L${x(D.end)},${y(0)} Z`;
+  const area = `M${x(D.start)},${y(0)} `+pts.map(p=>`L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ")+` L${x(until)},${y(0)} Z`;
   g += `<defs><clipPath id="tlclip"><rect id="tlclipr" x="0" y="0" width="${W}" height="${H}"/></clipPath>
     <linearGradient id="tlg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fbf7f" stop-opacity=".35"/><stop offset="${Math.max(0,Math.min(1,(hi)/sp))}" stop-color="#3fbf7f" stop-opacity=".05"/><stop offset="${Math.max(0,Math.min(1,(hi)/sp))}" stop-color="#e5534b" stop-opacity=".05"/><stop offset="1" stop-color="#e5534b" stop-opacity=".35"/></linearGradient></defs>`;
   g += `<g clip-path="url(#tlclip)"><path d="${area}" fill="url(#tlg)"/><polyline fill="none" stroke="#c9cffb" stroke-width="1.8" points="${pts.map(p=>`${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ")}"/></g>`;
@@ -900,7 +902,7 @@ function ibTimeline(){
 function ibNow(t){
   const D = IB.D, el = document.getElementById("tl-now"); if(!D) return;
   const last = IB.curve[IB.curve.length-1][1];
-  if(t==null){ el.innerHTML = `<div class="sub">End of day</div><b class="${sign(last)}">${(last>=0?"+":"−")}₹${f2(Math.abs(Math.round(last)))}</b>`; return; }
+  if(t==null){ el.innerHTML = `<div class="sub">${D.trades.some(t=>t.exit_reason==="now")?"So far":"End of day"}</div><b class="${sign(last)}">${(last>=0?"+":"−")}₹${f2(Math.abs(Math.round(last)))}</b>`; return; }
   const p = IB.curve[Math.min(IB.curve.length-1, Math.max(0, Math.round((t-D.start)/60)))][1], open = D.trades.filter(tr=>tr.entry_ts<=t && (!tr.exit_ts || tr.exit_ts>t)).length;
   el.innerHTML = `<div class="sub">${hmTs(t)} · ${open} open</div><b class="${sign(p)}">${(p>=0?"+":"−")}₹${f2(Math.abs(Math.round(p)))}</b>`;
 }
@@ -954,7 +956,7 @@ function ibFocus(i, quiet){
     <div class="fc" id="ib-fc"></div>
     <div style="font-size:13px;line-height:1.55">${why?`<div class="sub">${esc(why)}</div>`:""}
       ${tr.direction==="SHORT"?"Sold first":"Bought"} <b>${tr.qty}</b> shares at <b>${hmTs(tr.entry_ts)}</b> for ₹${f2(tr.entry_price)}.
-      ${tr.exit_ts?` ${tr.direction==="SHORT"?"Bought back":"Sold"} at <b>${hmTs(tr.exit_ts)}</b> for ₹${f2(tr.exit_price)}, <b>${mins} min</b> later: <b>${esc(EXIT_WORDS[tr.exit_reason]||tr.exit_reason||"")}</b>.`:" Still open."}
+      ${tr.exit_reason==="now"?` At <b>${hmTs(tr.exit_ts)}</b> the price was ₹${f2(tr.exit_price)}. <b>Still running.</b>`:tr.exit_ts?` ${tr.direction==="SHORT"?"Bought back":"Sold"} at <b>${hmTs(tr.exit_ts)}</b> for ₹${f2(tr.exit_price)}, <b>${mins} min</b> later: <b>${esc(EXIT_WORDS[tr.exit_reason]||tr.exit_reason||"")}</b>.`:" Still open."}
       <div class="sub" style="margin-top:4px">Stop-loss ₹${f2(tr.stop)} · target ₹${f2(tr.target)}</div></div>
     <a href="#chart/${encodeURIComponent(tr.symbol)}" style="font-weight:600">Open full chart ›</a>`;
   const LC = window.LightweightCharts, bars = IB.D.bars[tr.symbol] || [];
@@ -969,8 +971,8 @@ function ibFocus(i, quiet){
   s.createPriceLine({price:tr.stop, color:"#e5534b", lineWidth:1, lineStyle:2, title:"stop"});
   s.createPriceLine({price:tr.target, color:"#3fbf7f", lineWidth:1, lineStyle:2, title:"target"});
   s.createPriceLine({price:tr.entry_price, color:"#7c8cff", lineWidth:1, lineStyle:0, title:tr.direction==="SHORT"?"sold first":"bought"});
-  const mk = IB.D.trades.filter(x=>x.symbol===tr.symbol).flatMap(x=>[{time:x.entry_ts-x.entry_ts%60, position:"belowBar", shape:"arrowUp", color:"#7c8cff", text:x===tr?(x.direction==="SHORT"?"sell":"buy"):""},
-    ...(x.exit_ts?[{time:x.exit_ts-x.exit_ts%60, position:"aboveBar", shape:"arrowDown", color:(x.net_pnl||0)>=0?"#3fbf7f":"#e5534b", text:x===tr?(x.direction==="SHORT"?"buy back":"sell"):""}]:[])]).sort((a,b)=>a.time-b.time);
+  const mk = IB.D.trades.filter(x=>x.symbol===tr.symbol).flatMap(x=>[{time:x.entry_ts-x.entry_ts%60, position:x.direction==="SHORT"?"aboveBar":"belowBar", shape:x.direction==="SHORT"?"arrowDown":"arrowUp", color:"#7c8cff", text:x===tr?(x.direction==="SHORT"?"sell":"buy"):""},
+    ...(x.exit_ts&&x.exit_reason!=="now"?[{time:x.exit_ts-x.exit_ts%60, position:x.direction==="SHORT"?"belowBar":"aboveBar", shape:x.direction==="SHORT"?"arrowUp":"arrowDown", color:(x.net_pnl||0)>=0?"#3fbf7f":"#e5534b", text:x===tr?(x.direction==="SHORT"?"buy back":"sell"):""}]:[])]).sort((a,b)=>a.time-b.time);
   LC.createSeriesMarkers(s, mk);
   IB.chart.timeScale().fitContent();
 }
@@ -1150,7 +1152,7 @@ async function swFocus(i){
 }
 
 const SETUP_NAMES = {
-  intra_brain_short:"Day-trade brain (sell first)", intra_orb15:"Opening-range breakout", intra_vwap_pb:"Bounce off day's average price", intra_candle_sr:"Candle at support",
+  old:"Old swing rule", intra_brain_short:"Day-trade brain (sell first)", intra_orb15:"Opening-range breakout", intra_vwap_pb:"Bounce off day's average price", intra_candle_sr:"Candle at support",
   swing_breakout20:"20-day high breakout", swing_ema20_pullback:"Dip to 20-day average", swing_rsi2_dip:"Short dip in uptrend",
   swing_rsi_regime:"RSI trend filter", swing_ma_cross_5_20:"5/20-day average cross", swing_candle_confluence:"Candle pattern + trend",
   swing_bb_squeeze:"Quiet-then-breakout (squeeze)", swing_triple_ema_4_9_18:"Three averages lined up"};
@@ -1160,6 +1162,7 @@ function skipReason(n){
   if(/quality/.test(n)) return "Quality score too low (needs 60/100)";
   if(/size is zero/.test(n)) return "No money left in that budget";
   if(/sector .* full/.test(n)) return "Already enough money in that sector";
+  if(/^Brokers refuse/.test(n)) return "Brokers refuse to sell it first";
   if(/already holding/.test(n)) return "Already own this stock";
   if(/too small to pay charges/.test(n)) return "Profit target too small after charges";
   if(/reward:risk|reward.*risk/.test(n)) return "Possible profit too small vs the risk";
@@ -1200,19 +1203,22 @@ async function loadToday(){
     const T = D.trades, sold = T.filter(t=>(t.exit_time||"").slice(0,10)===day);
     const dayT = T.filter(t=>t.style!=="swing"), swB = T.filter(t=>t.style==="swing" && t.entry_time.slice(0,10)===day);
     const swS = T.filter(t=>t.style==="swing" && t.entry_time.slice(0,10)!==day);
-    const won = sold.filter(t=>t.net_pnl>0).length, stillOpen = T.filter(t=>!t.exit_time).length;
+    const won = sold.filter(t=>t.net_pnl>0).length, run = T.filter(t=>t.exit_reason==="now").length, stillOpen = T.filter(t=>!t.exit_time).length + run, dNet = dayT.reduce((a,t)=>a+(t.net_pnl||0),0);
+    let MB = null; try{ MB = await get("/api/momentum-book"); }catch(e){}
 
     document.getElementById("t-head").innerHTML = !T.length ? "No trades on this day."
       : !sold.length ? `No trades finished. ${T.length} bought, still open.`
+      : dayT.length ? `Day trades${run?" so far":""}: <span class="${sign(dNet)}" style="white-space:nowrap">${dNet>=0?"+":"−"}${inr(Math.abs(dNet))}</span> <span class="sub" style="font-size:16px">(${dayT.filter(t=>t.net_pnl>0).length} of ${dayT.length} ${run?"in profit":"won"}, after charges)</span>`
       : `${D.net>=0?"Made":"Lost"} <span class="${sign(D.net)}">${inr(Math.abs(D.net))}</span> on ${sold.length} finished trade${sold.length>1?"s":""} <span class="sub" style="font-size:16px">(${won} won, ${sold.length-won} lost, after charges)</span>`;
 
     const say = [];
-    if(isLatest) say.push(["🕒", m.is_open ? '<b class="up">Market is open</b>, prices refresh every minute.' : `<b>Market is closed.</b> Next trading day: <b>${fdate(m.next_session)}</b>.`]);
+    if(isLatest) say.push(["🕒", m.is_open ? `<b class="up">Market is open</b>, ${window.LAB?`prices of ${esc((L.time||"").slice(0,5))}`:"prices refresh every minute"}.` : `<b>Market is closed.</b> Next trading day: <b>${fdate(m.next_session)}</b>.`]);
     if(MK && MK.nifty){ const ch = MK.nifty.chg, up = MK.total ? Math.round(MK.up/MK.total*100) : null;
       say.push(["📈", `Nifty 50 ${ch>=0?"rose":"fell"} <b class="${sign(ch)}">${Math.abs(ch).toFixed(2)}%</b> to ${Number(MK.nifty.close).toLocaleString("en-IN")}`+
         (up!=null?` · ${up}% of stocks went up${up<45?" (most stocks fell)":up>55?" (most stocks rose)":""}.`:".")]); }
-    if(T.length) say.push(["🧾", [dayT.length?`${dayT.length} day trade${dayT.length>1?"s":""} (bought and sold this day)`:"", swB.length?`${swB.length} swing buy${swB.length>1?"s":""}`:"",
-      swS.length?`${swS.length} swing sale${swS.length>1?"s":""} of stock bought earlier`:""].filter(Boolean).join(" · ") + (stillOpen?` · <b>${stillOpen} still open</b>`:"")+"."]);
+    if(T.length) say.push(["🧾", [dayT.length?`${dayT.length} day trade${dayT.length>1?"s":""} (${dayT.every(t=>t.direction==="SHORT")?"sold first, bought back later: a falling price is our profit":"bought and sold this day"})`:"", swB.length?`${swB.length} swing buy${swB.length>1?"s":""}`:"",
+      swS.length?`${swS.length} swing sale${swS.length>1?"s":""} of stock bought earlier (${money(swS.reduce((a,t)=>a+(t.net_pnl||0),0))})`:""].filter(Boolean).join(" · ") + (stillOpen?` · <b>${stillOpen} still open</b>`:"")+"."]);
+    if(MB && MB.nav){ const i = MB.nav.findIndex(x=>x.date===day); if(i>0){ const g = MB.nav[i].nav-MB.nav[i-1].nav; say.push(["🌱", `<a href="#momentum">Swing book</a>: ${money(g)} this day, now ${inr(MB.nav[i].nav)} (it holds stocks for weeks, so single days jump).`]); } }
     if(isLatest && mood.label) say.push(["🧭", `System mood: <b style="color:${mood.label==="uptrend"?"var(--up)":mood.label==="caution"?"var(--warn)":"var(--down)"}">${esc(mood.label)}</b> (${mood.score}/5) → it trades at <b>${Math.round((mood.ceiling??1)*100)}%</b> of its normal size.`]);
     if(!isLatest) say.push(["⏪", "You are looking at an older day. The money cards below always show the account <b>now</b>."]);
     const r = L.runner;
@@ -1242,10 +1248,10 @@ async function loadToday(){
     if(!dayT.length && T.length) document.getElementById("tt-cards").innerHTML = "";
     const hm = t => !t ? "" : t.slice(0,10)===day ? t.slice(11,16) : fdate(t.slice(0,10));
     document.getElementById("tt-rows").innerHTML = T.length ? table([
-      ["Stock", t=>`<a href="#chart/${encodeURIComponent(t.symbol)}" title="Open chart"><b>${esc(t.symbol)}</b></a><div class="sub">${t.style==="swing"?"swing":"day trade"}${t.direction==="SHORT"?" · short (sold first)":""}</div>`],
-      ["Why bought", t=>nice(t.setup)],
-      ["Bought", t=>`${inr(t.entry_price,2)}<div class="sub">${hm(t.entry_time)} · ${t.qty} shares</div>`],
-      ["Sold", t=>t.exit_time ? `${inr(t.exit_price,2)}<div class="sub">${hm(t.exit_time)} · ${esc(EXIT_WORDS[t.exit_reason]||t.exit_reason||"")}</div>` : '<span class="chip pending">still open</span>'],
+      ["Stock", t=>`<a href="#chart/${encodeURIComponent(t.symbol)}" title="Open chart"><b>${esc(t.symbol)}</b></a><div class="sub">${t.style==="swing"?"swing":"day trade"}${t.direction==="SHORT"?" · wins when the price falls":""}</div>`],
+      ["Why chosen", t=>nice(t.setup)],
+      ["First", t=>`${t.direction==="SHORT"?"Sold":"Bought"} ${inr(t.entry_price,2)}<div class="sub">${hm(t.entry_time)} · ${t.qty} shares</div>`],
+      ["Then", t=>t.exit_reason==="now" ? `now ${inr(t.exit_price,2)}<div class="sub">${hm(t.exit_time)} · still running</div>` : t.exit_time ? `${t.direction==="SHORT"?"Bought back":"Sold"} ${inr(t.exit_price,2)}<div class="sub">${hm(t.exit_time)} · ${esc(EXIT_WORDS[t.exit_reason]||t.exit_reason||"")}</div>` : '<span class="chip pending">still open</span>'],
       ["Stop-loss / target", t=>`<span class="down">${inr(t.stop,2)}</span> / <span class="up">${inr(t.target,2)}</span>`],
       ["Profit", t=>t.net_pnl==null ? "—" : `<b>${money(t.net_pnl)}</b>`]], T) : "";
 
@@ -1255,16 +1261,16 @@ async function loadToday(){
     const sig = L.signals, blocked = sig.filter(x=>x.status==="blocked"), waiting = sig.filter(x=>x.status==="pending"), taken = sig.filter(x=>x.status==="triggered");
     const groups = {}; blocked.forEach(x=>{ const k=skipReason(x.status_note); groups[k]=(groups[k]||0)+1; });
     document.getElementById("skip").innerHTML = !sig.length ? '<div class="empty">No ideas today.</div>' :
-      `<div class="sub" style="font-size:13px">The system found <b style="color:var(--ink)">${sig.length}</b> buy ideas: <b class="up">${taken.length} bought</b>, <b class="down">${blocked.length} skipped by safety rules</b>, ${waiting.length} still waiting for their price.</div>
+      `<div class="sub" style="font-size:13px">The system found <b style="color:var(--ink)">${sig.length}</b> ideas: <b class="up">${taken.length} traded</b>, <b class="down">${blocked.length} skipped by safety rules</b>, ${waiting.length} still waiting for their price.</div>
       <div class="reasons">${Object.entries(groups).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<div><b>${v}</b><span class="sub">${esc(k)}</span></div>`).join("")}</div>
       <details class="fold"><summary>Show all ${sig.length} ideas</summary>${table([
         ["Stock",x=>`<a href="#chart/${encodeURIComponent(x.symbol)}"><b>${esc(x.symbol)}</b></a>`],["Idea",x=>nice(x.setup)],
-        ["Result",x=>x.status==="triggered"?'<span class="chip triggered">bought</span>':x.status==="blocked"?'<span class="chip blocked">skipped</span>':'<span class="chip pending">waiting</span>'],
+        ["Result",x=>x.status==="triggered"?'<span class="chip triggered">traded</span>':x.status==="blocked"?'<span class="chip blocked">skipped</span>':'<span class="chip pending">waiting</span>'],
         ["Buy at",x=>inr(x.trigger_price,2)],["Stop-loss",x=>inr(x.stop,2)],["Target",x=>inr(x.target,2)],
         ["Why skipped",x=>`<span class="sub">${esc(x.status==="blocked"?skipReason(x.status_note):"")}</span>`]], sig)}</details>`;
   }catch(e){ document.getElementById("t-head").textContent = "Could not load today's data: " + e; }
 }
-const EXIT_WORDS = {flat_by:"closed at end of day", stop:"hit stop-loss", stop_gap:"opened below stop-loss (gap)", target:"hit target", mean_reverted:"bounce over: back above its 5-day average", time:"time limit", max_days:"time limit", trail:"trailing stop"};
+const EXIT_WORDS = {now:"still running, at the price of this moment", rule_switched_off:"its old rule was switched off", breakeven:"stop at the buying price", flat_by:"closed at end of day", stop:"hit stop-loss", stop_gap:"opened below stop-loss (gap)", target:"hit target", mean_reverted:"bounce over: back above its 5-day average", time:"time limit", max_days:"time limit", trail:"trailing stop"};
 const GLOSS = {
   "Day trade (intraday)":"Bought and sold on the same day. Nothing is held overnight.",
   "Swing trade":"Held for a few days or weeks, then sold.",
@@ -1286,7 +1292,9 @@ const GLOSS = {
 document.getElementById("gloss").innerHTML = Object.entries(GLOSS).map(([k,v])=>`<div><b>${k}</b> <span class="sub">${v}</span></div>`).join("");
 async function bothBooks(){
   const [i, w] = await Promise.all(["intraday","swing"].map(k=>get(`/api/book/${k}?light=true`).then(x=>x.account)));
-  return {i, w, equity:i.equity+w.equity, start:i.start+w.start, cash:i.cash_free+w.cash_free};
+  const m = await get("/api/momentum-book").catch(()=>null), l = m && m.nav && m.nav[m.nav.length-1];
+  if(l){ document.getElementById("hb-m").textContent = inr(l.nav); document.getElementById("hb-m-sub").innerHTML = `${money(l.nav-m.capital)} since start (${inr(m.capital)})<br>${m.positions.length} stocks held · ${inr(l.cash)} in cash`; }
+  return {i, w, equity:i.equity+w.equity+(l?l.nav:0), start:i.start+w.start+(l?m.capital:0), cash:i.cash_free+w.cash_free+(l?l.cash:0)};
 }
 async function loadBooks(){
   for(const [k,id] of [["intraday","hb-i"],["swing","hb-s"]]){
@@ -1294,7 +1302,7 @@ async function loadBooks(){
       document.getElementById(id).textContent=inr(A.equity);
       document.getElementById(id+"-sub").innerHTML = A.since && A.history && !A.trades
         ? `Fresh start on ${fdate(A.since)}. No trades since then yet.<br>Before that: ${A.history.trades} practice trades, ${money(A.history.net_total)}.`
-        : `${money(pnl)} since start (${inr(A.start)})<br>${A.trades} trades finished`+(A.win_pct==null?"":` · ${A.win_pct}% made money`)+` · ${inr(A.open_value)} in open trades`;
+        : `${money(pnl)} since start (${inr(A.start)})<br>${A.running?`${A.trades-A.running} trades finished, ${A.running} running`:`${A.trades} trades finished`}`+(A.win_pct==null?"":` · ${A.win_pct}% made money`)+` · ${inr(A.open_value)} in open trades`;
     }catch(e){}
   }
 }
@@ -1305,7 +1313,7 @@ async function load(){
     const s = await get("/api/summary");
     const m = s.market;
     document.getElementById("status").innerHTML =
-      `<span class="dot" style="background:${m.is_open?"var(--up)":"var(--mute)"}"></span>${({open:"Market open",pre_open:"Opens soon",post_close:"Market closed",closed:"Market closed",holiday:"Holiday",weekend:"Weekend"})[m.state]||m.state}${m.reason?" · "+m.reason:""} · <span title="Date of the latest end-of-day prices loaded">prices to ${s.data_as_of?fdate(s.data_as_of):"none"}</span>`;
+      `<span class="dot" style="background:${m.is_open?"var(--up)":"var(--mute)"}"></span>${({open:"Market open",pre_open:"Opens soon",post_close:"Market closed",closed:"Market closed",holiday:"Holiday",weekend:"Weekend"})[m.state]||m.state}${m.reason?" · "+m.reason:""} · <span title="Date of the latest prices loaded">${s.updated?`updated ${fdate(s.updated.slice(0,10))}, ${s.updated.slice(11,16)}`:`prices to ${s.data_as_of?fdate(s.data_as_of):"none"}`}</span>`;
     const a = s.account, pnl = a.equity - a.start;
     bothBooks().then(B=>{ document.getElementById("equity").textContent = inr(B.equity);
       document.getElementById("equity-sub").innerHTML = `${money(B.equity-B.start)} since start (${inr(B.start)})`;
@@ -1332,12 +1340,12 @@ async function load(){
     const preds = await get("/api/predictions");
     document.getElementById("pred-all").innerHTML = table(predCols, preds);
     const tr = await get("/api/trades");
-    const open = tr.filter(t=>t.status==="open"), closed = tr.filter(t=>t.status==="closed");
+    const on = t=>t.status==="open"||t.exit_reason==="now", open = tr.filter(on), closed = tr.filter(t=>!on(t));
     document.getElementById("open").innerHTML = table([["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>`],["Idea",t=>nice(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],["Qty",t=>t.qty],
-      ["Entry",t=>t.entry_price],["Stop",t=>t.stop],["Target",t=>t.target],["Since",t=>esc(t.entry_time.slice(0,16))],["Source",t=>esc(t.data_source)]], open);
-    document.getElementById("closed").innerHTML = table([["Exit",t=>esc((t.exit_time||"").slice(0,16))],["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>`],["Idea",t=>nice(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],
+      ["Entry",t=>t.entry_price],["Stop",t=>t.stop],["Target",t=>t.target],["Since",t=>esc(t.entry_time.slice(0,16).replace("T"," "))],["Price now",t=>t.exit_reason==="now"?t.exit_price:"—"],["Profit so far",t=>t.net_pnl==null?"—":money(t.net_pnl)]], open);
+    document.getElementById("closed").innerHTML = table([["Exit",t=>esc((t.exit_time||"").slice(0,16).replace("T"," "))],["Stock",t=>`<a href="#chart/${encodeURIComponent(t.symbol)}"><b>${esc(t.symbol)}</b></a>`],["Idea",t=>nice(t.setup)+(t.direction==="SHORT"?' <span class="chip blocked">short: sold first</span>':"")],
       ["Qty",t=>t.qty],["Entry",t=>t.entry_price],["Exit price",t=>t.exit_price],["Reason",t=>esc(EXIT_WORDS[t.exit_reason]||t.exit_reason)],["Charges",t=>inr(t.charges,2)],
-      ["Net",t=>`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(t.net_pnl)}</span>`],["Net R",t=>`<span class="${sign(t.r_net)}">${t.r_net}</span>`],
+      ["Net",t=>`<span class="${sign(t.net_pnl)}">${arrow(t.net_pnl)} ${inr(t.net_pnl)}</span>`],["Net R",t=>`<span class="${sign(t.r_net)}">${t.r_net??"—"}</span>`],
       ["Est. tax",t=>t.tax_est!=null?`${inr(t.tax_est)} <span class="sub">${esc(t.tax_rule)}</span>`:"—"]], closed);
     const st = await get("/api/setups");
     document.getElementById("setups").innerHTML = table([["Setup",r=>`<b>${nice(r.setup)}</b>`],["Style",r=>esc(r.style)],["Trades",r=>r.trades],
@@ -1379,7 +1387,7 @@ async function loadNews(){
       <div class="pl ${sign(r.score)}">${r.score>0?"+":""}${r.score}<small>news score</small></div></div>
     <div class="ft">${r.headlines.filter((h,i,a)=>a.findIndex(x=>x.title===h.title)===i).slice(0,2).map(h=>`<div>• <a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a></div>`).join("")}
       ${r.filings.slice(0,2).map(f=>`<div>• NSE filing: ${esc(f.subject)}</div>`).join("")}
-      ${r.ret_pct!=null?`<div style="margin-top:6px">After the close: ${pct(r.ret_pct)} ${r.hit===1?'<span class="ok">✓ news was right</span>':r.hit===0?'<span class="no">✗ news was wrong</span>':""}</div>`:""}</div></div>`;
+      ${r.ret_pct!=null?`<div style="margin-top:6px">${r.hit==null?"So far this day":"After the close"}: ${pct(r.ret_pct)} ${r.hit===1?'<span class="ok">✓ news was right</span>':r.hit===0?'<span class="no">✗ news was wrong</span>':""}</div>`:""}</div></div>`;
   const good = n.rows.filter(r=>r.score>0).sort((a,b)=>b.score-a.score), bad = n.rows.filter(r=>r.score<0).sort((a,b)=>a.score-b.score);
   document.getElementById("news-good").innerHTML = good.map(card).join("") || '<div class="empty">No clearly good news today.</div>';
   document.getElementById("news-bad").innerHTML = bad.map(card).join("") || '<div class="empty">No clearly bad news today.</div>';
@@ -1411,7 +1419,7 @@ async function loadCalls(){
   const days = Object.keys(byDay).sort(); let cn=0, ch=0; const run = days.map(d=>{cn+=byDay[d].n; ch+=byDay[d].h; return ch/cn*100;});
   line("calls-chart", run, "var(--acc)");
   document.getElementById("calls-chart-sub").textContent = days.length ? `Running hit rate, ${days[0]} to ${days[days.length-1]}` : "No scored sessions yet (first calls are scored the evening after they are made).";
-  const cols = [["#",r=>r.rank],["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a>`],["Confidence",r=>(r.prob*100).toFixed(0)+"%"],["Price",r=>"₹"+f2(r.ref_close)],
+  const cols = [["#",r=>r.rank],["Stock",r=>`<a href="#chart/${encodeURIComponent(r.symbol)}"><b>${esc(r.symbol)}</b></a>`],["Confidence",r=>r.prob==null?"—":(r.prob*100).toFixed(0)+"%"],["Price",r=>r.ref_close==null?"—":"₹"+f2(r.ref_close)],
     ["Result",r=>r.hit==null?'<span class="chip pending">open</span>':`${pct(r.ret_pct)} ${r.hit?'<span class="ok">✓</span>':'<span class="no">✗</span>'}`],["Why",r=>`<details><summary class="sub" style="cursor:pointer">${esc(callWhy(r.reasons))}</summary><div class="why">${esc(r.reasons.join(" · "))}</div></details>`]];
   document.getElementById("calls-up-h").textContent = `📈 Guessed to rise · ${c.session?fdate(c.session):"—"}`;
   document.getElementById("calls-down-h").textContent = `📉 Guessed to fall · ${c.session?fdate(c.session):"—"}`;
@@ -1488,7 +1496,7 @@ async function openStock(sym){
     <details class="fold" style="margin-top:6px"><summary class="sub">How it was scored</summary><div class="why" style="max-width:none">${esc(rs.notes.join(" · "))}</div></details>`;
   document.getElementById("p-analyst").innerHTML = (ar||tg) ? `${ar?`<div class="big" style="font-size:24px">${esc(ar.finalRating)}</div><div class="sub">${esc(ar.analystCount)} analysts</div>${(ar.ratings||[]).map(x=>`<span class="pill">${esc(x.name)} ${esc(x.value)}%</span>`).join("")}`:""}
     ${tg?`<div style="margin-top:10px">1-year target: low ₹${esc(tg.low)} · mean ₹${esc(tg.mean)} · high ₹${esc(tg.high)}<div class="sub">mean vs close: ${pct((tg.mean/p.close-1)*100)}</div></div>`:""}
-    <div class="sub" style="margin-top:8px">Source: Moneycontrol (unofficial, cached daily). Outside opinion, not our signal.</div>` : '<div class="empty">No analyst data.</div>';
+    <div class="sub" style="margin-top:8px">Source: Moneycontrol (unofficial, cached daily). Outside opinion, not our signal.</div>` : `<div class="empty">${window.LAB?"Only on the laptop: the website with the opinions of analysts refuses the online server.":"No analyst data."}</div>`;
   const sc = p.scenarios_5y;
   document.getElementById("p-scen").innerHTML = sc.error ? `<div class="empty">${esc(sc.error)}</div>` : table([["Case",x=>({bear:"Bad case",base:"Middle case",bull:"Good case"})[x[0]]||esc(x[0])],["Profit growth / yr",x=>x[1].eps_growth_pct+"%"],["PE in 5 yrs",x=>x[1].exit_pe],["Price in 5 yrs",x=>"₹"+x[1].value.toLocaleString("en-IN")],["Return / yr",x=>pct(x[1].cagr_pct)]], Object.entries(sc.cases))
     + `<div class="sub" style="margin-top:6px">EPS ₹${sc.eps_ttm}, PE ${sc.current_pe}, sector PE ${sc.sector_pe}, past profit CAGR ${sc.historic_profit_cagr_pct??"—"}%. ${esc(sc.note)}</div>`;
@@ -1519,11 +1527,11 @@ async function openStock(sym){
     <div>Range 1d (68%) <b>${t.expected_range_1d_68.join("–")}</b></div><div>Range 5d (95%) <b>${t.expected_range_5d_95.join("–")}</b></div>
     <div>5-day volatility stop <b>${t.volatility_stop_5d}</b></div><div>Candles (5d) <b>${words(Object.keys(t.candles_last_5d).join(", ")||"none")}</b></div></div></details>`;
   document.getElementById("p-fund").innerHTML = Object.keys(f).length ? `<div class="grid2">${[["Company size (market cap)","MKTCAP"],["Price ÷ earnings (PE)","PECONS"],["Sector average PE","IND_PE"],["Price ÷ book value","PBCONS"],["Book value per share","BVCONS"],["Dividend yield","DY"],["Cash earnings per share","CEPS"],["Return 1 year (yearly)","cagr1Y"],["Return 3 years (yearly)","cagr3Y"],["Return 5 years (yearly)","cagr5Y"],["Return 10 years (yearly)","cagr10Y"],["Shares taken delivery (20d)","AvgDelVolPer_20day"],["F&O lot size","MKT_LOT"]].map(([l,k])=>`<div class="sub">${l}</div><div>${fnum(k, f[k])}</div>`).join("")}</div>
-    ${(fu.net_profit||[]).length?`<div class="sub" style="margin-top:10px">Net profit (₹ cr, actual / estimate): ${fu.net_profit.map(x=>`${esc(x.date)} ${esc(x.actual||("est "+x.avg))}`).join(" · ")}</div>`:""}` : '<div class="empty">No Moneycontrol data.</div>';
+    ${(fu.net_profit||[]).length?`<div class="sub" style="margin-top:10px">Net profit (₹ cr, actual / estimate): ${fu.net_profit.map(x=>`${esc(x.date)} ${esc(x.actual||("est "+x.avg))}`).join(" · ")}</div>`:""}` : `<div class="empty">${window.LAB?"Only on the laptop, for the same reason. Sales and profits from NSE stand below.":"No Moneycontrol data."}</div>`;
   const ev = p.events||[];
   document.getElementById("p-events").innerHTML = (p.event_reaction_summary?`<div class="sub" style="margin-bottom:8px">${p.event_reaction_summary.events} events · average |1-day reaction| ${p.event_reaction_summary.avg_abs_1d_pct}% vs Nifty</div>`:"") +
     table([["Filed",e=>esc(e.time)],["Subject",e=>esc(e.subject)],["Detail",e=>`<div class="why">${esc(e.text)}</div>`],["1d vs Nifty",e=>pct(e.react_1d_pct)],["5d vs Nifty",e=>pct(e.react_5d_pct)],["PDF",e=>e.pdf?`<a href="${esc(e.pdf)}" target="_blank" rel="noopener">open</a>`:""]], ev.slice(0,60));
-  document.getElementById("p-calls").innerHTML = table([["Day",x=>esc(x.session_date)],["Guess",x=>x.side==="up"||x.side==="UP"?'<span class="up">up</span>':'<span class="down">down</span>'],["Confidence",x=>(x.prob*100).toFixed(0)+"%"],["Result",x=>x.hit==null?"waiting":x.hit?'<span class="ok">✓ right</span> '+pct(x.ret_pct):'<span class="no">✗ wrong</span> '+pct(x.ret_pct)]], p.our_calls);
+  document.getElementById("p-calls").innerHTML = table([["Day",x=>esc(x.session_date)],["Guess",x=>x.side==="up"||x.side==="UP"?'<span class="up">up</span>':'<span class="down">down</span>'],["Confidence",x=>x.prob==null?"—":(x.prob*100).toFixed(0)+"%"],["Result",x=>x.hit==null?"waiting":x.hit?'<span class="ok">✓ right</span> '+pct(x.ret_pct):'<span class="no">✗ wrong</span> '+pct(x.ret_pct)]], p.our_calls);
   document.getElementById("p-trades").innerHTML = table([["Why bought",x=>nice(x.setup)],["Bought",x=>esc((x.entry_time||"").slice(0,10))+" at ₹"+f2(x.entry_price)],["Sold",x=>x.exit_time?esc(x.exit_time.slice(0,10))+" at ₹"+f2(x.exit_price):'<span class="chip pending">open</span>'],["Profit",x=>x.net_pnl==null?"—":money(x.net_pnl)]], p.our_trades);
 }
 
@@ -1555,8 +1563,8 @@ async function loadStrategies(){
   else{
     line("m-chart", m.equity_curve.map(x=>x.nav), "var(--up)");
     const main = m.variants.find(v=>v.variant==="lb250_top10")||m.variants[0];
-    document.getElementById("m-sub").textContent = `${main.variant}: CAGR ${main.cagr_pct}% vs Nifty ${m.nifty_cagr_pct_same_months}% (same ${main.months} months), max drawdown ${main.max_dd_pct}%, after costs.`;
-    document.getElementById("m-valid").innerHTML = `<div>Deflated Sharpe <b>${m.dsr.dsr}</b> <span class="sub">(PSR ${m.dsr.psr0}, ${m.dsr.trials} variants)</span></div><div class="sub">${esc(m.dsr.verdict)}</div>
+    document.getElementById("m-sub").textContent = `${main.variant}: CAGR ${main.cagr_pct}% vs Nifty ${m.nifty_cagr_pct_same_months}% (same ${main.months} months), max drawdown ${main.max_dd_pct}%, after costs.${main.months<24?` Only ${main.months} months of prices are used here, far too few to judge. The 20-year test stands on the Swing book page.`:""}`;
+    document.getElementById("m-valid").innerHTML = `<div>Deflated Sharpe <b>${m.dsr.dsr??"—"}</b> <span class="sub">(PSR ${m.dsr.psr0??"—"}, ${m.dsr.trials} variants)</span></div><div class="sub">${esc(m.dsr.verdict)}</div>
       <div style="margin-top:10px">PBO <b>${m.pbo.pbo??"—"}</b></div><div class="sub">${esc(m.pbo.verdict||m.pbo.error||"")}</div>
       <div class="why" style="margin-top:10px">DSR asks if the Sharpe beats the best you'd get from noise after trying ${m.dsr.trials} variants. PBO asks how often the in-sample best variant ends in the bottom half out of sample.</div>`;
     document.getElementById("m-picks").innerHTML = table([["#",x=>x.rank],["Stock",x=>`<a href="#stock" onclick="openStock('${esc(x.symbol)}')"><b>${esc(x.symbol)}</b></a>`],["12m",x=>pct(x.ret_12m_pct)],["Close",x=>x.close],["Weight",x=>x.weight_pct+"%"]], m.picks_now||[]);
@@ -1633,14 +1641,14 @@ function drawTrades(){
       text:(short?"Sell ":"Buy ")+f2(t.entry_price), id:"e"+t.id});
     if(t.exit_ts){ const b = barTime({ts:t.exit_ts, iso:t.exit_time});
       if(times.has(b)) mk.push({time:b, position:short?"belowBar":"aboveBar", color:t.net_pnl>=0?"#3fbf7f":"#e5534b", shape:short?"arrowUp":"arrowDown",
-        text:`${short?"Buy back":"Sold"} ${t.net_pnl>=0?"+":"−"}₹${f2(Math.abs(t.net_pnl))}`, id:"x"+t.id}); }
+        text:`${t.exit_reason==="now"?"now":short?"Bought back":"Sold"} ${t.net_pnl>=0?"+":"−"}₹${f2(Math.abs(t.net_pnl))}`, id:"x"+t.id}); }
   }
   mk.sort((x,y)=> (x.time>y.time) - (x.time<y.time));
   CH.markers.setMarkers(mk);
   CH.lines.forEach(l=>CH.s.c.removePriceLine(l)); CH.lines = []; CH.extra = [];
   const t = D.trades.find(x=>x.id===CH.sel), idea = D.idea;
   const pl = (price, color, title, style=2) => price!=null && CH.extra.push(price) && CH.lines.push(CH.s.c.createPriceLine({price, color, lineWidth:1, lineStyle:style, axisLabelVisible:true, title}));
-  if(t){ pl(t.entry_price,"#7c8cff","Bought",0); pl(t.stop,"#e5534b","Stop-loss"); pl(t.target,"#3fbf7f","Target"); }
+  if(t){ pl(t.entry_price,"#7c8cff",t.direction==="SHORT"?"Sold first":"Bought",0); pl(t.stop,"#e5534b","Stop-loss"); pl(t.target,"#3fbf7f","Target"); }
   else if(idea && idea.status!=="triggered"){ pl(idea.trigger_price,"#7c8cff","Buy above",0); pl(idea.stop,"#e5534b","Stop-loss"); pl(idea.target,"#3fbf7f","Target"); }
 }
 
@@ -1664,12 +1672,12 @@ function story(){
     h += `<h3>What happened</h3><div class="story">
       <p>${short?"<b>Sold first (short)</b>":"<b>Bought</b>"} ${t.qty} shares at <b>₹${f2(t.entry_price)}</b> on ${esc(t.entry_time.slice(0,10))} at ${hhmm(t.entry_time)}.</p>
       <p><b>Why:</b> ${esc(SETUP_WHY[t.setup]||SETUP_NAMES[t.setup]||t.setup)}</p>
-      <p><b>Plan:</b> sell at <span class="up">₹${f2(t.target)}</span> (${pT>=0?"+":""}${pT.toFixed(1)}%) for profit, or at <span class="down">₹${f2(t.stop)}</span> (${pS.toFixed(1)}%) to cut the loss.
+      <p><b>Plan:</b> ${short?"buy back":"sell"} at <span class="up">₹${f2(t.target)}</span> (${pT>=0?"+":""}${pT.toFixed(1)}%) for profit, or at <span class="down">₹${f2(t.stop)}</span> (${pS>=0?"+":""}${pS.toFixed(1)}%) to cut the loss.${t.setup==="intra_brain_short"?" Else we buy back at 15:00.":""}
          Money at risk: ₹${f2(risk*t.qty)}.</p>
-      <p>${t.exit_time ? `<b>Result:</b> ${short?"bought back":"sold"} at ₹${f2(t.exit_price)} at ${hhmm(t.exit_time)} because it ${esc(EXIT_WORDS[t.exit_reason]||t.exit_reason)} →
-         <b class="${sign(t.net_pnl)}">${t.net_pnl>=0?"made":"lost"} ₹${f2(Math.abs(t.net_pnl))}</b> after charges.` : '<b>Still open.</b> Waiting for the target or stop-loss.'}</p></div>`;
+      <p>${t.exit_time ? `${t.exit_reason==="now"?`<b>Still running.</b> Price at ${hhmm(t.exit_time)}: ₹${f2(t.exit_price)}`:`<b>Result:</b> ${short?"bought back":"sold"} at ₹${f2(t.exit_price)} at ${hhmm(t.exit_time)}: ${esc(EXIT_WORDS[t.exit_reason]||t.exit_reason)}`} →
+         <b class="${sign(t.net_pnl)}">${t.net_pnl>=0?"made":"lost"} ₹${f2(Math.abs(t.net_pnl))}</b> ${t.exit_reason==="now"?"so far, ":""}after charges.` : '<b>Still open.</b> Waiting for the target or stop-loss.'}</p></div>`;
   } else if(D.idea){
-    const i = D.idea, st = i.status==="triggered"?"bought":i.status==="blocked"?"skipped":"waiting";
+    const i = D.idea, st = i.status==="triggered"?(i.setup==="intra_brain_short"?"sold first":"bought"):i.status==="blocked"?"skipped":"waiting";
     h += `<h3>Latest idea · ${esc(i.session_date)}</h3><div class="story">
       <p><b>${esc(SETUP_NAMES[i.setup]||i.setup)}</b> — <span class="chip ${i.status}">${st}</span></p>
       <p>${esc(SETUP_WHY[i.setup]||"")}</p>
@@ -1680,7 +1688,7 @@ function story(){
   if(D.trades.length){
     h += `<h3>All trades on ${sym} (${D.trades.length})</h3>` + D.trades.slice().reverse().map(x=>`<div class="tr ${x.id===CH.sel?"on":""}" onclick="chartSel(${x.id})">
       <b>${esc(x.entry_time.slice(0,10))}</b> · ${esc(SETUP_NAMES[x.setup]||x.setup)}<br>
-      <span class="sub">${x.direction==="SHORT"?"short":"buy"} ₹${f2(x.entry_price)} → ${x.exit_price?"₹"+f2(x.exit_price):"open"}</span>
+      <span class="sub">${x.direction==="SHORT"?"sold first":"bought"} ₹${f2(x.entry_price)} → ${x.exit_price?(x.exit_reason==="now"?"now ":x.direction==="SHORT"?"bought back ":"sold ")+"₹"+f2(x.exit_price):"open"}</span>
       ${x.net_pnl!=null?`<b class="${sign(x.net_pnl)}" style="float:right">${x.net_pnl>=0?"+":"−"}₹${f2(Math.abs(x.net_pnl))}</b>`:""}</div>`).join("");
   }
   h += `<h3>How to read this chart</h3><div class="story sub" style="font-size:12px"><p>Each candle = price over one time block (${CH.tf==="1d"?"one day":CH.tf}). Green = closed higher than it opened, red = lower. The thin lines (wicks) show the high and low.</p>
@@ -1853,7 +1861,7 @@ function rpDraw(full){
   for(const tr of D.trades){
     if(tr.entry_ts<=t && !RP.seen.has("e"+tr.id)){ RP.seen.add("e"+tr.id); rpToast(`<b style="color:#aab4ff">${hhmmTs(tr.entry_ts)} ${tr.direction==="SHORT"?"SOLD SHORT":"BOUGHT"}</b> ${esc(tr.symbol)} at ₹${f2(tr.entry_price)} <span class="sub">· ${esc(SETUP_NAMES[tr.setup]||tr.setup)}</span>`);
       if(RP.follow){ RP.focus = tr.symbol; full = true; } document.querySelector(`.rprow[data-id="${tr.id}"]`)?.classList.add("flash"); }
-    if(tr.exit_ts && tr.exit_ts<=t && !RP.seen.has("x"+tr.id)){ RP.seen.add("x"+tr.id); rpToast(`<b class="${sign(tr.net_pnl)}">${hhmmTs(tr.exit_ts)} SOLD</b> ${esc(tr.symbol)} · ${esc(EXIT_WORDS[tr.exit_reason]||tr.exit_reason)} → <b class="${sign(tr.net_pnl)}">${tr.net_pnl>=0?"+":"−"}₹${f2(Math.abs(tr.net_pnl))}</b>`);
+    if(tr.exit_ts && tr.exit_ts<=t && !RP.seen.has("x"+tr.id)){ RP.seen.add("x"+tr.id); rpToast(`<b class="${sign(tr.net_pnl)}">${hhmmTs(tr.exit_ts)} ${tr.exit_reason==="now"?"NOW":tr.direction==="SHORT"?"BOUGHT BACK":"SOLD"}</b> ${esc(tr.symbol)} · ${esc(EXIT_WORDS[tr.exit_reason]||tr.exit_reason)} → <b class="${sign(tr.net_pnl)}">${tr.net_pnl>=0?"+":"−"}₹${f2(Math.abs(tr.net_pnl))}</b>`);
       if(RP.follow){ RP.focus = tr.symbol; full = true; } }
   }
   document.getElementById("rp-clock").textContent = hhmmTs(t);
@@ -1862,7 +1870,7 @@ function rpDraw(full){
   let tot = 0; const rows = D.trades.map(tr=>{ const p = tradePnl(tr,t); if(p!=null) tot += p; return [tr,p]; });
   const big = document.getElementById("rp-pnl"); big.textContent = (tot>=0?"+":"−")+"₹"+f2(Math.abs(Math.round(tot))); big.style.color = tot>=0?"var(--up)":"var(--down)";
   const mx = Math.max(500, ...rows.map(r=>Math.abs(r[1]||0)));
-  document.getElementById("rp-rows").innerHTML = rows.map(([tr,p])=>{ const st = p==null?"not yet":tr.exit_ts&&t>=tr.exit_ts?"closed":"open now";
+  document.getElementById("rp-rows").innerHTML = rows.map(([tr,p])=>{ const st = p==null?"not yet":tr.exit_ts&&t>=tr.exit_ts?(tr.exit_reason==="now"?"running":"closed"):"open now";
     const w = p==null?0:Math.abs(p)/mx*50;
     return `<div class="rprow ${tr.symbol===RP.focus?"on":""}" data-id="${tr.id}" onclick="rpFocus('${esc(tr.symbol)}')">
       <div><b>${esc(tr.symbol)}</b> <span class="sub">${hhmmTs(tr.entry_ts)} · ${st}</span></div><b class="${sign(p)}" style="${p==null?"opacity:.35":""}">${p==null?"—":(p>=0?"+":"−")+"₹"+f2(Math.abs(Math.round(p)))}</b>
@@ -1875,8 +1883,8 @@ function rpDraw(full){
   else for(let i=RP.shown;i<n;i++){ const b=bars[i]; RP.s.update({time:b[0],open:b[1],high:b[2],low:b[3],close:b[4]}); }
   RP.shown = n;
   const mine = D.trades.filter(tr=>tr.symbol===RP.focus), mk = [];
-  for(const tr of mine){ if(tr.entry_ts<=t) mk.push({time:tr.entry_ts-tr.entry_ts%60, position:"belowBar", shape:"arrowUp", color:"#7c8cff", text:"buy ₹"+f2(tr.entry_price)});
-    if(tr.exit_ts && tr.exit_ts<=t) mk.push({time:tr.exit_ts-tr.exit_ts%60, position:"aboveBar", shape:"arrowDown", color:tr.net_pnl>=0?"#3fbf7f":"#e5534b", text:(tr.net_pnl>=0?"+":"−")+"₹"+f2(Math.abs(tr.net_pnl))}); }
+  for(const tr of mine){ if(tr.entry_ts<=t) mk.push({time:tr.entry_ts-tr.entry_ts%60, position:tr.direction==="SHORT"?"aboveBar":"belowBar", shape:tr.direction==="SHORT"?"arrowDown":"arrowUp", color:"#7c8cff", text:(tr.direction==="SHORT"?"sell ₹":"buy ₹")+f2(tr.entry_price)});
+    if(tr.exit_ts && tr.exit_ts<=t) mk.push({time:tr.exit_ts-tr.exit_ts%60, position:tr.direction==="SHORT"?"belowBar":"aboveBar", shape:tr.direction==="SHORT"?"arrowUp":"arrowDown", color:tr.net_pnl>=0?"#3fbf7f":"#e5534b", text:(tr.net_pnl>=0?"+":"−")+"₹"+f2(Math.abs(tr.net_pnl))}); }
   RP.mk.setMarkers(mk.sort((a,b)=>a.time-b.time));
   if(full){ RP.lines.forEach(l=>RP.s.removePriceLine(l)); RP.lines=[]; const tr = mine[0];
     if(tr){ for(const [p,c,ti] of [[tr.stop,"#e5534b","stop-loss"],[tr.target,"#3fbf7f","target"]]) RP.lines.push(RP.s.createPriceLine({price:p,color:c,lineWidth:1,lineStyle:2,title:ti})); } }
@@ -2117,7 +2125,7 @@ async function loadJournal(day){
     <h2 style="margin-top:16px">Plan</h2>${list(j.plan.map(esc),"")}`;
 }
 function route(){
-  const [id, arg] = (location.hash||"#home").slice(1).split("/");
+  const [id, arg] = (window.LAB ? LAB.route(location.hash) : (location.hash||"#home").slice(1)).split("/");
   document.body.classList.toggle("chartpage", id==="chart");
   document.body.classList.toggle("fullpage", id==="map"||id==="replay");
   document.querySelectorAll("section").forEach(s=>s.hidden = s.id!==id);
@@ -2173,7 +2181,7 @@ document.getElementById("q").addEventListener("input", e=>{
 });
 document.getElementById("q").addEventListener("keydown", e=>{ if(e.key==="Enter") openStock(e.target.value.trim().toUpperCase()); });
 document.getElementById("fq").addEventListener("keydown", e=>{ if(e.key==="Enter") loadChain(); });
-if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
+if(!window.LAB && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
 window.addEventListener("hashchange", route); route(); load(); setInterval(load, 30000); loadToday(); setInterval(loadToday, 60000);
 </script>
 </body>

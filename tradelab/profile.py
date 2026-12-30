@@ -85,24 +85,26 @@ def research_score(mc: dict, profits: list[dict], mom_pct: float | None, nifty_r
 
 
 def momentum_percentile(con: sqlite3.Connection, symbol: str) -> float | None:
-    last = store.latest_date(con)
-    if not last:
-        return None
-    start = con.execute("SELECT date FROM (SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC "
-                        "LIMIT 1 OFFSET 250)", (last,)).fetchone()
-    if not start:
-        return None
-    df = pd.read_sql_query(
-        "SELECT symbol, date, close, prev_close, turnover FROM daily_bars WHERE series='EQ' AND date>=? "
-        "ORDER BY symbol, date", con, params=[start[0]])
-    g = df.groupby("symbol")
-    r = g.apply(lambda x: float((x["close"] / x["prev_close"]).prod() - 1) if len(x) > 200 else np.nan,
-                include_groups=False)
-    liq = g["turnover"].mean() >= 5e7
-    r = r[liq].dropna()
-    if symbol not in r.index:
-        return None
-    return round(float((r < r[symbol]).mean() * 100), 1)
+    r = _year(con, store.latest_date(con))
+    return None if symbol not in r.index else round(float((r < r[symbol]).mean() * 100), 1)
+
+
+_YEAR: dict = {}
+
+
+def _year(con: sqlite3.Connection, last: str | None) -> pd.Series:
+    """The gain of a year of every much traded stock. The same for every stock page, so it is worked out once per day of prices."""
+    key = (con.execute("PRAGMA database_list").fetchone()[2] or id(con), last)
+    if key not in _YEAR:
+        start = con.execute("SELECT date FROM (SELECT DISTINCT date FROM daily_bars WHERE date<=? ORDER BY date DESC LIMIT 1 OFFSET 250)", (last,)).fetchone() if last else None
+        if not start:
+            return pd.Series(dtype=float)
+        df = pd.read_sql_query("SELECT symbol, date, close, prev_close, turnover FROM daily_bars WHERE series='EQ' AND date>=? ORDER BY symbol, date", con, params=[start[0]])
+        g = df.assign(grown=df["close"] / df["prev_close"]).groupby("symbol")
+        r = (g["grown"].prod() - 1).where(g.size() > 200)
+        _YEAR.clear()
+        _YEAR[key] = r[g["turnover"].mean() >= 5e7].dropna()
+    return _YEAR[key]
 
 
 # ------------------------------------------------------------------ checklist (Varsity module 2)

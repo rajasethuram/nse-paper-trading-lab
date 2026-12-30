@@ -102,6 +102,11 @@ footer.in{margin:52px auto 30px;border-top:1px solid var(--line);padding-top:14p
 @media(min-width:760px){.wide{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols{height:250px}nav a{flex:none;padding:0 20px}.day>summary{grid-template-columns:18em 1fr auto}.day>summary .say{grid-column:2;grid-row:1}.day>summary .r{grid-column:3}}
 @media(max-width:600px){table{font-size:15px}}
 @media(max-width:350px){table{font-size:14px}}
+.inside{color-scheme:dark;--bg:#0b0c0e;--ink:#e9eaec;--mute:#8b9098;--line:#24272d;--soft:#15171b;--good:#3fbf7f;--bad:#e5534b;--hero:#0b0c0e;--lime:#3fbf7f;--coral:#e5534b}
+.inside body{font:14px/1.5 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",sans-serif}
+.inside h1,.inside h2,.inside h3,.inside b{font-family:inherit!important;letter-spacing:0}.inside h1{font-size:26px;line-height:1.2}.inside h2{font-size:18px;margin-top:32px}.inside h3{font-size:15px}
+.inside .bar,.inside #nav,.inside #sub{display:none}.inside .hero{padding:22px 0 18px;border-bottom:1px solid var(--line)}.inside .hero p{font-size:14px;color:#8b9098}.inside .top .dn{color:#e5534b}
+.inside .hero input{background:#15171b;color:#e9eaec;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -601,13 +606,20 @@ async function show(stay) {
     if (mine !== turn) return;
   }
   VIEW[v](one?.[2]);
-  if (!stay && one?.[1] !== "day") scrollTo(0, 0);
+  if (!stay && one?.[1] !== "day" && parent === window) scrollTo(0, 0);
 }
+const LOCKED = location.hostname.endsWith(".github.io");
 addEventListener("hashchange", () => show());
+// Inside the dark website this file is one of its pages: same colours, no menu of its own, as high as its text, and its links lead to the pages around it.
+if (parent !== window) {
+  document.documentElement.classList.add("inside");
+  document.addEventListener("click", e => { const a = e.target.closest("a[href^='#']"); if (a) { e.preventDefault(); e.stopPropagation(); parent.LAB.open(a.hash); parent.scrollTo(0, 0); } }, true);
+  new ResizeObserver(() => { frameElement.style.height = document.body.scrollHeight + "px"; }).observe(document.body);
+} else if (LOCKED) location.replace("./" + location.hash);
 document.addEventListener("click", e => {
   const x = k => e.target.closest(`[data-${k}]`), d = x("d"), g = x("go"), l = x("loss"), i = x("idea"), s = x("set"), p = x("play"), q = x("ok");
   if (d) { picked = DAYS.find(y => y.day === d.dataset.d); show(true); }
-  else if (g) location.hash = g.dataset.go;
+  else if (g) parent !== window ? parent.LAB.open(g.dataset.go) : location.hash = g.dataset.go;
   else if (l) { lossOf = l.dataset.loss; show(true); }
   else if (i) { ideaOf = i.dataset.idea; show(true); }
   else if (p) play(p.dataset.play);
@@ -621,12 +633,12 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => { if (e.target.id === "find") { typed = e.target.value; $("main").innerHTML = found(); } });
 let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; if (location.hash === "#map") show(true); } });
 // The files on the free host are locked. The key comes with the private link, behind the # sign: the browser keeps it and never sends it anywhere.
-const LOCKED = location.hostname.endsWith(".github.io"), keep = {get: () => { try { return localStorage.getItem("lab-key"); } catch { return null; } }, set: v => { try { localStorage.setItem("lab-key", v); } catch {} }};
+const keep = {get: () => { try { return localStorage.getItem("lab-key"); } catch { return null; } }, set: v => { try { localStorage.setItem("lab-key", v); } catch {} }};
 let key = null;
 async function read(file) {
   if (!LOCKED) { const r = await fetch(file + ".json"); if (!r.ok) throw r.status; return r.json(); }
   const h = /k=([\w-]{43})/.exec(location.hash);
-  key = h ? h[1] : key || keep.get();
+  key = h ? h[1] : key || keep.get() || parent !== window && parent.LAB.key;
   if (!key) throw "locked";
   const r = await fetch(file + ".bin", {cache: "no-cache"}); if (!r.ok) throw r.status;
   const b = new Uint8Array(await r.arrayBuffer()), raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "="), c => c.charCodeAt(0));

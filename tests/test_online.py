@@ -41,6 +41,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(market_pages, "bets", lambda con: page("bets"))
     monkeypatch.setattr(market_pages, "newest", lambda con: "2026-12-29 2026-12-29")
     monkeypatch.setattr(market_pages, "stocks", lambda con, records, before: page("stocks", "c-00", "c-31"))
+    monkeypatch.setattr(o.screens, "answers", lambda records, market, shares, books, everything: ({n: json.dumps({"/api/trades": "MARKETDATA"}).encode() for n in (["now", "minutes", "evening", "page-07"] if everything else ["now", "minutes"])}, ""))
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     return near
@@ -104,7 +105,8 @@ def test_a_run_updates_the_locked_page_and_prints_nothing_private(server, monkey
     now = rows[0]
     assert rows[0]["k"] == "now" and now["server"]["did"] == ["live", "evening"] and "ZeroDivisionError" in now["server"]["trouble"]
     assert "SECRETCO" in json.dumps(rows) and "SECRETCO" not in said and "Zero" not in said and "live: done" in said and "evening: a fault" in said
-    assert set(branch(server)) == {".nojekyll", "index.html", "robots.txt", "charts.js", "records.bin", "market.bin", "bets.bin", "stocks.bin", "c-00.bin", "c-31.bin"}
+    assert set(branch(server)) == {".nojekyll", "index.html", "robots.txt", "charts.js", "records.bin", "market.bin", "bets.bin", "stocks.bin", "c-00.bin", "c-31.bin",
+                                   "more.html", "now.bin", "minutes.bin", "evening.bin", "page-07.bin"}
     for name in branch(server):
         text = subprocess.run(["git", "-C", str(server), "show", f"{o.REF}:{name}"], capture_output=True).stdout
         assert b"SECRETCO" not in text and b"MARKETDATA" not in text, name
@@ -120,7 +122,7 @@ def test_the_branch_is_one_commit_and_keeps_what_a_start_does_not_write(server, 
     monkeypatch.setattr(o, "due", lambda data, t: ["live"])
     o.main()
     second = branch(server)
-    assert set(second) == set(first) and {n for n in first if first[n] != second[n]} == {"records.bin", "market.bin"}           # during the day only the two small files change
+    assert set(second) == set(first) and {n for n in first if first[n] != second[n]} == {"records.bin", "market.bin", "now.bin", "minutes.bin"}           # during the day only the small files change
     monkeypatch.setattr(o, "now", lambda: datetime(2026, 12, 31, 6, 11))
     monkeypatch.setattr(o, "due", lambda data, t: ["morning"])
     o.main()
