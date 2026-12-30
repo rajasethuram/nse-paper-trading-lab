@@ -443,12 +443,16 @@ function every() {
     for (const o of d.orders || []) if (o.do === "sell") { const b = DAYS.flatMap(x => (x.orders || []).filter(y => y.do === "buy" && y.s === o.s && x.day < d.day).map(y => [x.day, y.px])).at(-1); out.push({k: "swing", day: d.day, on: b?.[0], s: o.s, net: o.pnl, q: o.q, line: `${b ? `Bought ${short(b[0])} at ${px(b[1])}, sold` : "Sold"} at ${px(o.px)}${o.why ? `. ${esc(o.why)}` : ""}`}); }
   }
   for (const x of [...(NOW.held || []), ...(NOW.funds || [])]) out.push({k: "swing", day: x.on, on: x.on, s: x.s, net: x.pnl, q: x.q, open: true, line: `Bought at ${px(x.buy)}, last price ${px(x.now)}`});
-  for (const r of OLD) out.push({k: "old", day: r.sold || r.bought, on: r.bought, s: r.s, net: r.pnl, q: r.q, open: r.state === "open", line: r.buy ? `Bought ${short(r.bought)} at ${px(r.buy)}, ${r.state === "open" ? "last price" : "sold at"} ${px(r.px)}${r.why ? ` (${esc(r.why)})` : ""}` : `Sold (${esc(r.why)})`});
+  for (const r of OLD) {
+    const today = r.state === "open" && DAYS.flatMap(d => (d.sold_old || []).map(x => ({...x, day: d.day}))).find(x => x.s === r.s);          // sold today, the exact figure comes in the evening
+    if (today) out.push({k: "old", day: today.day, on: r.bought, s: r.s, q: r.q, net: today.pnl ?? r.pnl + (today.px - r.px) * r.q, line: `Bought ${short(r.bought)} at ${px(r.buy)}, sold at ${px(today.px)}`});
+    else out.push({k: "old", day: r.sold || r.bought, on: r.bought, s: r.s, net: r.pnl, q: r.q, open: r.state === "open", line: r.buy ? `Bought ${short(r.bought)} at ${px(r.buy)}, ${r.state === "open" ? "last price" : "sold at"} ${px(r.px)}${r.why ? ` (${esc(r.why)})` : ""}` : `Sold (${esc(r.why)})`});
+  }
   for (const r of kind("past")) if (r.style !== "calls" && r.net != null) out.push({k: r.style === "swing" ? "old" : "past", day: (r.to || r.day).slice(0, 10), on: r.day, s: r.s, net: r.net, q: r.q,
     line: `${r.short ? "Sold" : "Bought"} at ${px(r.px)}, ${r.at}, ${r.short ? "bought back" : "sold"} at ${px(r.out)}, ${r.to.slice(11)}${r.why ? ` (${esc(r.why)})` : ""}`});
   return out.sort((a, b) => b.day.localeCompare(a.day) || b.net - a.net);
 }
-const trades = a => `<ul class="rows">${a.map(t => row(`<a href="#stock-${encodeURIComponent(t.s)}">${name(t.s)}</a> <span class="tag">${BOOK[t.k]}${t.open ? ", open" : ""}</span>`, pm(t.net), [`<span class="mute">${short(t.day)}</span> ${t.line}, ${many(t.q, FUND[t.s] ? "unit" : "share")}`])).join("")}</ul>`;
+const trades = a => `<ul class="rows">${a.map(t => row(`<a href="#stock-${encodeURIComponent(t.s)}">${name(t.s)}</a> <span class="tag">${BOOK[t.k]}${t.open ? ", open" : ""}</span>`, pm(t.net), [`<span class="mute">${short(t.day)}</span> ${t.line}${t.q ? `, ${many(t.q, FUND[t.s] ? "unit" : "share")}` : ""}`])).join("")}</ul>`;
 function guesses() {
   const c = kind("past").filter(r => r.style === "calls"), n = c.reduce((a, r) => a + r.of, 0);
   return n ? `<p class="mute">The old program also guessed stocks for the next day, ${short(c[0].day)} to ${short(c.at(-1).day)}: ${num(c.reduce((a, r) => a + r.right, 0))} of ${num(n)} were right.</p>` : "";
