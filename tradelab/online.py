@@ -2,6 +2,7 @@
 
   python -m tradelab online                 do what is due now: the plan before the open, live prices, the official books, tomorrow's plan
   python -m tradelab online --file X.json   add texts to the website (the same as site-note)
+  python -m tradelab online-show [--date D] open the newest records of the website and print one day, tomorrow's plan and the server's starts
   python -m tradelab online-link            make the key if there is none, and show the owner's private link
 
 The code is public, the figures are not. They stand on the branch gh-pages in one locked file: records.bin is gzip inside AES-256-GCM. The key is the
@@ -173,7 +174,9 @@ def main(text_file: str | None = None) -> None:
             print("Nothing is due now.")
             return
         if did != ["note"]:
-            data["now"]["server"] = {"at": t.strftime("%Y-%m-%dT%H:%M"), "did": did, "trouble": trouble, "where": "GitHub" if os.environ.get("GITHUB_ACTIONS") else "Claude"}
+            at, where = t.strftime("%Y-%m-%dT%H:%M"), "GitHub" if os.environ.get("GITHUB_ACTIONS") else "Claude"
+            starts = [x for x in (data["now"].get("server") or {}).get("starts", []) if x[0][:10] == at[:10]]
+            data["now"]["server"] = {"at": at, "did": did, "trouble": trouble, "where": where, "starts": [*starts, [at, where, " + ".join(did)]]}
         page, records = website.save(data)
         if publish(head, {"index.html": Path(page).read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}, f"{', '.join(did)}, {t:%d %b %H:%M}"):
             print("The website is updated.")
@@ -184,3 +187,15 @@ def main(text_file: str | None = None) -> None:
             only_prices(con)
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
             fh.write(f"prices={last}\n")
+
+
+def show(day: str | None = None) -> dict:
+    """The newest records of the website, opened here. Never on the server: its log is public."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        raise SystemExit("not here: this log is public")
+    website.file().write_bytes(unlock(fetch()[1], key()))
+    data = website.load()
+    ds = day or max(d for d, x in data["days"].items() if d <= now().date().isoformat())
+    nxt = next_trading_day(datetime.fromisoformat(ds).date()).isoformat()
+    return {"server": data["now"].get("server"), "score": website.score(data), "checks": data["now"].get("checks"), "brake": data["now"].get("brake"),
+            "today": data["days"].get(ds), "next": data["days"].get(nxt)}

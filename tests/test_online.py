@@ -122,6 +122,24 @@ def test_a_note_and_a_run_at_the_same_time_lose_nothing(server, monkeypatch, tmp
     assert day["head"] == "second" and day["learned"] == ["theirs"] and "once more" in capsys.readouterr().out
 
 
+def test_every_start_of_the_day_is_written_down_and_one_command_shows_the_day(server, monkeypatch, capsys):
+    monkeypatch.setattr(o, "due", lambda data, t: ["live"])
+    monkeypatch.setattr(w, "live", lambda data, d: w.day_of(data, d).update(net=5, trades=[{"s": "A"}]) or {})
+    o.main()
+    monkeypatch.setattr(o, "now", lambda: datetime(2026, 12, 30, 9, 51))
+    o.main()
+    (w.file()).unlink()                                                                       # another machine: the records come from the website
+    seen = o.show()
+    assert seen["server"]["starts"] == [["2026-12-30T09:21", "Claude", "live"], ["2026-12-30T09:51", "Claude", "live"]]
+    assert seen["today"]["net"] == 5 and seen["next"] is None and o.show(DAY)["today"]["trades"] == [{"s": "A"}]
+    monkeypatch.setattr(o, "now", lambda: datetime(2026, 12, 31, 9, 21))
+    o.main()
+    assert o.show()["server"]["starts"] == [["2026-12-31T09:21", "Claude", "live"]]            # a new day starts a new list
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(SystemExit, match="public"):
+        o.show()
+
+
 def test_the_server_never_starts_a_new_history(server, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setattr(o, "due", lambda data, t: 1 / 0)

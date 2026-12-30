@@ -117,6 +117,9 @@ def main() -> None:
     elif a.cmd == "online-link":
         from . import online
         print(online.link())
+    elif a.cmd == "online-show":
+        from . import online
+        print(json.dumps(online.show(a.date), indent=1, default=str))
     elif a.cmd.startswith("site-"):
         from . import website
         website.main(a.cmd[5:], _d(a.date) if a.date else None, a.file, names(a.skip))
