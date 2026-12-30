@@ -1,0 +1,44 @@
+name: Live prices
+# Every minute while the market is open: NSE's newest prices for the owner's locked page (tradelab/live_feed.py).
+on:
+  workflow_dispatch:
+concurrency:
+  group: live
+permissions:
+  contents: write
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRADELAB_ROOT: /home/runner/lab
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-online.txt
+      - run: pip install -q -r requirements-online.txt && mkdir -p $TRADELAB_ROOT/config && cp config/settings.toml $TRADELAB_ROOT/config/
+      - name: Does NSE answer this server?
+        run: |
+          python -W ignore - <<'PY'
+          import time
+          from datetime import datetime, date
+          from zoneinfo import ZoneInfo
+          from tradelab import market_pages
+          from tradelab.data import nse_chart
+          for i in range(4):
+              t = time.time()
+              try:
+                  x = market_pages.snapshot(datetime.now(ZoneInfo("Asia/Kolkata")))
+                  print("stocks", len(x["s"]), "NSE time", x["at"], round(time.time() - t, 1), "s", flush=True)
+              except Exception as e:
+                  print("no:", type(e).__name__, str(e)[:200], flush=True)
+              time.sleep(20)
+          t = time.time()
+          try:
+              print("candles of NIFTY 50's biggest stock", len(nse_chart.candles("RELIANCE", date.today())), round(time.time() - t, 1), "s")
+          except Exception as e:
+              print("no candles:", type(e).__name__, str(e)[:200])
+          PY
