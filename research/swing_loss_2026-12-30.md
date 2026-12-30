@@ -1,6 +1,6 @@
 # Can the swing loss of 30 December be repaired? (30 December 2026)
 
-**No new rule came out of this day. 23 ideas in 94 versions were tested on up to 20 years of prices, and none passed the marks that were written down before.** What helps
+**No new rule came out of this day. 24 ideas in 95 versions were tested on up to 20 years of prices, and none passed the marks that were written down before.** What helps
 was already built and starts with the list of this evening: strength of its own, two brakes, a quarter in gold. On this day it would have lost about a quarter less than
 the old rule's list.
 
@@ -8,7 +8,9 @@ the old rule's list.
 
 Nifty was almost unchanged, but the swing book fell hard. Two of its 20 stocks made most of the loss. Both companies' shareholding filings with NSE, public for two
 months, name the same big shareholder, and three more holders stand in both. A third stock shares two holders with one of them. They were the only linked pairs among the
-20. Neither company sent a message that explains the fall. The list was still the one the old rule chose on 28 December, with all its money in stocks.
+20. The trigger: it was the first day in futures and options for one of the two, after a very big rise. From that day on a stock has no fixed daily limit any more, and people
+can bet against it for longer than a day. The other one fell along. Neither company sent a message that explains the fall. The list was still the one the old rule chose on
+28 December, with all its money in stocks.
 
 ## The marks, written down first
 
@@ -45,6 +47,16 @@ persons and private companies; no funds, banks, insurers or the state).
 Among the 35 strongest stocks those with less than 1% in the hands of mutual funds crashed almost twice as often (3.5% against 1.9% within 21 sessions, t only 1.0). But
 those with less than 0.5% also rose most, 6.7% in 21 sessions. Without them the rule earned 3.3 points a year less since 2018. The wild ones are also the winners.
 
+## The first day in futures and options
+
+Found in the press after the other tests were closed, and tested because it is a fact with a reason and a known date: since 2007 449 of the stocks had a first day in
+futures (exact days from NSE's own daily files). From the open of that day over 21 sessions, against the average of the 200 most traded stocks:
+
+- All 449: -0.8% (t -1.4), until June 2016 -1.6%, since then 0.0%.
+- The 98 strong ones (rank 1 to 35 of our own score): **+3.2%** (t +2.5), above zero in both halves. Their first day itself: +0.2% on average, the worst before today -8%.
+
+So such a crash is an exception. Leaving these stocks out would have cost money. Not taken.
+
 ## Something we did not know
 
 The 20 strongest stocks earn everything at night: +0.22% from close to open, -0.11% from open to close, in all three parts of the 20 years. Selling every morning and buying
@@ -53,5 +65,6 @@ back every evening costs 0.15% and does not pay, also not for the quarter that s
 ## How to read this
 
 - A test of the past, not a promise. The filings reach back only 8 years.
-- After 94 tries one version always looks good by luck. The best was "no strength that came mostly from high openings": +2.3 and -0.7 points a year, t 2.3, better in 2 of 5 years.
-- Losing days are normal for this rule: 4 of 10 days, against 7 of 10 months in profit. A day like this one, with a quiet Nifty, is rare.
+- After 95 tries one version always looks good by luck. The best was "no strength that came mostly from high openings": +2.3 and -0.7 points a year, t 2.3, better in 2 of 5 years.
+- Losing days are normal for this rule: 4 of 10 days, against 7 of 10 months in profit. A day on which the 20 stocks fall this far (2.5 points
+  or more) behind the average of the 200 comes about once a year.
