@@ -267,6 +267,8 @@ BUILT = [
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
+    ["The wrong reason for a wrong call", "Dixon fell because it cancelled a joint venture, announced the evening before. Our list of reasons named a harmless meeting with analysts instead.",
+     "The reason is now the weightiest message of the company, in its own words. Meetings, votes and questions from NSE no longer count as a reason.", "30 Dec"],
     ["The first swing list came from the old rule", "The 20 stocks of 28 December were chosen by the old rule, with all their money in stocks. Two of them had the same big investors "
      "and fell together like one stock.",
      "From the evening of 30 December the new rule chooses: strength of its own, two brakes, a quarter in gold. Such a day still hurts, but about a quarter less.", "30 Dec"],

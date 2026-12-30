@@ -14,7 +14,7 @@ import json
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from . import autopsy, day_brain, day_facts, engine, momentum_book, news, paper, why
+from . import autopsy, day_brain, day_facts, engine, market_pages, momentum_book, news, paper, why
 from .data import nse_chart, store
 from .db import kv_get, kv_set, log
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
@@ -146,13 +146,24 @@ def score_calls(con: sqlite3.Connection, d: date, planned: dict | None = None) -
             "hits": {k: f"{sum(c['hit'] for c in out if c['call'] == k)}/{sum(c['call'] == k for c in out)}" for k in ("UP", "DOWN")}}
 
 
+def told(rows: list[list], d: date) -> dict[str, str]:
+    """The one message of each company that can have moved its price: the weightiest between the close before and the close of d, in its own words.
+    Meetings with analysts, votes and NSE's own questions about a price are no reasons."""
+    real = lambda words: day_facts.kind_of(words, "")[0] not in ("routine", "meets", "query") or day_facts.BAD_TEXT.search(words.lower())  # noqa: E731
+    out: dict[str, str] = {}
+    for symbol, at, words, _, weight in sorted(rows, key=lambda x: (-x[4], x[1])):
+        if at <= f"{d}T15:30" and (weight >= 3 or real(words)):
+            out.setdefault(symbol, words)
+    return out
+
+
 def went_wrong(con: sqlite3.Connection, d: date, trades: list[dict], calls: list[dict]) -> dict:
     """The losing day trades and the wrong calls of d, each with the most likely reason."""
-    since, until = (datetime.combine(x, time(15, 30)) for x in (previous_trading_day(d), d))
-    filed: dict[str, str] = {}
-    for x in news.overnight_filings(since, until):
-        if day_facts.kind_of(x["subject"], x["text"])[0] != "routine":
-            filed.setdefault(x["symbol"], x["subject"])
+    try:
+        filed = told(market_pages.news(d, datetime.combine(d, time(15, 30))), d)
+    except Exception as e:  # noqa: BLE001
+        log(con, "warn", "why", f"company news not looked up: {e}"[:200])
+        filed = None                                                                          # then nothing is said about news
     return why.wrong(con, d, [(t["symbol"], "SHORT") for t in trades if (t["net"] or 0) < 0] + [(c["symbol"], c["call"]) for c in calls if not c["hit"]], filed)
 
 

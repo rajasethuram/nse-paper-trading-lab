@@ -18,6 +18,7 @@ def lab(con, monkeypatch):
                         [(s, PREV, 100, 101, 99, 100), (s, D, 100, 105, 95, 98)])
     monkeypatch.setattr(c.news, "preopen", lambda key="FO": {})
     monkeypatch.setattr(c.news, "overnight_filings", lambda since, until: [])
+    monkeypatch.setattr(c.market_pages, "news", lambda day, until: [])
     monkeypatch.setattr(c, "previous_trading_day", lambda d: date.fromisoformat(PREV))
     monkeypatch.setattr(day_brain, "pick", lambda con, d, refresh=False: {"picks": [[s, 1.0] for s in names]})
     monkeypatch.setattr(c.day_facts, "prepare", lambda con, days, d: {})
@@ -136,3 +137,21 @@ def test_the_day_is_counted_from_the_time_nse_publishes_it(monkeypatch, capsys):
         monkeypatch.setattr(c, "now", lambda: datetime.fromisoformat(f"2026-12-29T{t}:00+05:30"))
         c.main(None, None)
     assert asked == ["2026-12-28", "2026-12-29"]
+
+
+def test_the_reason_is_the_weightiest_message_and_never_a_meeting():
+    d = date(2026, 12, 30)
+    rows = [["DIXON", "2026-12-30T10:00", "Analysts/Institutional Investor Meet", "", 2], ["DIXON", "2026-12-29T19:16", "Cessation of proposed joint venture arrangement", "", 2],
+            ["VOTE", "2026-12-29T17:28", "Please find enclosed the minutes of resolution passed by way of Postal Ballot", "", 2],
+            ["ASKED", "2026-12-30T11:00", "NSE asked about the price move", "", 2], ["LATE", "2026-12-30T17:00", "It won an order", "", 3],
+            ["TAX", "2026-12-29T23:03", "Show Cause Notice issued by the Income Tax Department", "", 2], ["DIXON", "2026-12-30T12:00", "Bagging of an order", "", 1]]
+    assert c.told(rows, d) == {"DIXON": "Cessation of proposed joint venture arrangement", "TAX": "Show Cause Notice issued by the Income Tax Department"}
+
+
+def test_without_an_answer_from_nse_nothing_is_said_about_news(monkeypatch):
+    seen = []
+    monkeypatch.setattr(c.market_pages, "news", lambda day, until: 1 / 0)
+    monkeypatch.setattr(c, "log", lambda *a: None)
+    monkeypatch.setattr(c.why, "wrong", lambda con, d, items, filed: seen.append(filed))
+    c.went_wrong(None, date(2026, 12, 30), [], [])
+    assert seen == [None]
