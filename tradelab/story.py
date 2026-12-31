@@ -262,6 +262,8 @@ BUILT = [
      "what was left out for safety, and all days in one table."],
     ["30 Dec", "What we tried against the swing loss", "24 ideas in 95 versions, on up to 20 years: selling after a crash, stop orders, more stocks, only stocks that funds own, only one stock "
      "of the same owner, no stock that is new in futures and options, and many more. None passed the test marks that were written down before. A stop order inside the day cost 2 to 12 points a year: it sells at the lowest moment."],
+    ["31 Dec", "A method of its own for each stock?", "27 methods with candles, volume, breakouts and dips, on 200 stocks and 1.2 million trades since 2006. Each year every stock got the method that had worked best on it. "
+     "In the old years that looked great, in the next year it lost against the market every time. Not used."],
     ["30 Dec", "How tight may the swing stop-loss be?", "Tested with the whole setup on 20 years: 25, 20, 15, 12 and 10%. With 10% we would earn 1.1 to 1.8 points a year less. With 20% it is 0 to 0.5 points, and bad days "
      "are a little smaller. So it is 20%, and smaller positions do the rest."],
     ["30 Dec", "What did not help swing", "Insider trades, pledges, company results, other holding times, tighter stops, a limit per industry, a learning brain: all tested on about 10 years. None beat the rule, so none is used."],
