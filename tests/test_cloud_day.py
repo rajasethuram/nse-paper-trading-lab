@@ -4,7 +4,7 @@ from datetime import date, datetime
 import pytest
 
 from tradelab import cloud_day as c
-from tradelab import day_brain, engine
+from tradelab import day_brain, engine, live_day
 from tradelab.data import nse_chart
 
 D, PREV = "2026-12-28", "2026-12-24"
@@ -37,6 +37,23 @@ def test_four_shorts_at_the_official_open_with_stop(lab, monkeypatch):
     assert [t["symbol"] for t in r["trades"]] == ["AAA", "BBB", "CCC", "DDD"]
     assert r["trades"][0]["why"].startswith("stop") and r["trades"][0]["net"] < 0
     assert all(t["net"] > 0 and t["time"] >= "15:00" for t in r["trades"][1:]) and r["trades"][1]["price_0916"] == 100
+
+
+def test_the_books_keep_a_good_profit_like_the_view_during_the_day(lab, monkeypatch):
+    base = int(datetime.fromisoformat(D + "T09:15:00+00:00").timestamp()) * 1000
+    way = lambda i: 100 if i < 30 else 97 if i < 90 else 99 if i < 200 else 101                         # noqa: E731
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: [{"time": base + i * 60000, "open": way(i), "high": way(i), "low": way(i), "close": way(i), "volume": 5} for i in range(375)])
+    c.start_clean(lab)
+    was = c.day_trades(lab, date.fromisoformat(D))
+    assert was["net"] < 0 and "stay" not in was
+    c.start_clean(lab)
+    monkeypatch.setattr(day_brain, "KEEP_FROM", D)
+    r = c.day_trades(lab, date.fromisoformat(D))
+    assert {t["why"] for t in r["trades"]} == {"keep_profit"} and {t["time"] for t in r["trades"]} == {"10:46"} == {r["stay"]["at"]}
+    assert r["net"] > 500 and abs(r["stay"]["net"] - was["net"]) < 1
+    monkeypatch.setattr(live_day.news, "preopen", lambda key="FO": {})
+    seen = live_day.run([t["symbol"] for t in r["trades"]], [], date.fromisoformat(D))
+    assert abs(seen["day_trades_net"] - r["net"]) < 5 and seen["stay"]["at"] == "10:46"                 # both ways of counting agree
 
 
 def test_without_minute_prices_the_official_close_is_used(lab, monkeypatch):

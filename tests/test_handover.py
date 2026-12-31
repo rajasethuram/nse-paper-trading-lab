@@ -57,7 +57,7 @@ def test_the_trades_arrive_locked_and_only_once(world):
     assert (git("status", "--porcelain", cwd=world.clone), git("rev-parse", "HEAD", cwd=world.clone)) == before                # the device's files and its branch stay as they were
     assert git("show", "state:README.md", cwd=world.far) == "locked files" and git("rev-list", "--count", "state", cwd=world.far) == "2"
     locked = git("show", "state:handover/phone.json", cwd=world.far)
-    assert "AAA" not in locked and set(json.loads(locked)) == {"key", "data"}
+    assert "OLDY" not in locked and "symbol" not in locked and set(json.loads(locked)) == {"key", "data"}
     got = h.received(world.private, world.lab)
     assert [t["symbol"] for t in got["phone"]["trades"]] == ["OLDY", "AAA", "BBB"] and got["phone"]["calls"] == [["2026-12-08", 2, 1]]        # nothing from the test itself
 

@@ -14,10 +14,10 @@ import json
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from . import autopsy, day_brain, day_facts, engine, market_pages, momentum_book, news, paper, why
+from . import autopsy, charges, day_brain, day_facts, engine, market_pages, momentum_book, news, paper, why
 from .data import nse_chart, store
 from .db import kv_get, kv_set, log
-from .market import is_trading_day, next_trading_day, now, previous_trading_day
+from .market import flat_by, is_trading_day, next_trading_day, now, previous_trading_day
 
 START = date(2026, 12, 28)
 HISTORY = day_brain.WINDOW + 5
@@ -115,6 +115,7 @@ def day_trades(con: sqlite3.Connection, d: date, planned: list[str] | None = Non
     syms = [r[0] for r in con.execute("SELECT symbol FROM trades WHERE setup=? AND session_date=?", (day_brain.SETUP, ds))]
     engine.fetch_bars(con, d, syms)
     cas = set(store.fo_underlyings(con)) or set(news.preopen("FO"))          # F&O stocks have to be closed earlier
+    stay = keep_profit(con, d, cas)
     for s in syms:
         bars = engine._bars_df(con, s, d)
         if not bars.empty:
@@ -127,7 +128,28 @@ def day_trades(con: sqlite3.Connection, d: date, planned: list[str] | None = Non
         out.append({"symbol": t["symbol"], "qty": t["qty"], "sold": t["entry_price"], "bought": t["exit_price"],
                     "time": (t["exit_time"] or "")[11:16], "why": t["exit_reason"], "net": t["net_pnl"], "rise5": rise5(con, t["symbol"], d),
                     "price_0916": float(late["open"].iloc[0]) if len(late) else None})
-    return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2), "crowd_trap_net": trap_net(out)}
+    return {"day": ds, "trades": out, "net": round(sum(t["net"] or 0 for t in out), 2), "crowd_trap_net": trap_net(out)} | ({"stay": stay} if stay else {})
+
+
+def keep_profit(con: sqlite3.Connection, d: date, cas: set[str]) -> dict | None:
+    """Once the day's profit has halved (day_brain.keep_profit), all day trades that still run are bought back in the next minute.
+    Returns what waiting would have brought instead, or None when the rule did not act."""
+    rows, seen = con.execute("SELECT * FROM trades WHERE setup=? AND session_date=? AND status='open'", (day_brain.SETUP, d.isoformat())).fetchall(), []
+    for t in rows:
+        b = engine._bars_df(con, t["symbol"], d)
+        b = b if b.empty else b[(b["dt"].dt.hour * 60 + b["dt"].dt.minute).between(555, 929)]
+        ex = None if b.empty else paper.intraday_exit(t, b, datetime.combine(d, flat_by(t["symbol"] in cas)), True)
+        back = ex and round(ex["price"] * (1 + charges.slippage_pct("equity_intraday") / 100), 2)
+        seen.append({"sold": t["entry_price"], "qty": t["qty"], "bars": [(x.dt.hour * 60 + x.dt.minute, x.open, x.high, x.low, x.close) for x in b.itertuples(index=False)] if ex else [],
+                     "out": ex and ex["time"].hour * 60 + ex["time"].minute,
+                     "net": ex and (t["entry_price"] - back) * t["qty"] - charges.round_trip("equity_intraday", t["entry_price"], back, t["qty"], "SHORT").total})
+    leave = day_brain.keep_profit(d.isoformat(), seen)
+    if not leave:
+        return None
+    for t, x in zip(rows, seen):
+        if x["out"] > leave and (now_ := next((b for b in x["bars"] if b[0] >= leave), None)) and now_[0] < x["out"]:
+            paper.close_trade(con, t, f"{d.isoformat()}T{now_[0] // 60:02d}:{now_[0] % 60:02d}:00", float(now_[1]), "keep_profit")
+    return {"net": round(sum(x["net"] for x in seen), 2), "at": f"{leave // 60:02d}:{leave % 60:02d}"}
 
 
 def score_calls(con: sqlite3.Connection, d: date, planned: dict | None = None) -> dict:

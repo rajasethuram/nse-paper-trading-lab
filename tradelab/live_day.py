@@ -21,6 +21,7 @@ from .market import flat_by, is_trading_day, now, previous_trading_day, round_to
 
 CAPITAL, CASH_KEPT, SWING_EACH = 100_000, 0.05, 50_000
 SHORT = "equity_intraday"
+KEPT = "bought back to keep the profit"
 CLOSING = 939                            # 15:39: from here on a candle shows the closing auction's price
 
 
@@ -48,9 +49,9 @@ def _clock(m: int) -> str:
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: bool = False) -> dict:
-    """One day trade: sold at the opening price, followed minute by minute."""
-    b = _bars(symbol, d)
+def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: bool = False, bars: list | None = None, leave: int | None = None) -> dict:
+    """One day trade: sold at the opening price, followed minute by minute. leave: the minute in which all are bought back to keep the profit."""
+    b = _bars(symbol, d) if bars is None else bars
     o = opening or (b[0][1] if b else None)
     if not o or not b:
         return {"symbol": symbol, "opening_price": o, "status": "no trades yet"}
@@ -61,6 +62,9 @@ def short(symbol: str, d: date, opening: float | None, money: float, fo_stock: b
     for m, op, hi, _, _ in b:
         if m >= end.hour * 60 + end.minute:
             status, price, at = "bought back at day end", op, m
+            break
+        if leave and m >= leave:
+            status, price, at = KEPT, op, m
             break
         if hi >= stop:
             status, price, at = "stopped", max(op, stop), m
@@ -152,11 +156,17 @@ def run(shorts: list[str], longs: list[str], d: date | None = None, hold: list[t
     pre = {s: q["iep"] for s, q in news.preopen("ALL").items() if q.get("iep")} if today else {}
     out["pre_open"] = {s: pre.get(s) for s in shorts + longs} if pre else "not available, first trade used"
     fo = set(news.preopen("FO"))
-    left, trades = CAPITAL * (1 - CASH_KEPT), []
+    left, trades, how = CAPITAL * (1 - CASH_KEPT), [], []
     for s in shorts:
-        t = short(s, d, pre.get(s), min(CAPITAL / day_brain.NAMES, left), s in fo)
+        how.append((s, d, pre.get(s), min(CAPITAL / day_brain.NAMES, left), s in fo, _bars(s, d)))
+        t = short(*how[-1])
         left -= t.get("qty", 0) * t.get("sold", 0)
         trades.append(t)
+    leave = day_brain.keep_profit(d.isoformat(), [{"sold": t.get("sold"), "qty": t.get("qty"), "net": t.get("net"), "bars": h[5] if t.get("sold") else [],
+                                                   "out": None if not t.get("sold") or t["status"] == "open" else int(t["time"][:2]) * 60 + int(t["time"][3:])} for t, h in zip(trades, how)])
+    if leave:                                                  # what waiting until 15:00 would have brought stands beside it
+        out["stay"] = {"net": round(sum(t["net"] for t in trades), 2), "at": _clock(leave)}
+        trades = [short(*h, leave) for h in how]
     out["day_trades"], out["day_trades_net"] = trades, round(sum(t.get("net", 0) for t in trades), 2)
     out["swing"] = [swing(s, d, pre.get(s), money.get(s, SWING_EACH)) for s in longs]
     out["swing_result"] = sum(t.get("result", 0) for t in out["swing"])

@@ -271,6 +271,7 @@ BUILT = [
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
+    ["A good morning ended in a loss", "The four day trades stood well in profit in the morning. We waited until 15:00 and gave it all back.", "Once the day stood at +₹1,500, all four are bought back when half of the best is gone. On 735 past days this cost ₹9 a day and made the worst month half as bad.", "from 1 Jan"],
     ["A swing sale was not booked", "A stock opened normally and then fell by a third. The program took its opening price for a mistake and left the sale waiting. The check did not see it.", "The opening price is now compared with the day before too. The check fails when a traded stock was not sold.", "31 Dec"],
     ["A stock without buyers was shown as sold", "It stood at its lower price limit all day, so nobody could sell it. The view during the day counted it as sold.", "The view now says that it is still held, like the official books.", "31 Dec"],
     ["The morning plan was lost once", "While the website was being written, a look at it put the older records back over the new ones.", "Looking no longer writes anything. A test does exactly this now.", "31 Dec"],

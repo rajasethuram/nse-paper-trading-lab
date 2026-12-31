@@ -1271,7 +1271,7 @@ async function loadToday(){
         ["Why skipped",x=>`<span class="sub">${esc(x.status==="blocked"?skipReason(x.status_note):"")}</span>`]], sig)}</details>`;
   }catch(e){ document.getElementById("t-head").textContent = "Could not load today's data: " + e; }
 }
-const EXIT_WORDS = {now:"still running, at the price of this moment", rule_switched_off:"its old rule was switched off", breakeven:"stop at the buying price", flat_by:"closed at end of day", stop:"hit stop-loss", stop_gap:"opened below stop-loss (gap)", target:"hit target", mean_reverted:"bounce over: back above its 5-day average", time:"time limit", max_days:"time limit", trail:"trailing stop"};
+const EXIT_WORDS = {now:"still running, at the price of this moment", rule_switched_off:"its old rule was switched off", breakeven:"stop at the buying price", flat_by:"closed at end of day", keep_profit:"bought back early to keep the day's profit", stop:"hit stop-loss", stop_gap:"opened below stop-loss (gap)", target:"hit target", mean_reverted:"bounce over: back above its 5-day average", time:"time limit", max_days:"time limit", trail:"trailing stop"};
 const GLOSS = {
   "Day trade (intraday)":"Bought and sold on the same day. Nothing is held overnight.",
   "Swing trade":"Held for a few days or weeks, then sold.",

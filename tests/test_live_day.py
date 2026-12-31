@@ -125,6 +125,23 @@ def test_a_stock_without_buyers_is_not_sold(monkeypatch):
     assert v.sold("AAA", 10, 100.0, D, 95)["sold"] < 95
 
 
+def test_a_good_profit_of_the_day_is_not_given_back(monkeypatch):
+    from tradelab import day_brain
+    new = date(2027, 1, 4)
+    way = lambda s, d: bars((0, 100), (30, 97), (100, 99), (300, 102)) if s != "DDD" else bars((0, 100), (20, 104), (374, 90))       # noqa: E731  (DDD hits its stop first)
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: [x | {"time": x["time"] + (d - D).days * 86400_000} for x in way(s, d)])
+    old = v.run(list("ABC"), [], D)
+    assert "stay" not in old and old["day_trades_net"] < 0                                              # before the rule: from about +2,100 to a loss
+    r = v.run(list("ABC"), [], new)
+    assert all(t["status"] == v.KEPT and t["time"] == r["stay"]["at"] for t in r["day_trades"]) and r["stay"]["net"] == old["day_trades_net"] and r["day_trades_net"] > 500
+    x = v.run(["DDD", "AAA", "BBB", "CCC"], [], new)
+    assert x["day_trades"][0]["status"] == "stopped" and "stay" not in x                                # together they never stood at +1,500
+    row = lambda *c: {"sold": 100.0, "qty": 1000, "out": None, "net": None, "bars": [(555 + i, p, p, p, p) for i, p in enumerate(c)]}        # noqa: E731
+    assert day_brain.keep_profit("2027-01-01", [row(100, 98, 97.9, 99.2, 99)]) == 559                   # the minute after half was gone
+    assert day_brain.keep_profit("2027-01-01", [row(100, 98.6, 99.9, 101)]) is None                     # it never stood at +1,500
+    assert day_brain.keep_profit("2026-12-31", [row(100, 98, 97.9, 99.2, 99)]) is None and day_brain.keep_profit("2027-01-01", [row(100, 98, 99.5), row()]) is None
+
+
 def test_our_calls_against_the_close_before(monkeypatch):
     now_, before = {"A": 103, "B": 99, "C": 98, "D": 50}, {"A": 100, "B": 100, "C": 100, "D": 100}
     monkeypatch.setattr(v, "previous_trading_day", lambda d: date(2026, 12, 24))
