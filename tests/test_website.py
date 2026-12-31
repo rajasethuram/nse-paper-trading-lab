@@ -265,3 +265,12 @@ def test_a_better_reason_reaches_the_wrong_call(monkeypatch):
     monkeypatch.setattr(w, "day_of", lambda data, d: day)
     out = w.note({"now": {}}, {"day": D, "why": {"DIXON": "It cancelled a joint venture", "GOOD": "x"}})
     assert [c["why"] for c in day["calls"]] == ["It cancelled a joint venture", ""] and out["not_found"] == ["why: GOOD"]
+
+
+def test_what_leaving_with_a_profit_would_have_brought():
+    a = {"s": "A", "q": 1000, "sold": 25.0, "at": "15:00", "net": 100.0, "path": [25, 23.5, 22.5, 24.8]}
+    b = {"s": "B", "q": 100, "sold": 250.0, "at": "09:25", "net": -780.0, "path": [250, 257.5]}               # stopped after the second step
+    x = w.early({"trades": [a, b]})
+    assert x["at"] == "09:30" and 1600 < x["best"] < 1700                                                    # A stood at about +2,450, B had lost 780
+    assert x["left"] == {"1000": x["best"], "1500": x["best"], "2000": -680}                                 # never reached: the day's own result
+    assert w.early({"trades": [a, b | {"path": None}]}) == {} and w.early({"trades": []}) == {}

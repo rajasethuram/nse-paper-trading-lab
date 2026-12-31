@@ -103,3 +103,7 @@ on ₹1 lakh. The day brain itself changes only at the quarterly training.
 | 31 Dec 2026 | Swing: the method chosen by the kind of chart (volume-driven, trending, wild, quiet), also by a learning program (6 versions) | past +0.6 to +5.0%, next year -0.4 to -0.1% a trade | no |
 | 31 Dec 2026 | Check of that measure with the live rule (own strength, 20 stocks, held 20 days) | +0.60% a trade over the market after charges, 15 of 18 years, t 2.4 | the live rule stays |
 | 31 Dec 2026 | Swing: our 20 stocks, bought only on a signal of the stock's own best method | +0.76 against +0.60% over the market, but net +1.57 against +1.91% and only 63 trades a year | no, too few to tell |
+| 31 Dec 2026 | Day trades, minute by minute (735 days of 2017 to 2019, 126 stocks): leave everything when the day stands at +₹200 to +₹3,000 | ₹89, ₹128, ₹195, ₹252, ₹276 and ₹297 a day at +200, 500, 1,000, 1,500, 2,000 and 3,000, against ₹284 (t = -4.8 to +1.0) | no |
+| 31 Dec 2026 | The same, and then short the next four picks until 15:00 | ₹105 to ₹29 a day less (t = -3.0 to -1.7): new costs, weaker picks | no |
+| 31 Dec 2026 | Day trades: protect the profit (leave when 30 or 50% of the day's best is gone; a stop that follows the price; a stop at our own price) | 16 versions, all ₹9 to ₹224 a day less | no |
+| 31 Dec 2026 | Day trades: buy back at 9:30, 10:00, 11:00 ... 14:30 instead of 15:00 | ₹206 a day less at 9:30, ₹115 at 12:00, ₹12 at 14:30: the profit grows all day | no, 15:00 stays |

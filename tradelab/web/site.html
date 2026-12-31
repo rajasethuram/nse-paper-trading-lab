@@ -200,6 +200,7 @@ function day(d) {
   if (!t.length && d.plan && d.earned == null) out.push(planned(d));
   if (t.length) out.push(`<h3>Day trades: ${pm(d.net)}${d.plan?.expected ? `, expected ${rs(d.plan.expected)}` : ""}</h3>${picture(d)}<ul class="rows">${t.map(x => sold(x, [
     pt[x.s]?.why ? "Why chosen: " + esc(pt[x.s].why) : "", pt[x.s]?.news && pt[x.s].news !== "Nothing new" ? "News: " + esc(pt[x.s].news) : "", notes[x.s] ? "Learned: " + esc(notes[x.s]) : ""])).join("")}</ul>`);
+  if (d.early) out.push(`<p class="pick">Best moment of the day: about ${pm(d.early.best)} at ${d.early.at}. Had we left everything at a profit, about: ${Object.entries(d.early.left).map(([x, v]) => `at +${rs(+x)}: ${pm(v)}`).join(" · ")}. We only watch this: on 735 past days it earned no more than waiting until 15:00.</p>`);
   if (d.swing) {
     const o = d.orders || [], ord = (what, title) => { const r = o.filter(x => x.do === what), n = stocks(r).length; return r.length ? more(`${title} ${list([n ? many(n, "stock") : "", ...r.filter(x => FUND[x.s]).map(x => FUND[x.s].split(" (")[0].toLowerCase())].filter(Boolean))}`, `<table><thead><tr><th>Stock</th><th class="n">Shares</th><th class="n">Price</th>${what === "sell" ? '<th class="n">Result</th>' : ""}</tr></thead><tbody>${
       r.map(x => `<tr><td>${name(x.s)}<small>${esc(x.why)}</small></td><td class="n">${num(x.q)}</td><td class="n">${px(x.px)}</td>${what === "sell" ? `<td class="n">${pm(x.pnl)}</td>` : ""}</tr>`).join("")}</tbody></table>`) : ""; };

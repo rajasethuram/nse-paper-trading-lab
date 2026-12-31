@@ -24,7 +24,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from . import autopsy, checks, cloud_day, config, day_brain, live_day, momentum_book, story
+from . import autopsy, charges, checks, cloud_day, config, day_brain, live_day, momentum_book, story
 from .data import bhavcopy
 from .market import is_trading_day, next_trading_day, now, previous_trading_day
 
@@ -367,6 +367,27 @@ def paths(con: sqlite3.Connection, data: dict) -> None:
             rows = [((ts - first) // 60, o, 0, 0, c) for ts, o, c in con.execute("SELECT ts, open, close FROM intraday_bars WHERE symbol=? AND ts>=? AND ts<? ORDER BY ts", (t["s"], first + 33300, first + 55800))]
             if rows:
                 t["path"] = live_day.path(rows, int(t["at"][:2]) * 60 + int(t["at"][3:5]))
+    for day in data["days"].values():
+        if day.get("state") == "official" and (x := early(day)):
+            day["early"] = x
+
+
+LEAVE_AT = (1000, 1500, 2000)                # rupees on 1 lakh; the user asked on 31 December 2026 why we do not leave with a profit
+
+
+def early(day: dict) -> dict:
+    """What the day trades would have brought had we left all of them as soon as they stood at +1,000, 1,500 or 2,000 rupees together. Only watched:
+    on 735 past days it earned less, or no more, than waiting until 15:00 (research/ideas_log.md, 31 December 2026). In steps of 5 minutes."""
+    rows = [t for t in day.get("trades", []) if t.get("path") and t.get("net") is not None]
+    if not rows or len(rows) < len([t for t in day["trades"] if t.get("sold")]):
+        return {}
+    slip, run = 1 + charges.slippage_pct("equity_intraday") / 100, []
+    for i in range(max(len(t["path"]) for t in rows)):
+        run.append(sum(t["net"] if i >= len(t["path"]) - 1 else (t["sold"] - t["path"][i] * slip) * t["q"]
+                       - charges.round_trip("equity_intraday", t["sold"], t["path"][i] * slip, t["q"], "SHORT").total for t in rows))
+    end, top = sum(t["net"] for t in rows), max(range(len(run)), key=lambda i: run[i])
+    return {"best": round(run[top]), "at": f"{(560 + 5 * top) // 60:02d}:{(560 + 5 * top) % 60:02d}",
+            "left": {str(x): round(next((v for v in run if v >= x), end)) for x in LEAVE_AT}}
 
 
 def _chart(con: sqlite3.Connection, day: dict) -> None:
