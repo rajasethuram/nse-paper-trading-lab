@@ -209,6 +209,23 @@ def test_every_start_of_the_day_is_written_down_and_one_command_shows_the_day(se
         o.show()
 
 
+def test_looking_while_a_run_is_working_never_brings_the_old_records_back(server, monkeypatch):
+    monkeypatch.setattr(o, "due", lambda data, t: ["live"])
+    monkeypatch.setattr(w, "live", lambda data, d: w.day_of(data, d).update(net=net[0]) or {})
+    old, net = w.file(), [3]
+    o.main()                                                                                  # the older records stand on the website
+    net[0] = 7
+
+    def dark(*a):                                                                             # 31 Dec 2026: a look at this moment put the older records back
+        o.show()
+        old.write_text("[]")
+        return [], ""
+    monkeypatch.setattr(o, "dark_side", dark)
+    assert o.show()["today"]["net"] == 3
+    o.main()
+    assert o.show()["today"]["net"] == 7
+
+
 def test_the_server_never_starts_a_new_history(server, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setattr(o, "due", lambda data, t: 1 / 0)

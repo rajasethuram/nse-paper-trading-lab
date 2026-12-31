@@ -49,9 +49,9 @@ def file() -> Path:
     return p / "records.json"
 
 
-def load() -> dict:
+def load(text: str | None = None) -> dict:
     """{"now": what we hold and how the checks went, "old": the older swing trades, "days": {"2026-12-29": everything of that day}}"""
-    rows = json.loads(file().read_text()) if file().exists() else []
+    rows = json.loads(text) if text is not None else json.loads(file().read_text()) if file().exists() else []
     return {"now": next((r for r in rows if r["k"] == "now"), {"k": "now"}), "old": [r for r in rows if r["k"] == "old"], "past": [r for r in rows if r["k"] == "past"],
             "days": {r["day"]: r for r in rows if r["k"] == "day"}}
 

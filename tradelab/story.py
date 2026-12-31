@@ -271,6 +271,7 @@ BUILT = [
     ["27 Dec", "Day-trade brain", "603 ideas tested. 452 formulas now score every stock together and pick 4 day trades each evening, with a 3% stop-loss."],
 ]
 FOUND_WRONG = [                                # what, what was wrong, what we did, when
+    ["The morning plan was lost once", "While the website was being written, a look at it put the older records back over the new ones.", "Looking no longer writes anything. A test does exactly this now.", "31 Dec"],
     ["Swing trades were far too big", "Our tests asked how much a rule earns in a year, not how many rupees one stock may cost. A swing rule without a live record got 20 times the money of the day trades, "
      "and it bought everything in one evening, just before the market fell.",
      "Only ₹4 lakh takes risk, about ₹7,500 a stock in each half, and a stock that closes 20% lower is sold the next morning. No stock is bought of which one share costs more than its part.", "30 Dec"],

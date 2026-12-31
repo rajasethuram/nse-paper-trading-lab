@@ -259,6 +259,7 @@ def main(text_file: str | None = None, every: bool = False, again: bool = False)
         if blob and was and was[:10] < t.date().isoformat():                               # the first start of a day keeps the records of the day before
             files[f"before-{date.fromisoformat(was[:10]):%a}.bin".lower()] = blob
         page, records = website.save(data)
+        mine = Path(records).read_bytes()                                                  # kept here: another command may write the same file before we publish
         if did != ["note"]:
             with session() as con:
                 extra, fault = dark_side(con, data, did, every or "stocks" in names)
@@ -267,7 +268,8 @@ def main(text_file: str | None = None, every: bool = False, again: bool = False)
             if fault and not trouble:
                 data["now"]["server"]["trouble"] = fault
                 page, records = website.save(data)
-        files |= {"index.html": Path(page).read_bytes(), "more.html": Path(page).with_name("more.html").read_bytes(), "charts.js": CHARTS.read_bytes(), LOCKED: lock(Path(records).read_bytes(), k)}
+                mine = Path(records).read_bytes()
+        files |= {"index.html": Path(page).read_bytes(), "more.html": Path(page).with_name("more.html").read_bytes(), "charts.js": CHARTS.read_bytes(), LOCKED: lock(mine, k)}
         files |= {f"{n}.bin": lock(market_pages.file(n).read_bytes(), k) for n in names}
         if publish(head, files, f"{', '.join(did)}, {t:%d %b %H:%M}"):
             print("The website is updated.")
@@ -292,8 +294,7 @@ def show(day: str | None = None) -> dict:
     """The newest records of the website, opened here. Never on the server: its log is public."""
     if os.environ.get("GITHUB_ACTIONS"):
         raise SystemExit("not here: this log is public")
-    website.file().write_bytes(unlock(fetch()[1], key()))
-    data = website.load()
+    data = website.load(unlock(fetch()[1], key()).decode())                              # not through the file: a start that is running at this moment works with it
     ds = day or max(d for d, x in data["days"].items() if d <= now().date().isoformat())
     nxt = next_trading_day(datetime.fromisoformat(ds).date()).isoformat()
     return {"server": data["now"].get("server"), "score": website.score(data), "checks": data["now"].get("checks"), "brake": data["now"].get("brake"),
