@@ -31,7 +31,7 @@ import json
 import math
 import os
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 
@@ -181,8 +181,10 @@ def _price(con, symbol: str, d: str, kind: str = "open"):
     b = _bar(con, symbol, d)
     if not b or not b[kind]:
         return None
-    known = _last_close(con, symbol, d)
-    return b[kind] if known and abs(b[kind] / known - 1) <= JUMP else None
+    near = [_last_close(con, symbol, d)]
+    if kind == "open" and not con.execute("SELECT 1 FROM corp_actions WHERE symbol=? AND ex_date=?", (symbol, d)).fetchone():
+        near.append(_last_close(con, symbol, (date.fromisoformat(d) - timedelta(days=1)).isoformat()))        # a stock may fall by a third after a normal open
+    return b[kind] if any(k and abs(b[kind] / k - 1) <= JUMP for k in near) else None
 
 
 def _fill_price(con, symbol: str, d: str, side: str):

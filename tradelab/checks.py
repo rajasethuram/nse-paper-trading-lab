@@ -98,7 +98,12 @@ def run(con: sqlite3.Connection, data: dict, d: str) -> list[dict]:
         s = charges.slippage_pct(momentum_book.product(o["symbol"])) / 100
         return o["close"] * (1 + s) if o["side"] == "BUY" else (o["close"] if o["symbol"] in funds else o["open"]) * (1 - s)
     good = sum(abs(o["fill_price"] / due(o) - 1) < 5e-4 for o in done)
-    say("Swing: bought at the close, sold at the open?", good == len(done) if done else None, f"{good} of {len(done)} orders" if done else "The first such orders are for 31 December")
+    late = con.execute("SELECT o.symbol, b.high > b.low AND b.open > 0 traded FROM mom_orders o JOIN daily_bars b ON b.symbol=o.symbol AND b.date=? AND b.series='EQ' "
+                       "WHERE o.status='pending' AND o.side='SELL' AND o.decided_on<?", (d, d)).fetchall()                  # a sale that did not happen today
+    missed, stuck = sorted({o["symbol"] for o in late if o["traded"]}), sorted({o["symbol"] for o in late if not o["traded"]})
+    say("Swing: bought at the close, sold at the open?", good == len(done) and not missed if done or late else None,
+        (f"{good} of {len(done)} orders" if done or late else "The first such orders are for 31 December")
+        + (f"; not sold although it was traded: {_names(missed)}" if missed else "") + (f"; {_names(stuck)} could not be sold, there were no buyers all day" if stuck else ""))
     v = momentum_book.view(con, "main", d)
     if v["nav"] and any(p["fund"] for p in v["positions"]):
         nav, part = v["nav"][-1]["nav"], {k: sum(p["value"] for p in v["positions"] if p["fund"] == k) for k in ("gold", "overnight")}

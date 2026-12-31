@@ -116,6 +116,15 @@ def test_the_overnight_fund_is_sold_at_the_close(monkeypatch):
     assert v.swing(fund, D, 50000)["official_close"]
 
 
+def test_a_stock_without_buyers_is_not_sold(monkeypatch):
+    flat = [{"time": (D.toordinal() - date(1970, 1, 1).toordinal()) * 86400_000 + (555 + i) * 60000, "open": 95, "high": 95, "low": 95, "close": 95} for i in (0, 60, 370)]
+    monkeypatch.setattr(nse_chart, "candles", lambda s, d: flat)
+    x = v.sold("AAA", 10, 100.0, D, 95)
+    assert "sold" not in x and x["result"] == -50 and "still held" in x["status"]
+    flat[1] = flat[1] | {"high": 96}                                                                    # it was traded: sold at the open
+    assert v.sold("AAA", 10, 100.0, D, 95)["sold"] < 95
+
+
 def test_our_calls_against_the_close_before(monkeypatch):
     now_, before = {"A": 103, "B": 99, "C": 98, "D": 50}, {"A": 100, "B": 100, "C": 100, "D": 100}
     monkeypatch.setattr(v, "previous_trading_day", lambda d: date(2026, 12, 24))

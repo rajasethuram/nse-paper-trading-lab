@@ -228,6 +228,19 @@ def test_a_stock_at_its_price_limit_waits(con, small, monkeypatch):
     assert mb._fill_price(con, "S29", d, "SELL") == down                                                          # days before the rule keep their fills
 
 
+def test_a_stock_that_falls_by_a_third_after_the_open_is_still_sold_at_the_open(con, small, monkeypatch):
+    days = _market(con)
+    monkeypatch.setattr(mb, "BUY_AT_CLOSE", "2025-01-01")
+    d, before = days[271].isoformat(), con.execute("SELECT close FROM daily_bars WHERE symbol='S29' AND date=?", (days[270].isoformat(),)).fetchone()[0]
+    con.execute("UPDATE daily_bars SET open=?, high=?, low=?, close=? WHERE symbol='S29' AND date=?", (before, before, before * .67, before * .67, d))
+    assert mb._fill_price(con, "S29", d, "SELL") == before                                                         # 31 December 2026: the order waited
+    con.execute("UPDATE daily_bars SET open=?, high=? WHERE symbol='S29' AND date=?", (before * 3, before * 3, d))
+    assert mb._fill_price(con, "S29", d, "SELL") is None                                                           # a wrong price fits neither close
+    con.execute("UPDATE daily_bars SET open=?, high=?, close=?, low=? WHERE symbol='S29' AND date=?", (before, before, before / 2, before / 2, d))
+    con.execute("INSERT INTO corp_actions(symbol, ex_date, factor) VALUES ('S29', ?, .5)", (d,))
+    assert mb._fill_price(con, "S29", d, "SELL") is None                                                           # the old price on the day of a split
+
+
 def test_buying_time_research_finds_a_known_effect():
     from tradelab import research_buy_time as bt
     rng = np.random.default_rng(3)

@@ -216,6 +216,15 @@ def test_checks_find_a_fault(con, booked):
     assert got[gold]["ok"] is None
     con.execute("UPDATE mom_nav SET cash=1000 WHERE half<10")
     con.executemany("INSERT INTO mom_positions(half, symbol, qty, avg_price, opened) VALUES (0,?,?,100,?)", [("GOLDBEES", 5000, D), ("LIQUIDCASE", 9000, D)])
+    sale = "Swing: bought at the close, sold at the open?"
+    con.execute("INSERT INTO mom_orders(decided_on, half, symbol, side, status) VALUES ('2026-12-01', 0, 'LATE', 'SELL', 'pending')")
+    con.execute("INSERT INTO daily_bars(symbol, date, series, open, high, low, close, volume, turnover) VALUES ('LATE', ?, 'EQ', 100, 101, 60, 60, 1, 80)", (D,))
+    late = {c["what"]: c for c in checks.run(con, booked, D)}[sale]
+    assert late["ok"] is False and "LATE" in late["seen"]                                               # traded all day, and our sale still waits
+    con.execute("UPDATE daily_bars SET open=95, high=95, low=95, close=95 WHERE symbol='LATE'")
+    late = {c["what"]: c for c in checks.run(con, booked, D)}[sale]
+    assert late["ok"] is not False                                                                      # nobody could sell it
+    con.execute("DELETE FROM mom_orders WHERE symbol='LATE'")
     seen = {c["what"]: c for c in checks.run(con, booked, D)}[gold]
     assert seen["ok"] is True and seen["seen"].startswith("25% in the gold fund, 45% in the overnight fund")
     con.execute("UPDATE mom_positions SET qty=1000 WHERE symbol='GOLDBEES'")

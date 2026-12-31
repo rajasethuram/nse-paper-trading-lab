@@ -107,6 +107,8 @@ def sold(symbol: str, qty: int, before: float, d: date, opening: float | None) -
     o = z and z[0] if fund else opening or (b[0][1] if b else None)
     if not o:
         return {"symbol": symbol, "qty": qty, "status": "no trades yet"}
+    if not fund and b and max(x[2] for x in b) <= min(x[3] for x in b) and b[-1][4] / before - 1 <= -momentum_book.AT_LIMIT:
+        return held(symbol, qty, before, d) | {"status": "no buyers at the lower limit: still held"}                  # the books cannot sell it either
     kind = momentum_book.product(symbol)
     px = o * (1 - charges.slippage_pct(kind) / 100)
     return {"symbol": symbol, "qty": qty, "before": before, "sold": round(px, 2),
