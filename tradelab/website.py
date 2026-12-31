@@ -35,7 +35,6 @@ HERE = Path(__file__).resolve().parent
 PAGE, IDEAS = HERE / "web" / "site.html", HERE.parent / "research" / "ideas_log.md"
 MONTHS = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 HOW = {"flat_by": "fixed time", "day_end": "fixed time", "stop": "3% stop-loss", "stopped": "3% stop-loss", "bought back at day end": "fixed time",
-       "keep_profit": "profit kept", live_day.KEPT: "profit kept", "stop_gap": "3% stop-loss",
        "rule_switched_off": "its old rule is switched off", "time": "time limit", "target": "target reached", "breakeven": "stop at the buying price"}
 INDUSTRIES = {"Auto": "cars", "Bank": "banks", "Capital Markets": "stock exchanges and brokers", "Cement": "cement", "Chemicals": "chemicals", "Consumer Durables": "household goods", "FMCG": "daily goods",
               "Healthcare Index": "health care", "IT": "IT", "India Defence": "defence", "India Tourism": "travel", "Insurance": "insurers", "Media": "media", "Metal": "metals", "NBFC": "lenders",
@@ -279,7 +278,7 @@ def live(data: dict, d: date) -> dict:
             "trades": [{"s": t["symbol"], "q": t.get("qty"), "open": t.get("opening_price"), "sold": t.get("sold"), "p0916": t.get("price_0916"), "back": t.get("price"),
                         "at": t.get("time"), "how": HOW.get(t["status"], t["status"]), "net": t.get("net"), "path": t.get("path", [])} for t in got["day_trades"]],
             "swing": {"before": before, "gain": gain, "nav": before + gain} | _at_work(data, d.isoformat(), waits) | _by_stock(got), "old_gain": got["old_swing_result"],
-            "sold_old": [{"s": t["symbol"], "q": t["qty"], "px": t.get("sold")} for t in got["old_swing"] if "sold" in t]} | ({"stay": got["stay"]} if got.get("stay") else {})
+            "sold_old": [{"s": t["symbol"], "q": t["qty"], "px": t.get("sold")} for t in got["old_swing"] if "sold" in t]}
     if got.get("calls"):
         day["calls"] = [{"s": c["symbol"], "c": c["call"], "m": c.get("move_pct"), "ok": c.get("hit")} for c in got["calls"]["list"]]
     s = day["swing"]
@@ -325,7 +324,7 @@ def book(con: sqlite3.Connection, data: dict, out: dict) -> dict:
     was = day.get("state")
     day |= {"state": "official", "late": day.get("late", not (day.get("plan") or {}).get("trades")), "net": round(trades["net"], 2), "crowd": trades.get("crowd_trap_net"), "trades": [
         {"s": t["symbol"], "q": t["qty"], "sold": t["sold"], "p0916": t["price_0916"], "back": t["bought"], "at": t["time"], "how": HOW.get(t["why"], t["why"]), "net": round(t["net"] or 0, 2)}
-        for t in trades["trades"]]} | ({"stay": trades["stay"]} if trades.get("stay") else {})
+        for t in trades["trades"]]}
     wrong = {(x["symbol"], x["call"]): x["why"] for x in (out.get("wrong") or {}).get("list", [])}
     calls = out["calls"][-1]
     if calls.get("calls"):
@@ -378,8 +377,7 @@ LEAVE_AT = (1000, 1500, 2000)                # rupees on 1 lakh; the user asked 
 
 def early(day: dict) -> dict:
     """What the day trades would have brought had we left all of them as soon as they stood at +1,000, 1,500 or 2,000 rupees together. Only watched:
-    on 735 past days it earned less, or no more, than waiting until 15:00 (research/ideas_log.md, 31 December 2026). In steps of 5 minutes.
-    What the live rule day_brain.keep_profit did stands in day["stay"]."""
+    on 735 past days it earned less, or no more, than waiting until 15:00 (research/ideas_log.md, 31 December 2026). In steps of 5 minutes."""
     rows = [t for t in day.get("trades", []) if t.get("path") and t.get("net") is not None]
     if not rows or len(rows) < len([t for t in day["trades"] if t.get("sold")]):
         return {}

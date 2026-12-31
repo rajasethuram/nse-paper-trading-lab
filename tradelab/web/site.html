@@ -200,7 +200,6 @@ function day(d) {
   if (!t.length && d.plan && d.earned == null) out.push(planned(d));
   if (t.length) out.push(`<h3>Day trades: ${pm(d.net)}${d.plan?.expected ? `, expected ${rs(d.plan.expected)}` : ""}</h3>${picture(d)}<ul class="rows">${t.map(x => sold(x, [
     pt[x.s]?.why ? "Why chosen: " + esc(pt[x.s].why) : "", pt[x.s]?.news && pt[x.s].news !== "Nothing new" ? "News: " + esc(pt[x.s].news) : "", notes[x.s] ? "Learned: " + esc(notes[x.s]) : ""])).join("")}</ul>`);
-  if (d.stay) out.push(`<p class="pick"><b>We left at ${d.stay.at} to keep the profit.</b> Waiting until 15:00 would have brought ${pm(d.stay.net)}.</p>`);
   if (d.early) out.push(`<p class="pick">Best moment of the day: about ${pm(d.early.best)} at ${d.early.at}. Had we left everything at a profit, about: ${Object.entries(d.early.left).map(([x, v]) => `at +${rs(+x)}: ${pm(v)}`).join(" · ")}. We only watch this: on 735 past days it earned no more than waiting until 15:00.</p>`);
   if (d.swing) {
     const o = d.orders || [], ord = (what, title) => { const r = o.filter(x => x.do === what), n = stocks(r).length; return r.length ? more(`${title} ${list([n ? many(n, "stock") : "", ...r.filter(x => FUND[x.s]).map(x => FUND[x.s].split(" (")[0].toLowerCase())].filter(Boolean))}`, `<table><thead><tr><th>Stock</th><th class="n">Shares</th><th class="n">Price</th>${what === "sell" ? '<th class="n">Result</th>' : ""}</tr></thead><tbody>${
@@ -576,7 +575,7 @@ function rules() {
     <p class="mute">Of 100 made-up half-years built from the past test, 95 ended in profit and about half passed all these rules.</p></section>
     <section><h2>The swing book must</h2>${b.swing}<p class="mute">Of 100 past half-years since 2007, 79 ended in profit with the rule we use now.</p></section></div>
     ${years()}
-    <h2>How a day trade works</h2><ul class="dots"><li>In the morning our brain compares 300 stocks: 452 formulas on prices and 80 facts from futures, options, delivery and company news.</li><li>It sells the 4 weakest at the open, ₹25,000 each. We do not own them: the broker lends them for the day.</li><li>They are bought back at 15:00 or 15:10. If they fell in between, we won.</li><li>If one rises 3%, it is bought back at once: the stop-loss.</li><li>From 1 January 2027 on the day's profit is protected: once all four together stood at +₹1,500, we buy all back when half of the best is gone.</li></ul>
+    <h2>How a day trade works</h2><ul class="dots"><li>In the morning our brain compares 300 stocks: 452 formulas on prices and 80 facts from futures, options, delivery and company news.</li><li>It sells the 4 weakest at the open, ₹25,000 each. We do not own them: the broker lends them for the day.</li><li>They are bought back at 15:00 or 15:10. If they fell in between, we won.</li><li>If one rises 3%, it is bought back at once: the stop-loss.</li></ul>
     <h2>The plan</h2>${part("now", "Now")}${part("later", "Later")}${more("Done", part("done", "").replace("<h3></h3>", ""))}
     <h2>General lessons</h2><ul class="rows">${kind("lesson").map(x => row(esc(x.what), "", [esc(x.why), "What we do: " + esc(x.now)])).join("")}</ul>`;
 }

@@ -25,7 +25,7 @@ from . import config
 from .db import kv_get, kv_set
 
 START, BRAIN = "2026-12-28", "intra_brain_short"
-BACK = {"fixed time": "flat_by", "profit kept": "keep_profit", "3% stop-loss": "stop", "stop-loss": "stop", "time limit": "time", "its old rule is switched off": "rule_switched_off", "target reached": "target",
+BACK = {"fixed time": "flat_by", "3% stop-loss": "stop", "stop-loss": "stop", "time limit": "time", "its old rule is switched off": "rule_switched_off", "target reached": "target",
         "stop at the buying price": "breakeven", "stop at buying price": "breakeven"}
 INDEX = {"Nifty 50": "Nifty 50", "Bank Nifty": "Nifty Bank", "Fear index": "India VIX"}
 SHELVES = 32                                                        # stock pages: 32 files, so that a phone loads only the one it needs

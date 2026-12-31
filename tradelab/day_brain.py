@@ -27,7 +27,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import charges
 from .db import kv_get, kv_set
 from .market import previous_trading_day, round_to_tick
 from .setups.base import Signal
@@ -37,9 +36,6 @@ CALLS = 10                             # next-day UP and DOWN calls, for learnin
 NAMES, SPARES, TRADE_UNIVERSE, RANK_UNIVERSE = 4, 4, 200, 300
 LOCKABLE = 2                           # at most so many picks in stocks without futures
 STOP_PCT, FAR_TARGET_PCT, MAX_GAP = 3.0, 12.0, 18.0
-KEEP_FROM, KEEP_AFTER, KEEP_PART = "2027-01-01", 1500, .5      # the day's profit is protected: once all day trades together stood at +1,500 rupees
-#   on 1 lakh, all are bought back when half of the best is gone. Wished by the user on 31 December 2026 and tested minute by minute on 735 days
-#   (research/scripts/day_exit): 9 rupees a day less, but no day that stood there ended in a loss (without it 10 of 213), worst month half as deep
 WINDOW, MIN_WINDOW = 281, 270          # sessions; 270+ gives the same scores as the full 7-year history
 ZOOS = ("academic", "alpha101", "gtja191", "qlib158")
 # results depend on how much history is loaded (4), needs outside data (1), slow with no benefit (1)
@@ -47,31 +43,6 @@ SKIP = {"alpha101.alpha_045", "gtja191.alpha_113", "gtja191.alpha_143", "gtja191
         "gtja191.alpha_030", "academic.corr_rewire"}
 WEIGHTS = Path(__file__).with_name("day_brain_weights.json")
 TREES = Path(__file__).with_name("day_brain_trees.npz")
-
-
-def keep_profit(day: str, trades: list[dict]) -> int | None:
-    """The minute of the day from which all day trades are bought back to keep the profit, or None. Each trade: sold, qty, out (the minute its own
-    stop or 15:00 closed it, None while it runs), net (its result then) and bars (minute, open, high, low, close). One without prices: no rule."""
-    if day < KEEP_FROM or not trades or not all(t["bars"] for t in trades):
-        return None
-    slip = 1 + charges.slippage_pct("equity_intraday") / 100
-    at = [{b[0]: b[4] for b in t["bars"]} for t in trades]
-    price, best = [t["sold"] for t in trades], 0.0
-    for m in range(555, max(max(x) for x in at) + 1):
-        total, running = 0.0, False
-        for i, t in enumerate(trades):
-            price[i] = at[i].get(m, price[i])
-            if t["out"] is not None and m >= t["out"]:
-                total += t["net"]
-            else:
-                running, back = True, price[i] * slip
-                total += (t["sold"] - back) * t["qty"] - charges.round_trip("equity_intraday", t["sold"], back, t["qty"], "SHORT").total
-        if not running:
-            return None
-        best = max(best, total)
-        if best >= KEEP_AFTER and total <= best * KEEP_PART:
-            return m + 1
-    return None
 
 
 @lru_cache(1)
