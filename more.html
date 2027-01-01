@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NSE paper trading</title>
+<meta name="claude:search" content="A trading diary for a paper-money test on the Indian stock market (NSE). It shows what one lakh rupees has become, every trading day with its trades, results and reasons, the swing stocks held now, where money was lost, what was repaired and checked, and every idea that was tested, the whole market live, a chart of every stock and company news. Deep green and white, five tabs, made for a phone. Also: trading journal, trade log, results dashboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1513);--ink:light-dark(#14201d,#e8efeb);--mute:light-dark(#56655f,#a3b4ad);--line:light-dark(#dbe3de,#2a3733);--soft:light-dark(#f1f7e6,#17221e);--good:light-dark(#0a7145,#83d9a9);--bad:light-dark(#bf3a24,#ff8d79);--hero:light-dark(#00463c,#00352d);--lime:#e6f5c8;--coral:#ff6f59}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,8.6vw,52px);line-height:1.05;letter-spacing:-.01em}
+h2{font-size:23px;line-height:1.2;margin:40px 0 6px}
+h3{font-size:18px;line-height:1.3;margin:26px 0 4px}
+p{margin:6px 0;max-width:68ch}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.in{max-width:1080px;margin:auto;padding:0 18px}
+.top{background:var(--hero);color:#fff}
+.bar{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding-top:14px;font-size:14px}
+.bar b{font:700 17px "Inter Tight",Inter,sans-serif}
+nav{display:flex;margin-top:8px;border-bottom:1px solid #ffffff40}
+nav a{flex:1;text-align:center;text-decoration:none;font-size:15px;line-height:44px;border-bottom:4px solid transparent;margin-bottom:-1px}
+nav a[aria-current]{font-weight:600;border-color:var(--lime);color:var(--lime)}
+#sub{margin:0;border:0;gap:15px}#sub:empty{display:none}
+#sub a{flex:none;padding:0;line-height:42px;border:0;color:#ffffffd9;font-weight:400}
+#sub a[aria-current]{color:#fff;font-weight:600;text-decoration:underline var(--lime) 2px;text-underline-offset:7px}
+.split{display:flex;gap:2px;height:14px;margin:18px 0 4px}.split i{background:var(--lime);border-radius:4px 0 0 4px}.split i+i{background:var(--coral);border-radius:0 4px 4px 0}
+.hero input{display:block;width:100%;max-width:520px;margin-top:14px;font:inherit;min-height:48px;padding:0 14px;border:0;border-radius:8px;background:#fff;color:#14201d}
+.map{position:relative;margin:10px 0}.map a,.map span{position:absolute;overflow:hidden;white-space:nowrap}
+.map span{font-size:12px;font-weight:600;line-height:16px;text-overflow:ellipsis}
+.map a{color:#fff;text-decoration:none;font-size:11px;line-height:1.25;border-radius:3px;display:flex;flex-direction:column;justify-content:center;align-items:center}.map b{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.map .ours{box-shadow:inset 0 0 0 2px #fff}
+#chart{height:330px}.dash{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin:0 5px 0 0}.dash+.dash,p .dash:nth-of-type(2){margin-left:12px}
+.pic svg{display:block;width:100%;height:150px;margin-top:10px;overflow:visible}.pic line{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}.pic polyline{fill:none;stroke:var(--good);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.axis{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;padding-top:4px}
+.spark{display:block;width:100%;height:36px;margin:8px 0 4px;overflow:visible}.spark line{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}.spark polyline{fill:none;stroke:var(--mute);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.link{color:inherit;text-decoration:underline;text-underline-offset:3px;padding:6px 12px 6px 0;margin:-6px 0}
+.pic button{border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 18px;margin-right:8px;font-weight:600}
+.quiz{border-top:1px solid var(--line);padding:12px 0}.quiz button{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;margin:8px 0}.quiz .right{border-color:var(--good);color:var(--good);font-weight:600}.quiz .wrong{border-color:var(--bad);color:var(--bad)}
+.hero{padding:26px 0 24px}
+.hero p{color:#ffffffe0;font-size:17px}
+.cols{position:relative;display:grid;grid-template-columns:repeat(20,1fr);height:190px;margin-top:22px}
+.cols button{position:relative;padding:0}
+.cols i{position:absolute;left:14%;right:14%;min-height:3px;background:var(--lime);border-radius:4px 4px 0 0}
+.cols .down i{background:var(--coral);border-radius:0 0 4px 4px}
+.cols .none i{left:42%;right:42%;height:4px;min-height:0;border-radius:4px;background:#ffffff66;margin-top:-2px}
+.cols button[aria-pressed=true]{background:#ffffff1f;border-radius:4px}
+.zero,.avg{position:absolute;left:0;right:0;border-top:1px solid #ffffff73;pointer-events:none}
+.avg{border-top:2px dashed #ffffffa6}.avg span{position:absolute;right:0;bottom:3px;font-size:13px;color:#fff}
+.days{display:grid;grid-template-columns:repeat(20,1fr);font-size:13px;color:#ffffffd9;text-align:center;padding-top:4px}
+.pick{min-height:52px;margin-top:8px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px;border-top:1px solid #ffffff59;margin-top:18px;padding-top:12px;font-size:14px;line-height:1.35}
+.figs b{display:block;font:700 clamp(19px,5.4vw,30px)/1.2 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.up,.dn{white-space:nowrap}.up{color:var(--good)}.dn{color:var(--bad)}.top .up{color:var(--lime)}.top .dn{color:#ffb1a4}
+.mute,small{color:var(--mute);font-size:14px}.top .mute{color:#ffffffd9}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:8px}
+th{text-align:left;font-weight:600;font-size:14px;color:var(--mute);border-bottom:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
+th.n,td.n{text-align:right;padding:9px 0 9px 8px;white-space:nowrap}th.n{white-space:normal}
+td small{display:block}
+tr.go{cursor:pointer}tr.go a{font-weight:600}
+ul{list-style:none;margin:8px 0 0;padding:0}
+.rows>li{border-top:1px solid var(--line);padding:11px 0}
+.rows>li:last-child{border-bottom:1px solid var(--line)}
+.head{display:flex;justify-content:space-between;gap:14px;font-weight:600}
+.head>span:last-child{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rows p{margin:3px 0 0;font-size:15px;overflow-wrap:anywhere}
+.dots li{padding-left:18px;position:relative;margin:6px 0;max-width:68ch}
+.dots li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:9px;background:var(--good)}
+details.day{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;min-height:44px}summary::-webkit-details-marker{display:none}
+.day>summary{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:15px 0;align-items:baseline}
+.day>summary b{font:700 21px/1.2 "Inter Tight",Inter,sans-serif}
+.day>summary .r{font:700 21px/1.2 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.day>summary .say{grid-column:1/-1;color:var(--mute);font-size:15px}
+.body{padding:0 0 28px}
+.more>summary{display:flex;align-items:center;gap:9px;font-weight:600;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+.more>summary::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 3px 0 2px;flex:none}
+.more[open]>summary::before{transform:rotate(45deg)}
+.wide{display:grid;gap:0 40px}
+.next{background:var(--soft);margin-top:28px;padding:18px;border-radius:8px}.next h2{margin-top:0}
+.cause{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 5.6em;gap:10px;align-items:center;padding:7px 0;font-size:15px}
+.cause div{height:18px;position:relative}
+.cause i{position:absolute;top:0;bottom:0;min-width:2px;border-radius:4px;background:var(--bad)}.cause i.g{background:var(--good)}
+.cause span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.cause .both{display:flex;gap:2px}.cause .both i{position:static;border-radius:4px 0 0 4px}.cause .both i+i{border-radius:0 4px 4px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.chips button{border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 16px}
+.chips [aria-pressed=true]{background:var(--hero);color:#fff;border-color:var(--hero)}
+#open{display:flex;gap:8px;margin-top:12px}#open input{flex:1;font:inherit;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:#fff;color:#14201d}#open button{min-height:44px;padding:0 18px;border-radius:8px;background:#fff;color:#14201d;font-weight:600}
+details.more[open] + p{margin-top:22px}
+.tick{display:grid;grid-template-columns:30px 1fr;gap:4px 8px}
+.tick svg{width:24px;height:24px;margin-top:1px}
+.tag{font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;background:var(--soft);white-space:nowrap}p.tag{white-space:normal;width:fit-content}
+footer.in{margin:52px auto 30px;border-top:1px solid var(--line);padding-top:14px}
+@media(min-width:760px){.wide{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols{height:250px}nav a{flex:none;padding:0 20px}.day>summary{grid-template-columns:18em 1fr auto}.day>summary .say{grid-column:2;grid-row:1}.day>summary .r{grid-column:3}}
+@media(max-width:600px){table{font-size:15px}}
+@media(max-width:350px){table{font-size:14px}}
+.inside{color-scheme:dark;--bg:#0b0c0e;--ink:#e9eaec;--mute:#8b9098;--line:#24272d;--soft:#15171b;--good:#3fbf7f;--bad:#e5534b;--hero:#0b0c0e;--lime:#3fbf7f;--coral:#e5534b}
+.inside body{font:14px/1.5 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",sans-serif}
+.inside h1,.inside h2,.inside h3,.inside b{font-family:inherit!important;letter-spacing:0}.inside h1{font-size:26px;line-height:1.2}.inside h2{font-size:18px;margin-top:32px}.inside h3{font-size:15px}
+.inside .bar,.inside #nav,.inside #sub{display:none}.inside .hero{padding:22px 0 18px;border-bottom:1px solid var(--line)}.inside .hero p{font-size:14px;color:#8b9098}.inside .top .dn{color:#e5534b}
+.inside .hero input{background:#15171b;color:#e9eaec;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <div class="bar"><b>NSE paper trading</b><span id="when"></span></div>
+  <nav id="nav" aria-label="Pages"><a href="#home">Home</a><a href="#market">Market</a><a href="#stocks">Stocks</a><a href="#days">Trades</a><a href="#fixes">Learn</a></nav>
+  <nav id="sub" aria-label="More pages"></nav>
+  <div class="hero" id="hero"><h1>Loading the trading days</h1></div>
+</div></div>
+<main class="in" id="main"></main>
+<footer class="in"><p class="mute">Paper money only. Nothing here places an order. Results of the test years are from the past and promise nothing.</p></footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const num = (v, dec = 0) => Math.abs(v).toLocaleString("en-IN", {minimumFractionDigits: dec, maximumFractionDigits: dec});
+const rs = v => v == null ? "" : (Math.round(v) < 0 ? "−" : "") + "₹" + num(Math.round(v));
+const pm = v => v == null ? "" : !Math.round(v) ? "₹0" : `<span class="${v < 0 ? "dn" : "up"}">${Math.round(v) < 0 ? "−" : "+"}₹${num(Math.round(v))}</span>`;
+const px = v => v == null ? "" : "₹" + num(v, 2);
+const px0 = v => v == null ? "" : "₹" + num(v, Math.abs(v) < 1000 ? 2 : 0);      // short, for the four columns of a small phone
+const pct = v => v == null ? "" : (v < 0 ? "−" : "+") + num(v, 1) + "%";
+const M = "January February March April May June July August September October November December".split(" ");
+const W = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ");
+const dt = d => { const [y, m, n] = d.split("-").map(Number); return {n, m: M[m - 1], w: W[new Date(y, m - 1, n).getDay()]}; };
+const long = d => { const x = dt(d); return `${x.w}, ${x.n} ${x.m}`; };
+const short = d => { const x = dt(d); return `${x.n} ${x.m.slice(0, 3)}`; };
+const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
+const many = (n, one, more) => `${num(n)} ${n === 1 ? one : more || one + "s"}`;
+const more = (title, html) => `<details class="more"><summary>${title}</summary>${html}</details>`;
+const row = (name, right, lines) => `<li><div class="head"><span>${name}</span><span>${right}</span></div>${lines.filter(Boolean).map(t => `<p>${t}</p>`).join("")}</li>`;
+const reason = t => { const a = /^Number (\d+) of 200: (?:rose )?([+-]\d+%)/.exec(t || ""); return a ? `${a[2].replace("-", "−")}, rank ${a[1]}` : t; };
+const BOOK = {day: "Day trade", swing: "Swing", calm: "Calm swing trial", old: "Old swing", past: "Old day trade"};
+const FUND = {GOLDBEES: "Gold fund (GOLDBEES)", LIQUIDCASE: "Overnight fund (LIQUIDCASE)"}, name = s => FUND[s] || esc(s), stocks = a => a.filter(x => !FUND[x.s || x[0]]);
+const PART = ["The whole market", "Its industry", "The stock itself", "Stop or exit time", "Worse price", "Charges"];
+let R = [], NOW = {}, DAYS = [], OLD = [], picked = null, lossOf = "all", ideaOf = "all";
+
+const kind = k => R.filter(r => r.k === k);
+const done = () => DAYS.filter(d => d.earned != null);
+
+// ---------------------------------------------------------------- home
+function home() {
+  const all = done(), last = all.at(-1), good = all.filter(d => d.earned > 0).length, block = Math.floor(Math.max(all.length - 1, 0) / 20) * 20, now = all.slice(block, block + 20);
+  const top = Math.max(500, ...now.map(d => d.earned)) * 1.12, low = Math.min(-250, ...now.map(d => d.earned)) * 1.08, y = v => (top - v) / (top - low) * 100;
+  const slots = Array.from({length: 20}, (_, i) => now[i]);
+  const day = slots.map((d, i) => !d ? `<button class="none" tabindex="-1" aria-label="Day ${block + i + 1}, still to come"><i style="top:${y(0)}%"></i></button>`
+    : `<button data-d="${d.day}" class="${d.earned < 0 ? "down" : ""}" aria-pressed="${d === (picked || last)}" aria-label="${short(d.day)}: ${rs(d.earned)}"><i style="top:${y(Math.max(d.earned, 0))}%;bottom:${100 - y(Math.min(d.earned, 0))}%"></i></button>`).join("");
+  const p = picked || last, sum = f => all.reduce((a, d) => a + f(d), 0), old = OLD.reduce((a, r) => a + (r.pnl || 0), 0), exp = sum(d => d.plan?.expected || 0);
+  $("hero").innerHTML = !last ? "<h1>The first day is still to come</h1>" : `<h1>All trades together: ${pm(sum(d => d.net) + sum(d => d.swing.gain) + old)}</h1>
+    <p>Day trades ${pm(sum(d => d.net))}. Swing stocks already sold ${pm((NOW.realised || 0) + old)}: that is final. Swing stocks we still hold ${pm(NOW.nav - 2000000 - (NOW.realised || 0))}: that changes every day.</p>
+    <p>Example with ₹1 lakh, half in day trades and half in swing: now ${rs(last.money)} after ${many(all.length, "trading day")}, all charges paid. ${good} ended in profit, ${all.length - good} in loss. The goal is ${NOW.goal[0]} of ${NOW.goal[1]}.</p>
+    <div class="cols">${day}<div class="zero" style="top:${y(0)}%"></div><div class="avg" style="top:${y(NOW.test.avg)}%"><span>Test years: ₹${NOW.test.avg} a day</span></div></div>
+    <div class="days">${slots.map((d, i) => `<span>${d ? (now.length - 1 - i) % 2 ? "" : dt(d.day).n : i === 19 ? block + 20 : ""}</span>`).join("")}</div>
+    <p class="pick"><b>${short(p.day)}: ${pm(p.earned)}</b> on ₹1 lakh. Half in day trades (${pm(p.net)}), half in swing (the whole swing book: ${pm(p.swing.gain)}). <a href="#day-${p.day}">Open this day</a></p>
+    <div class="figs"><div><b>${pm(sum(d => d.net))}</b>Day trades. Expected: ${rs(exp)}</div><div><b>${pm(sum(d => d.swing.gain))}</b>New swing book</div><div><b>${pm(old)}</b>Old swing trades, rule switched off</div></div>`;
+  const next = DAYS.filter(d => d.earned == null && d.plan && d.day > (last?.day || "")).at(0), calm = sum(d => d.swing.calm_gain || 0);
+  const mk = NOW.market, on = next?.state === "live";
+  $("main").innerHTML = (mk ? `<p class="mk"><a href="#market">${mk.open ? `The market at ${clock(mk.at)}` : `The market on ${short(mk.at.slice(0, 10))}`}</a>: Nifty ${pc(mk.pct)}, ${num(mk.up)} stocks up, ${num(mk.down)} down</p>` : "") +
+    (next ? `<section class="next"><h2>${on ? `Today so far: ${pm(running(next))}` : `Next: ${long(next.day)}`}</h2>${on ? `<p>On ₹1 lakh, at the prices of ${clock("0000-00-00T" + next.seen)}. Half in day trades (${pm(next.net)}), half in swing (the whole swing book: ${pm(next.swing.gain)}). The result comes at about 15:45.</p><h3>Day trades: ${pm(next.net)}</h3>${picture(next)}<ul class="rows">${next.trades.map(x => sold(x)).join("")}</ul><h3>Swing book: ${pm(next.swing.gain)}</h3><p>${next.swing.by?.length ? `Most of it: ${list([...next.swing.by].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(x => `${name(x[0])} (${pm(x[1])})`))}. ` : ""}</p>${(next.swing_say || []).slice(0, 2).map(x => `<p>${esc(x)}</p>`).join("")}<p><a href="#day-${next.day}">The whole day, with reasons</a></p>` : planned(next)}</section>` : "") +
+    `<h2>Every day at a glance</h2><table><thead><tr><th>Day</th><th class="n">Day trades</th><th class="n">Swing book</th><th class="n">On ₹1 lakh</th></tr></thead><tbody>${[...all].reverse().map(d =>
+      `<tr class="go" data-go="day-${d.day}"><td><a href="#day-${d.day}">${short(d.day)}</a></td><td class="n">${pm(d.net)}</td><td class="n">${pm(d.swing.gain)}</td><td class="n">${pm(d.earned)}</td></tr>`).join("")}</tbody></table>
+    <p class="mute">Tap a day to see its trades, reasons, losses and lessons.</p>
+    <h2>All paper books together: ${pm(sum(d => d.net) + sum(d => d.swing.gain) + calm + old)}</h2>
+    <table><thead><tr><th>Book</th><th class="n">Money</th><th class="n">So far</th></tr></thead><tbody>
+    <tr><td>Day trades</td><td class="n">₹1 lakh</td><td class="n">${pm(sum(d => d.net))}</td></tr>
+    <tr><td>New swing book${NOW.work < 1 ? `<small>${rs(NOW.nav * NOW.work)} takes risk, the rest waits in the overnight fund</small>` : ""}</td><td class="n">₹20 lakh</td><td class="n">${pm(sum(d => d.swing.gain))}</td></tr>
+    <tr><td>Calm swing, on trial beside it</td><td class="n">₹20 lakh</td><td class="n">${pm(calm)}</td></tr>
+    <tr><td>Old swing trades of 7 to 14 December<small>Not in the ₹1 lakh figure. <a href="#swing">Each one with its reason</a></small></td><td class="n">up to ₹2 lakh each</td><td class="n">${pm(old)}</td></tr></tbody></table>`;
+}
+function planned(d) {
+  const p = d.plan || {}, t = p.trades || [], buy = (p.swing || []).filter(x => x.do === "buy"), sell = (p.swing || []).filter(x => x.do === "sell"), old = p.old || [];
+  const news = x => x.news ? x.news !== "Nothing new" ? "News: " + esc(x.news) : "" : p.filed?.[x.s] ? "Told the exchange: " + esc([...new Set(p.filed[x.s])].join("; ")) : "", cut = sell.filter(x => x.q < x.of && !FUND[x.s]), part = cut.length > 3 ? cut : [];
+  return (t.length ? `${p.at ? `<p class="mute">Written at ${esc(p.at)}${p.at < "06:30" ? ", checked again at about 7:00 with the news of the night" : ""}.</p>` : ""}<h3>Day trades: sell at the open, buy back the same day</h3><ul class="rows">${t.map(x => row(esc(x.s), "₹25,000", [esc(x.why), news(x), `Bought back by ${esc(x.out)}, or earlier at a 3% loss`])).join("")}</ul>
+      ${p.strength?.won_pct ? `<p>The brain sees a ${esc(p.strength.day)} day. In the test years ${p.strength.won_pct} of 100 such days ended in profit, ${rs(p.strength.avg_day)} on average.</p>` : ""}
+      ${Object.keys(p.refused || {}).length ? `<p>Left out, because no broker lets us sell them short today: ${Object.entries(p.refused).map(([s, w]) => `${esc(s)}, ${esc(w)}`).join("; ")}.</p>` : ""}`
+    : "<p>The 4 day trades are chosen at about 7:00 in the morning, when all of NSE's files of the evening are in.</p>") +
+    (sell.length || buy.length ? `<h3>Swing</h3><ul class="rows">${sell.filter(x => !part.includes(x)).map(x => row(`Sell ${name(x.s)} at the ${FUND[x.s] ? "close" : "open"}`, `${x.q < x.of ? num(x.q) + " of " : ""}${num(x.of ?? x.q)} ${FUND[x.s] ? "units" : "shares"}`, [esc(x.why), news(x)])).join("")}${part.length ? row(`Sell a part of ${part.length} stocks at the open`, "", [esc([...new Set(part.map(x => x.why))].join(". ")),
+      `<span class="mute">${part.map(x => `${esc(x.s)} ${num(x.q)} of ${num(x.of)}`).join(", ")}</span>`, ...part.filter(news).map(x => `${esc(x.s)}. ${news(x)}`)]) : ""}${buy.map(x => row(`Buy ${name(x.s)} at the close`, rs(x.money), [esc(x.why), news(x)])).join("")}</ul>` : "") +
+    (old.length ? `<h3>Old swing trades: sold at the open</h3><ul class="rows">${old.map(x => row(esc(x.s), many(x.q, "share"), [esc(x.why), news(x)])).join("")}</ul>` : "") +
+    (!sell.length && !buy.length ? `<p>No orders for the new swing book.${d.start?.held?.length ? ` It keeps its ${stocks(d.start.held).length} stocks.` : ""}</p>` : "");
+}
+
+// ---------------------------------------------------------------- one day
+const sold = (x, lines = []) => row(`<a href="#stock-${encodeURIComponent(x.s)}">${esc(x.s)}</a>`, pm(x.net), [x.sold ? `Sold at ${px(x.sold)}, ${x.how === "open" ? `now ${px(x.back)}` : `bought back at ${px(x.back)}, ${esc(x.at)} (${esc(x.how)})`}, ${many(x.q, "share")}` : esc(x.how), ...lines]);
+function day(d) {
+  const t = d.trades || [], pt = Object.fromEntries((d.plan?.trades || []).map(x => [x.s, x])), c = d.calls || [], ok = c.filter(x => x.ok === true).length, wrong = c.filter(x => x.ok === false);
+  const lost = (d.loss || []).filter(x => x.net < 0), notes = Object.fromEntries((d.loss || []).filter(x => x.b === "day" && x.learn).map(x => [x.s, x.learn])), out = [], b = kind("built").filter(x => x.day === d.day);
+  if (d.market) out.push(`<p>${esc(d.market)}</p>`);
+  if (d.state === "live") out.push(`<p class="tag">Market open, prices of ${esc(d.seen)}</p>`);
+  if (d.state === "first") out.push(`<p class="tag">First result at the close. NSE's official books come at about 17:00</p>`);
+  if (d.late && t.length) out.push(`<p class="tag">These day trades were not written down before the open, but worked out afterwards from what was known then</p>`);
+  if (!t.length && d.plan && d.earned == null) out.push(planned(d));
+  if (t.length) out.push(`<h3>Day trades: ${pm(d.net)}${d.plan?.expected ? `, expected ${rs(d.plan.expected)}` : ""}</h3>${picture(d)}<ul class="rows">${t.map(x => sold(x, [
+    pt[x.s]?.why ? "Why chosen: " + esc(pt[x.s].why) : "", pt[x.s]?.news && pt[x.s].news !== "Nothing new" ? "News: " + esc(pt[x.s].news) : "", notes[x.s] ? "Learned: " + esc(notes[x.s]) : ""])).join("")}</ul>`);
+  if (d.early) out.push(`<p class="pick">Best moment of the day: about ${pm(d.early.best)} at ${d.early.at}. Had we left everything at a profit, about: ${Object.entries(d.early.left).map(([x, v]) => `at +${rs(+x)}: ${pm(v)}`).join(" · ")}. We only watch this: on 735 past days it earned no more than waiting until 15:00.</p>`);
+  if (d.swing) {
+    const o = d.orders || [], ord = (what, title) => { const r = o.filter(x => x.do === what), n = stocks(r).length; return r.length ? more(`${title} ${list([n ? many(n, "stock") : "", ...r.filter(x => FUND[x.s]).map(x => FUND[x.s].split(" (")[0].toLowerCase())].filter(Boolean))}`, `<table><thead><tr><th>Stock</th><th class="n">Shares</th><th class="n">Price</th>${what === "sell" ? '<th class="n">Result</th>' : ""}</tr></thead><tbody>${
+      r.map(x => `<tr><td>${name(x.s)}<small>${esc(x.why)}</small></td><td class="n">${num(x.q)}</td><td class="n">${px(x.px)}</td>${what === "sell" ? `<td class="n">${pm(x.pnl)}</td>` : ""}</tr>`).join("")}</tbody></table>`) : ""; };
+    out.push(`<h3>Swing book: ${pm(d.swing.gain)}</h3><p>Now ${rs(d.swing.nav)}.${d.swing.calm_gain != null ? ` The calm trial beside it: ${pm(d.swing.calm_gain)}, now ${rs(d.swing.calm)}.` : ""}</p>${d.swing_say?.length ? `<ul class="dots">${d.swing_say.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${ord("sell", "Sold")}${ord("buy", "Bought")}`);
+    const by = d.swing.by || [], told = s => d.plan?.held_news?.[s] ? "Why: " + esc(d.plan.held_news[s]) : "", most = [...by.filter(x => x[1] < 0).slice(0, 3), ...by.filter(x => x[1] > 0).slice(-3).reverse()];
+    if (most.length) out.push(`<p>What moved it most:</p><ul class="rows">${most.map(([s, v]) => row(name(s), pm(v), [told(s)])).join("")}</ul>`);
+  }
+  if (d.sold_old?.length) out.push(`<h3>Old swing trades sold</h3><ul class="rows">${d.sold_old.map(x => row(esc(x.s), pm(x.pnl), [[x.px ? "Sold at " + px(x.px) : "", x.q ? many(x.q, "share") : ""].filter(Boolean).join(", ")])).join("")}</ul>`);
+  if (d.old_total != null) out.push(`<p class="mute">All old swing trades together up to this evening: ${pm(d.old_total)}</p>`);
+  if (lost.length) out.push(`<h3>Where money was lost, and why</h3><ul class="rows">${lost.map(lossRow).join("")}</ul>`);
+  if (c.length) out.push(`<h3>Our 20 calls: ${ok} of ${c.filter(x => x.ok != null).length} right</h3><p class="mute">For learning only, no money in them.</p>${wrong.length ? `<ul class="rows">${wrong.map(x => row(`${esc(x.s)}, we said ${esc(x.c)}`, pct(x.m), [x.why ? "Why wrong: " + esc(x.why) : ""])).join("")}</ul>` : ""}
+    ${more(`The ${ok} right ones`, `<p>${c.filter(x => x.ok).map(x => `${esc(x.s)} ${esc(x.c)} (${pct(x.m)})`).join(", ")}</p>`)}`);
+  if (d.chart?.calls) out.push(chart(d.chart));
+  if (d.read) out.push(more("The market of that day in detail", `<p class="mute">${esc(d.read)}</p>`));
+  if (d.learned?.length) out.push(`<h3>What we learned</h3><ul class="dots">${d.learned.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`);
+  if (b.length) out.push(`<h3>What we changed or tested</h3>${more(many(b.length, "change"), `<ul class="rows">${b.map(x => row(esc(x.what), "", [esc(x.text)])).join("")}</ul>`)}`);
+  return out.join("");
+}
+const SURE = c => c.ok == null ? "Checked at the close" : `${c.ok ? "Right" : "Wrong"}${c.pnl != null ? `, ${pm(c.pnl)}` : ""}`;
+function chart(x) {                                                                  // the older calls, made from charts alone until 30 December
+  const c = x.calls, done = c.filter(y => y.ok != null), h = done.filter(y => y.ok).length;
+  return `<h3>Older chart calls: ${done.length ? `${h} of ${done.length} right, ${pm(x.net)}` : `${c.length} for this day`}</h3><p class="mute">Made from charts alone by the old evening job. Checked at the next close, with ₹1 lakh each on paper and ₹250 of costs. Our own brain replaced them.</p>
+    ${more(`All ${c.length}, with their reasons`, `<ul class="rows">${c.map(y => row(`${esc(y.s)}, ${esc(y.c)}`, pct(y.m), [`${SURE(y)}. ${[y.ref ? px(y.ref) + (y.close ? " to " + px(y.close) : "") : "", y.p ? `${y.p}% sure` : ""].filter(Boolean).join(", ")}`, y.why ? `<span class="mute">${esc(y.why)}</span>` : ""])).join("")}</ul>`)}
+    ${x.notes?.length ? more("What was written about them", x.notes.map(t => `<p class="mute">${esc(t)}</p>`).join("")) : ""}`;
+}
+function lossRow(x) {
+  return row(`${esc(x.s[0].toUpperCase() + x.s.slice(1))} <span class="tag">${BOOK[x.b]}</span>`, pm(x.net), [esc(x.say || x.why), x.p?.length ? `<span class="mute">${PART.map((n, i) => x.p[i] ? `${n} ${pm(x.p[i])}` : "").filter(Boolean).join(", ")}</span>` : "",
+    x.too_big ? `Bigger than planned: this alone made ${rs(x.too_big)}` : "", x.learn ? "What we changed: " + esc(x.learn) : ""]);
+}
+function brief(d) {
+  if (d.head) return esc(d.head);
+  if (d.earned == null && d.plan) return `Plan: ${d.plan.trades?.length ? list(d.plan.trades.map(x => esc(x.s))) : "4 day trades come at about 7:00"}`;
+  if (d.trades?.length) return `${d.trades.filter(x => x.net > 0).length} of ${d.trades.length} day trades won`;
+  if (d.chart) return `Chart calls: ${d.chart.calls.filter(x => x.ok).length} of ${d.chart.calls.length} right`;
+  if (d.market && !d.sold_old?.length && d.earned == null) return "Only the market of that day";
+  return d.sold_old?.length ? `Old swing trades sold: ${list(d.sold_old.map(x => esc(x.s)))}` : d.earned != null ? "No day trades" : "";
+}
+function days(open) {
+  const r = [...DAYS].reverse(), first = open || r.find(d => d.earned != null)?.day;
+  $("hero").innerHTML = `<h1>Every day in one place</h1><p>${many(r.length, "day")}, the newest on top. Tap a day to open it. The big figure is its result on ₹1 lakh. Before 28 December it is that of the old swing trades sold that day.</p>`;
+  $("main").innerHTML = r.map(d => `<details class="day" id="day-${d.day}" ${d.day === first ? "open" : ""}><summary><b>${long(d.day)}</b><span class="r">${d.earned != null ? pm(d.earned) : d.state === "live" ? `<small>so far</small> ${pm(running(d))}` : d.sold_old && !d.plan ? pm(d.sold_old.reduce((a, x) => a + x.pnl, 0)) : ""}</span><span class="say">${brief(d)}</span></summary><div class="body">${day(d)}</div></details>`).join("");
+  if (open) $("day-" + open)?.scrollIntoView();
+}
+
+// ---------------------------------------------------------------- swing
+const SETUP = {old: "an earlier chart rule", swing_breakout20: "a new 20-day high", swing_ema20_pullback: "a dip to its 20-day average", swing_triple_ema_4_9_18: "three short averages turning up"};
+const oldPlan = x => x.stop && x.days ? `Its plan: stop ${px(x.stop)}${x.exit === "trail" ? " that followed the price" : ""}, target ${px(x.target)}, at most ${x.days} trading days${x.setup ? `. Found by ${esc(SETUP[x.setup] || x.setup)}` : ""}${x.atr ? `. Usual move: ${px(x.atr)} a day` : ""}` : "";
+function swing() {
+  const h = NOW.held || [], f = NOW.funds || [], next = DAYS.filter(d => d.plan && d.day > NOW.day).at(0), b = (NOW.brake || [])[0];
+  $("hero").innerHTML = `<h1>${many(h.length, "swing stock")}, ${pm(NOW.nav - 2000000)} so far</h1><p>Already sold, final: <b>${pm(NOW.realised || 0)}</b>. Still held, changes every day: <b>${pm(NOW.nav - 2000000 - (NOW.realised || 0))}</b>.</p><p>The book started with ₹20 lakh on 28 December and stands at ${rs(NOW.nav)} (close of ${short(NOW.day)}). ${f.map(x => `${rs(x.q * x.now)} of it is in the ${x.fund} fund. `).join("")}${rs(NOW.cash)} is cash.</p>`;
+  $("main").innerHTML = `<div class="wide"><section><h2>How it chooses</h2><ul class="dots"><li>It buys the 20 stocks that rose most on their own, beyond what the market explains. Only among the 200 most traded.</li><li>A new list every 21 trading days, one half of the money 10 days after the other. A stock stays about two months.</li>
+    <li>Sold at the open, bought at the close. A stock that closes 20% lower is sold the next morning.</li>${NOW.work < 1 ? `<li>Only ${rs(NOW.nav * NOW.work)} takes risk: at most about ${rs(NOW.nav * NOW.work * .75 / 20)} in each stock, twice that when both halves choose it. The rest waits in the overnight fund until the rule has earned more.</li>` : ""}<li>Two brakes: less money in stocks when they swing wildly, half of it while Nifty is below its 200-day average.${b ? ` Now ${Math.round(b.share * 100)}% may be in stocks.` : ""}</li>
+    <li>From 31 December a quarter of the money at risk is always in a gold fund. Money that is not needed waits in an overnight fund and earns about 5% a year.</li></ul></section>
+    <section><h2>What 20 years of prices say</h2><p>After all charges this made 21% a year from 2007 to 2026, on the money at risk. The older rule made 15.2%.</p><p>The worst fall on the way was 29%, with an unlucky start day 31%. Without gold it was 44%, with the older rule 77%.</p><p>79 of 100 half-years ended in profit. About half of the trades won, and the average win was about twice the average loss.</p><p>Gold did very well in these 20 years. If it stands still from now on, this makes about 4 points a year less.</p></section></div>
+    ${next ? `<h2>What changes on ${long(next.day)}</h2>${next.plan.swing?.length ? "" : `<p>No orders for this book${next.day === "2026-12-30" ? ". That evening the new rule makes its first list, traded on 31 December" : ""}.</p>`}${next.plan.swing?.length ? planned({plan: {swing: next.plan.swing, trades: []}}).replace(/^<p>.*?<\/p>/, "") : ""}` : ""}
+    <h2>What we hold now</h2><p class="mute">Under each name: how much it had risen in a year when we bought it, and its rank among the 200.</p><table><thead><tr><th>Stock</th><th class="n">Bought</th><th class="n">Now</th><th class="n">Result</th></tr></thead><tbody>${h.map(x => `<tr><td><a href="#stock-${encodeURIComponent(x.s)}">${esc(x.s)}</a><small>${esc(reason(x.why))}</small></td><td class="n">${px0(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px0(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}${f.map(x => `<tr><td>${name(x.s)}<small>${x.fund === "gold" ? "A quarter of the money at risk, against bad years" : "Money that is not needed now"}</small></td><td class="n">${px0(x.buy)}<small>${short(x.on)}</small></td><td class="n">${px0(x.now)}</td><td class="n">${pm(x.pnl)}</td></tr>`).join("")}</tbody></table>
+    <h2>The old swing trades: ${pm(OLD.reduce((a, x) => a + (x.pnl || 0), 0))}</h2><p>Bought from 7 to 14 December by three chart rules. A test of 10 years showed that they had no edge, so they are switched off.</p>
+    <ul class="rows">${OLD.map(x => { const l = DAYS.flatMap(d => d.loss || []).find(y => y.b === "old" && y.s === x.s); return row(`${esc(x.s)} ${x.state === "open" ? '<span class="tag">still open</span>' : ""}`, pm(x.pnl), [
+      x.buy ? `Bought ${short(x.bought)} at ${px(x.buy)}, ${x.state === "open" ? "last price" : "sold " + short(x.sold) + " at"} ${px(x.px)}, ${many(x.q, "share")}` : `Sold ${short(x.sold)}`, oldPlan(x), l ? esc(l.say || l.why) : x.state === "open" ? "Sold at the open on 30 December" : esc(x.why), l?.learn ? "What we changed: " + esc(l.learn) : ""]); }).join("")}</ul>`;
+}
+
+// ---------------------------------------------------------------- losses
+function losses() {
+  const all = DAYS.flatMap(d => (d.loss || []).map(x => ({...x, day: d.day}))).reverse(), one = all.filter(x => !x.all && x.net < 0), mine = lossOf === "all" ? one : one.filter(x => x.b === lossOf);
+  const sum = PART.map((_, i) => mine.reduce((a, x) => a + (x.p?.[i] || 0), 0)), top = Math.max(1, ...sum.map(Math.abs)), neg = Math.max(0, ...sum.map(v => -v)) / top, pos = Math.max(0, ...sum) / top, zero = neg / (neg + pos || 1) * 100;
+  $("hero").innerHTML = `<h1>${many(one.length, "trade")} lost ${rs(-one.reduce((a, x) => a + x.net, 0))}</h1><p>Every loss is cut into its causes. The parts add up to the rupee.</p>`;
+  const chip = (k, t) => `<button data-loss="${k}" aria-pressed="${lossOf === k}">${t}</button>`;
+  $("main").innerHTML = `<div class="chips">${chip("all", "All")}${chip("day", "Day trades")}${chip("swing", "New swing")}${chip("old", "Old swing")}</div>
+    <h2>What took the money</h2>${mine.length ? sum.map((v, i) => `<div class="cause"><span>${PART[i]}</span><div><i class="${v > 0 ? "g" : ""}" style="${v < 0 ? `right:${100 - zero}%` : `left:${zero}%`};width:${Math.abs(v) / top / (neg + pos || 1) * 100}%"></i></div><span>${pm(v)}</span></div>`).join("")
+      + `<p class="mute">Red took money, green saved money: a stop-loss that sold before a stock fell further saved money.</p>` : "<p>No loss here so far.</p>"}
+    ${mine.length ? `<h2>Trade by trade</h2><ul class="rows">${mine.map(x => lossRow({...x, s: `${x.s}, ${short(x.day)}`})).join("")}</ul>` : ""}
+    <h2>The swing books, day by day</h2><ul class="rows">${all.filter(x => x.all).map(x => lossRow({...x, s: short(x.day)})).join("")}</ul>`;
+}
+
+// ---------------------------------------------------------------- fixes
+const ICON = {true: '<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="var(--good)"/><path d="M6.5 12.5l3.6 3.6 7.4-8" fill="none" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  false: '<svg viewBox="0 0 24 24" aria-label="Failed"><circle cx="12" cy="12" r="11" fill="var(--bad)"/><path d="M8 8l8 8M16 8l-8 8" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  null: '<svg viewBox="0 0 24 24" aria-label="Not started yet"><circle cx="12" cy="12" r="10" fill="none" stroke="var(--mute)" stroke-width="2"/><path d="M12 6.5V12l3.6 2.4" fill="none" stroke="var(--mute)" stroke-width="2" stroke-linecap="round"/></svg>'};
+function fixes() {
+  const srv = NOW.server, JOB = {morning: "today's plan", tomorrow: "tomorrow's plan", live: "live prices", evening: "the official books"};
+  const own = srv ? (srv.starts || []).filter(x => x[1] === "GitHub").length : 0;
+  const c = [...(srv ? [{what: "Does the free online server work by itself?", ok: srv.trouble ? false : own ? true : null, seen: `${own ? `It started by itself ${own === 1 ? "once" : own + " times"} that day.` : "Not yet: it waits for its key. Until then Claude starts the same program."} Last time: ${short(srv.at.slice(0, 10))}, ${srv.at.slice(11, 16)}, ${list(srv.did.map(x => JOB[x] || x))}. ${srv.trouble ? "It met a fault: " + srv.trouble.trim().split("\n").at(-1) : "No fault."}`}] : []), ...(NOW.checks || [])], n = c.filter(x => x.ok === true).length, bad = c.filter(x => x.ok === false).length, wait = c.length - n - bad, f = kind("fix");
+  $("hero").innerHTML = `<h1>${bad ? `${many(bad, "check")} failed` : `${n} checks passed, none failed`}</h1><p>Every evening the program checks its own repairs on the real books.${wait ? ` ${wait} more start with the next trades.` : ""}${NOW.checked ? ` Last time: ${short(NOW.checked.slice(0, 10))}, ${NOW.checked.slice(11, 16)}.` : ""}</p>`;
+  $("main").innerHTML = `<h2>Is everything really fixed?</h2><ul class="rows">${[...c].sort((a, b) => (a.ok === false ? 0 : 1) - (b.ok === false ? 0 : 1)).map(x => `<li class="tick">${ICON[x.ok ?? null]}<div><b>${esc(x.what)}</b><p>${esc(x.seen)}</p></div></li>`).join("")}</ul>
+    <h2>${many(f.length, "fault")} found and repaired</h2><ul class="rows">${f.sort((a, b) => (b.day || "").localeCompare(a.day || "")).map(x => row(esc(x.what), x.day ? `<span class="mute">${short(x.day)}</span>` : "", ["What was wrong: " + esc(x.was), "What we did: " + esc(x.now)])).join("")}</ul>`;
+}
+
+// ---------------------------------------------------------------- tests
+const SIGN = {A: "All three averages agree", V: "Volume 1.5 times or more", N: "Near the high or low of the year", M: "Moved 3% or more that day", B: "Same way as most shares"};
+function signs() {                                                                  // the older chart calls: was a sign worth anything?
+  const c = DAYS.flatMap(d => d.chart?.calls || []).filter(x => x.ok != null), right = a => a.filter(x => x.ok).length, two = f => ["UP", "DOWN"].map(u => f(u, c.filter(x => x.c === u))).join("");
+  const share = a => a.length ? `${Math.round(right(a) / a.length * 100)}%<small>${right(a)} of ${a.length}</small>` : "", net = DAYS.reduce((a, d) => a + (d.chart?.net || 0), 0);
+  return !c.length ? "" : more(`The ${c.length} older chart calls: which sign helped`, `<p>${right(c)} of ${c.length} were right (${["UP", "DOWN"].map(u => `${u} ${right(c.filter(x => x.c === u))} of ${c.filter(x => x.c === u).length}`).join(", ")}), ${pm(net)} after costs. A sign needs at least 30 calls on each side to prove anything, and these calls were stopped before that. Our own brain, tested on years of prices, replaced them.</p>
+    <table><thead><tr><th>Sign</th><th class="n">Right with it</th><th class="n">Without it</th></tr></thead><tbody>${Object.keys(SIGN).map(k => two((u, a) => `<tr><td>${SIGN[k]}<small>${u}</small></td><td class="n">${share(a.filter(x => x.f.includes(k)))}</td><td class="n">${share(a.filter(x => !x.f.includes(k)))}</td></tr>`)).join("")}</tbody></table>
+    <table><thead><tr><th>How sure the call was</th><th class="n">Right</th></tr></thead><tbody>${[[50, 52], [53, 54], [55, 65]].map(([lo, hi]) => two((u, a) => `<tr><td>${lo} to ${hi}%<small>${u}</small></td><td class="n">${share(a.filter(x => x.p >= lo && x.p <= hi))}</td></tr>`)).join("")}</tbody></table>`);
+}
+function tests() {
+  const a = kind("idea"), used = a.filter(x => x.yes), r = ideaOf === "all" ? a : ideaOf === "yes" ? used : a.filter(x => !x.yes), chip = (k, t) => `<button data-idea="${k}" aria-pressed="${ideaOf === k}">${t}</button>`;
+  $("hero").innerHTML = `<h1>${a.length} ideas tested, ${used.length} in use</h1><p>An idea is used only if it was better in two separate periods and in at least 4 of 5 years. Most ideas fail. That is the point of testing.</p>`;
+  $("main").innerHTML = `${signs()}<div class="chips">${chip("all", "All")}${chip("yes", "In use")}${chip("no", "Not used")}</div><ul class="rows">${r.map(x => row(esc(x.what), `<span class="tag">${x.yes ? "In use" : "Not used"}</span>`, [esc(x.result), x.yes || /^no$/i.test(x.used) ? "" : esc(x.used[0].toUpperCase() + x.used.slice(1)), `<span class="mute">${short(x.day)}</span>`])).join("")}</ul>`;
+}
+
+// ---------------------------------------------------------------- the market: every stock at NSE's newest price
+const pc = v => v == null ? "" : Math.abs(v) < .05 ? "0%" : `<span class="${v < 0 ? "dn" : "up"}">${pct(v)}</span>`;
+const cr = v => (Math.abs(v) < 10 ? num(v, 1) : num(Math.round(v))) + " crore";
+const at = t => `${short(t.slice(0, 10))}, ${+t.slice(11, 13)}:${t.slice(14, 16)}`, clock = t => `${+t.slice(11, 13)}:${t.slice(14, 16)}`;
+const fact = s => D.stocks.s[s] || [], called = s => FUND[s] || esc(fact(s)[0] || s), isFund = s => / fund$/.test(fact(s)[0]);
+const last = s => D.market.s[s] || [fact(s)[3], D.stocks.day === D.market.at.slice(0, 10) && fact(s)[4] ? (fact(s)[3] / fact(s)[4] - 1) * 100 : 0, 0];
+const link = (s, t) => `<a href="#stock-${encodeURIComponent(s)}">${t || called(s)}</a>`;
+const told = s => D.market.news.filter(n => n[0] === s && n[4] > 1).sort((a, b) => b[4] - a[4] || b[1].localeCompare(a[1]));
+const ranked = () => D.rank ||= Object.keys(D.stocks.s).filter(s => !isFund(s)).sort((a, b) => fact(b)[2] - fact(a)[2]);
+const chips = (what, now, all) => `<div class="chips">${all.map(([k, t]) => `<button data-set="${what}:${k}" aria-pressed="${now === k}">${t}</button>`).join("")}</div>`;
+const SET = {movers: "200", span: "0", news: "big", book: "all", won: "all", zoom: "63", deal: ""};
+const bar = (name, v, top, right) => `<div class="cause"><span>${name}</span><div><i class="${v > 0 ? "g" : ""}" style="${v < 0 ? "right" : "left"}:50%;width:${Math.abs(v) / top * 50}%"></i></div><span>${right}</span></div>`;
+const wrongTime = () => D.market.open && Date.now() - new Date(D.market.at + "+05:30") > 45 * 60000 ? `<p class="mute">This is the newest update. The next one is late.</p>` : "";
+
+function ours() {                                                                    // what we have in the market now: day trades of the day and the swing book
+  const day = DAYS.find(d => d.day === D.market.at.slice(0, 10)), t = (day?.trades || []).filter(x => x.sold), sold = new Set((day?.orders || []).filter(o => o.do === "sell").map(o => o.s));
+  return [...t.map(x => ({s: x.s, b: "day", c: last(x.s)[1], gain: x.net})), ...[...(NOW.held || []), ...(NOW.funds || [])].filter(h => D.market.s[h.s] && !(sold.has(h.s) && NOW.day < day?.day)).map(h => {
+    const [p, c] = last(h.s); return {s: h.s, b: "swing", c, gain: h.q * (p - p / (1 + c / 100))}; })];
+}
+function market() {
+  const m = D.market, n = m.index[0], way = Math.abs(n[2]) < .1 ? 1 : n[2] > 0 ? 2 : 0, fear = m.index.find(x => x[0] === "Fear index"), side = m.index.filter(x => x !== n && x !== fear);
+  const [up, down] = m.count, split = way === 2 && down > up * 1.1 ? ["Big stocks rise, most others fall", "Big stocks rose, most others fell"] : way === 0 && up > down * 1.1 ? ["Big stocks fall, most others rise", "Big stocks fell, most others rose"] : null;
+  $("hero").innerHTML = `<h1>${split ? split[m.open ? 0 : 1] : `The market ${(m.open ? ["is going down", "stands still", "is going up"] : ["went down", "stood still", "went up"])[way]}`}</h1>
+    <p>${m.open ? `At ${clock(m.at)}` : `On ${long(m.at.slice(0, 10))}`} Nifty 50 ${m.open ? "is" : "ended"} ${way === 1 ? "almost unchanged" : `${num(Math.abs(n[2]), 1)}% ${way ? "up" : "down"}`} at ${num(n[1])}.${fear ? ` The fear index is ${num(fear[1], 1)}: ${fear[1] < 13 ? "calm" : fear[1] < 18 ? "normal" : fear[1] < 25 ? "nervous" : "fear"}.` : ""}</p>
+    <div class="split" aria-hidden="true"><i style="flex:${m.count[0]}"></i><i style="flex:${m.count[1]}"></i></div><p>${num(m.count[0])} stocks up, ${num(m.count[1])} down</p>
+    <div class="figs">${side.map(x => `<div><b>${pc(x[2])}</b>${x[0]}</div>`).join("")}</div>`;
+  const few = ranked().filter(s => D.market.s[s] && (SET.movers === "200" ? true : fact(s)[2] >= 1)).slice(0, SET.movers === "200" ? 200 : 3000), sorted = few.sort((a, b) => last(b)[1] - last(a)[1]);
+  const list8 = (a, up) => `<ul class="rows">${a.filter(s => up ? last(s)[1] > 0 : last(s)[1] < 0).slice(0, 8).map(s => { const w = told(s)[0]; return row(link(s), pc(last(s)[1]), [`${px(last(s)[0])}. ${w ? esc(w[2]) : '<span class="mute">No company news</span>'}`]); }).join("")}</ul>`;
+  const mine = ours().sort((a, b) => b.gain - a.gain), now = DAYS.find(d => d.day === m.at.slice(0, 10)), day = mine.filter(x => x.b === "day"), swing = mine.filter(x => x.b === "swing"), sum = a => a.reduce((x, y) => x + y.gain, 0), top = Math.max(1, ...m.kinds.map(k => Math.abs(k[2])));
+  const rows = a => `<table><thead><tr><th>Stock</th><th class="n">Its price</th><th class="n">For us</th></tr></thead><tbody>${a.map(x => `<tr><td>${link(x.s)}</td><td class="n">${pc(x.c)}</td><td class="n">${pm(x.gain)}</td></tr>`).join("")}</tbody></table>`;
+  $("main").innerHTML = `${wrongTime()}<div class="wide"><section><h2>Going up most</h2>${list8(sorted, true)}</section><section><h2>Going down most</h2>${list8([...sorted].reverse(), false)}</section></div>
+    ${chips("movers", SET.movers, [["200", "200 most traded"], ["all", "All stocks"]])}
+    ${mine.length ? `<h2>Our stocks${m.open ? " now" : " that day"}</h2>${day.length ? `<h3>Day trades: ${pm(sum(day))}</h3><p class="mute">We sold them at the open. We win when they fall.</p>${rows(day)}` : ""}${swing.length ? `<h3>Swing stocks: ${pm(now?.swing?.gain ?? sum(swing))}</h3>${rows(swing.slice(0, 3))}${more(`All ${swing.length}, the best on top`, rows(swing))}` : ""}` : ""}
+    <h2>Industries</h2>${m.kinds.map(k => bar(k[0], k[2], top, pc(k[2]))).join("")}
+    <h2>Company news</h2><ul class="rows">${papers(few.slice()).slice(0, 5).map(paper).join("")}</ul><p><a href="#news">All news since the last close</a></p>`;
+}
+const quiet = () => D.market.missing ? `<p class="mute">NSE does not give the company news at the moment. It comes with the next update.</p>` : "";
+const papers = few => { const ok = new Set(few); return D.market.news.filter(n => ok.has(n[0]) && n[4] > 1).sort((a, b) => b[4] - a[4] || b[1].localeCompare(a[1])); };
+const paper = n => row(link(n[0]), pc(last(n[0])[1]), [esc(n[2]), `<span class="mute">${at(n[1])}${n[3] ? `. <a href="${esc(n[3])}" target="_blank" rel="noopener noreferrer">Read the paper</a>` : ""}</span>`]);
+function news() {
+  const m = D.market, mine = [...new Set([...ours().map(x => x.s), ...DAYS.filter(d => d.day >= m.at.slice(0, 10)).flatMap(d => [...(d.plan?.trades || []), ...(d.plan?.swing || [])].map(x => x.s))])];
+  const which = {ours: mine, big: ranked().slice(0, 500), all: Object.keys(D.stocks.s)}[SET.news], a = papers(which);
+  $("hero").innerHTML = `<h1>${many(a.length, "piece")} of company news</h1><p>What the companies told NSE since the close of the day before. The figure is the move of the stock ${m.open ? "today" : "that day"}.</p>`;
+  $("main").innerHTML = quiet() + chips("news", SET.news, [["ours", "Our stocks"], ["big", "500 most traded"], ["all", "All"]]) + (a.length ? `<ul class="rows">${a.slice(0, 120).map(paper).join("")}</ul>` : `<p>Nothing new from ${SET.news === "ours" ? "our" : "these"} stocks.</p>`);
+}
+
+// the map: a tile for each stock, the size is the money traded in it, the colour is its move
+function squares(items, x, y, w, h) {
+  const out = [], total = items.reduce((a, i) => a + i.v, 0) || 1; let rest = items.map(i => ({...i, a: i.v / total * w * h}));
+  while (rest.length) {
+    const side = Math.min(w, h) || 1; let n = 0, sum = 0, worst = Infinity;
+    for (; n < rest.length; n++) { const s = sum + rest[n].a, q = Math.max(side * side * rest[0].a / (s * s), s * s / (side * side * rest[n].a)); if (q > worst) break; worst = q; sum = s; }
+    const wide = sum / side; let p = 0;
+    for (const i of rest.slice(0, n)) { const l = i.a / wide; out.push(w >= h ? {...i, x, y: y + p, w: wide, h: l} : {...i, x: x + p, y, w: l, h: wide}); p += l; }
+    if (w >= h) { x += wide; w -= wide; } else { y += wide; h -= wide; }
+    rest = rest.slice(n);
+  }
+  return out;
+}
+const SPAN = {"0": ["1 day", 3], "5": ["1 week", 6], "6": ["1 month", 12], "7": ["3 months", 25]};
+const moved = s => SET.span === "0" ? last(s)[1] : fact(s)[SET.span] ? (last(s)[0] / fact(s)[SET.span] - 1) * 100 : null;
+function map() {
+  const [word, full] = SPAN[SET.span], W = Math.min(innerWidth, 1080) - 36, H = W < 700 ? W * 2.7 : W * .72, group = {}, mine = new Set(ours().map(x => x.s));
+  const few = ranked().filter(s => fact(s)[1] >= 0 && moved(s) != null).slice(0, W < 700 ? 110 : 160);
+  for (const s of few) (group[fact(s)[1]] ||= []).push({s, v: fact(s)[2] ** .6, c: moved(s)});
+  const areas = squares(Object.entries(group).map(([k, a]) => ({k, a_: a, v: a.reduce((x, i) => x + i.v, 0)})).sort((a, b) => b.v - a.v), 0, 0, W, H), up = few.filter(s => moved(s) > 0).length;
+  const tile = i => `<a href="#stock-${encodeURIComponent(i.s)}" title="${esc(i.s)} ${pct(i.c)}"${mine.has(i.s) ? ' class="ours"' : ""} style="left:${i.x.toFixed(1)}px;top:${i.y.toFixed(1)}px;width:${(i.w - 2).toFixed(1)}px;height:${(i.h - 2).toFixed(1)}px;background:color-mix(in srgb,${i.c < 0 ? "#b3301b" : "#08693f"} ${Math.round(Math.min(Math.abs(i.c) / full, 1) * 100)}%,#66756f)">${i.w > 30 && i.h > 26 ? `<b style="font-size:${Math.max(8.5, Math.min(14, (i.w - 6) / i.s.length * 1.42)).toFixed(1)}px">${esc(i.s)}</b>${i.h > 34 ? pct(i.c) : ""}` : ""}</a>`;
+  $("hero").innerHTML = `<h1>Market map</h1><p>The ${few.length} most traded stocks: ${up} up, ${few.length - up} down in ${word}. The bigger a tile, the more money is traded in it. A white frame means ours. Tap a tile.</p>`;
+  $("main").innerHTML = chips("span", SET.span, Object.entries(SPAN).map(([k, v]) => [k, v[0]])) + `<div class="map" style="height:${Math.round(H)}px">${areas.map(g => `<span style="left:${g.x.toFixed(1)}px;top:${g.y.toFixed(1)}px;width:${(g.w - 3).toFixed(1)}px">${esc(D.stocks.kinds[g.k])}</span>` +
+      squares(g.a_, g.x, g.y + 17, Math.max(g.w - 1, 4), Math.max(g.h - 21, 4)).map(tile).join("")).join("")}</div><p class="mute">${SET.span === "0" ? `Prices of ${at(D.market.at)}` : `Up to ${at(D.market.at)}`}. Full colour from ${full}% on.</p>`;
+}
+
+// what big traders do
+const NEWBETS = [["up_more", "Price up, more open bets", "New buyers came in."], ["down_more", "Price down, more open bets", "New sellers came in."], ["up_less", "Price up, fewer open bets", "Sellers gave up and bought back."], ["down_less", "Price down, fewer open bets", "Buyers gave up and sold."]];
+function bets() {
+  const b = D.bets, who = b.who || [], foreign = who.find(x => x[0] === "Foreign funds"), cash = (b.cash || []).filter(x => x[2] === b.cash[0][2]), share = x => Math.round(x[1] / (x[1] + x[2]) * 100), top = Math.max(1, ...cash.map(x => Math.abs(x[1])));
+  $("hero").innerHTML = `<h1>What big traders do</h1><p>${foreign ? `Of 100 Nifty futures that foreign funds hold, ${share(foreign)} win when the market rises and ${100 - share(foreign)} win when it falls.` : "From NSE's evening files."}</p>`;
+  $("main").innerHTML = `${cash.length ? `<h2>Shares bought and sold, ${short(cash[0][2])}</h2>${cash.map(x => bar(x[0], x[1], top, `<span class="${x[1] < 0 ? "dn" : "up"}">${x[1] < 0 ? "−" : "+"}₹${num(Math.abs(x[1]))} cr</span>`)).join("")}<p class="mute">Bought minus sold, in crore rupees.</p>` : ""}
+    ${who.length ? `<h2>Bets on Nifty, ${short(who[0][3])}</h2><p class="mute">Green wins when the market rises, red when it falls.</p>${who.map(x => `<div class="cause"><span>${x[0]}</span><div class="both"><i class="g" style="flex:${x[1]}"></i><i style="flex:${x[2]}"></i></div><span>${share(x)} of 100</span></div>`).join("")}` : ""}
+    ${b.options?.length ? `<h2>Options, ${short(b.options[0][4])}</h2><p class="mute">A call wins when the price rises, a put when it falls.</p><ul class="rows">${b.options.map(x => row(x[0], `${num(x[1])} puts for 100 calls`, [`Sellers of options keep the most if it stands at ${num(x[3])} on ${short(x[2])}.`])).join("")}</ul><p><a href="https://www.nseindia.com/option-chain" target="_blank" rel="noopener noreferrer">Every single option at NSE</a></p>` : ""}
+    ${b.day ? `<h2>Futures on single stocks, ${short(b.day)}</h2><p>More open bets behind a move mean that new money stands behind it.</p>${NEWBETS.map(([k, t, w]) => b.new[k]?.length ? `<h3>${t}: ${b.sizes[k]} stocks</h3><p class="mute">${w}</p><table><thead><tr><th>Stock</th><th class="n">Price</th><th class="n">Open bets</th></tr></thead><tbody>${b.new[k].slice(0, 5).map(x => `<tr><td>${link(x[0])}</td><td class="n">${pc(x[1])}</td><td class="n">${pct(x[2])}</td></tr>`).join("")}</tbody></table>` : "").join("")}` : ""}
+    ${b.deals?.length ? `<h2>Big single deals, ${short(b.deals[0][4])}</h2><ul class="rows">${b.deals.map(x => row(link(x[0]), `<span class="${x[2] < 0 ? "dn" : "up"}">${x[2] < 0 ? "sold" : "bought"} ₹${num(Math.abs(x[2]))} cr</span>`, [esc(x[1])])).join("")}</ul>` : ""}
+    <p class="mute">Our day-trade brain uses these facts among 80 others. In our tests none of them earned money alone.</p>`;
+}
+
+// ---------------------------------------------------------------- every stock
+let typed = "";
+function found() {
+  const q = typed.trim().toLowerCase(), line = s => row(link(s), pc(last(s)[1]), [`<span class="mute">${esc(s)}</span> ${px(last(s)[0])}`]);
+  if (!q) {
+    const mine = [...new Set(ours().map(x => x.s))], busy = Object.entries(D.market.s).filter(x => !isFund(x[0]) && D.stocks.s[x[0]]).sort((a, b) => b[1][2] - a[1][2]).slice(0, 15).map(x => x[0]);
+    return `${mine.length ? `<h2>Ours</h2><ul class="rows">${mine.map(line).join("")}</ul>` : ""}<h2>Most traded ${D.market.open ? "today" : "that day"}</h2><ul class="rows">${busy.map(line).join("")}</ul>`;
+  }
+  const all = Object.keys(D.stocks.s), start = all.filter(s => s.toLowerCase().startsWith(q)), name = all.filter(s => !start.includes(s) && (fact(s)[0] || "").toLowerCase().includes(q)), inside = all.filter(s => !start.includes(s) && !name.includes(s) && s.toLowerCase().includes(q));
+  const hit = [...start.sort((a, b) => (b.toLowerCase() === q) - (a.toLowerCase() === q) || fact(b)[2] - fact(a)[2]), ...name.sort((a, b) => fact(b)[2] - fact(a)[2]), ...inside];
+  return hit.length ? `<h2>${hit.length > 30 ? "The first 30" : many(hit.length, "stock")}</h2><ul class="rows">${hit.slice(0, 30).map(line).join("")}</ul>` : `<h2>Nothing found</h2><p>Try the first letters of the company.</p>`;
+}
+function stocks_() {
+  $("hero").innerHTML = `<h1>Find a stock</h1><p>${num(Object.keys(D.stocks.s).length)} stocks and funds of NSE, prices of ${at(D.market.at)}.</p><input id="find" type="search" placeholder="Name or symbol, for example Tata" aria-label="Name or symbol" autocomplete="off" autocapitalize="off" spellcheck="false">`;
+  $("find").value = typed; $("main").innerHTML = found();
+}
+const lib = () => window.LightweightCharts ? Promise.resolve() : new Promise((ok, no) => { const e = document.createElement("script"); e.src = "charts.js"; e.onload = ok; e.onerror = no; document.head.append(e); });
+const ink = v => { const e = document.body.appendChild(document.createElement("i")); e.style.color = `var(${v})`; const c = getComputedStyle(e).color; e.remove(); return c; };
+function candles(days, [step, size, [from, ...gaps], c, o, h, l, v]) {                 // from: its first day, gaps: the days without a trade
+  let close = 0, day = from - 1; const k = step / 100, none = new Set(gaps);
+  return c.map((x, i) => { close += x; do day++; while (none.has(day)); const open = close + o[i]; return {time: days[day], open: open * k, high: (Math.max(open, close) + h[i]) * k, low: (Math.min(open, close) - l[i]) * k, close: close * k, volume: v[i] * size}; });
+}
+const average = (a, n) => { let sum = 0; return a.flatMap((x, i) => { sum += x.close - (i >= n ? a[i - n].close : 0); return i >= n - 1 ? [{time: x.time, value: sum / n}] : []; }); };
+let picture_ = null;
+async function draw(s) {
+  const f = "c-" + String([...s].reduce((a, c) => a + c.codePointAt(0), 0) % 32).padStart(2, "0"), hash = location.hash;
+  try { await Promise.all([need(f), lib()]); } catch (e) { console.error(e); }
+  const box = $("chart"); if (!box || location.hash !== hash) return;
+  const p = D[f]?.s[s]; if (!p || !window.LightweightCharts) { $("chartbox").innerHTML = `<p class="mute">${D[f] ? "No chart here: less than ₹1 crore of it is traded a day." : "The chart did not load. Please open the page again."}</p>`; return; }
+  const L = LightweightCharts, a = candles(D[f].days, p), good = ink("--good"), bad = ink("--bad"), mute = ink("--mute"), fmt = v => num(v, v < 1000 ? 2 : 0);
+  picture_?.remove(); box.innerHTML = "";
+  const c = picture_ = L.createChart(box, {autoSize: true, layout: {background: {color: "transparent"}, textColor: mute, fontFamily: "Inter, system-ui, sans-serif", fontSize: 12}, grid: {vertLines: {visible: false}, horzLines: {color: ink("--line")}}, localization: {priceFormatter: fmt},
+    rightPriceScale: {borderVisible: false, scaleMargins: {top: .1, bottom: .22}}, timeScale: {borderVisible: false}, handleScroll: {vertTouchDrag: false}, crosshair: {mode: 0}});
+  const v = c.addSeries(L.HistogramSeries, {priceScaleId: "v", lastValueVisible: false, priceLineVisible: false, priceFormat: {type: "volume"}}); c.priceScale("v").applyOptions({scaleMargins: {top: .84, bottom: 0}});
+  v.setData(a.map(x => ({time: x.time, value: x.volume, color: x.close < x.open ? "#bf3a2455" : "#0a714555"})));
+  const b = c.addSeries(L.CandlestickSeries, {upColor: good, downColor: bad, borderVisible: false, wickUpColor: good, wickDownColor: bad, priceLineVisible: false, lastValueVisible: false});
+  b.setData(a);
+  for (const [n, col] of [[20, "#b07d00"], [50, "#4b62d8"]]) c.addSeries(L.LineSeries, {color: col, lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false}).setData(average(a, n));
+  const days = new Set(a.map(x => x.time)), text = ink("--ink"), marks = every().filter(t => t.s === s).flatMap(t => t.k === "day" ? [[t.day, "Day trade", "aboveBar", "arrowDown"]] : [[t.on, "Bought", "belowBar", "arrowUp"], ...(t.open ? [] : [[t.day, "Sold", "aboveBar", "arrowDown"]])]);
+  const one = {}; for (const m of marks) if (days.has(m[0])) one[m.join()] = {time: m[0], text: m[1], position: m[2], shape: m[3], color: text};
+  L.createSeriesMarkers(b, Object.values(one).sort((x, y) => x.time.localeCompare(y.time)));
+  if (D.market.s[s]) b.createPriceLine({price: last(s)[0], color: text, lineWidth: 1, lineStyle: 2, title: D.market.open ? "now" : ""});
+  zoom = () => c.timeScale().setVisibleLogicalRange({from: a.length - +SET.zoom - .5, to: a.length + SET.zoom * .07 + 1.5}); zoom();
+}
+let zoom = () => {};
+function firm(s, worth) {                                                             // what the company earns, from its own reports
+  const q = D.stocks.firms?.[s] || [], year = q.slice(0, 4), sum = year.length === 4 ? year.reduce((a, r) => a + r[2], 0) : null, a = q[0], b = a && q.find(r => r[0] === (a[0].slice(0, 4) - 1) + a[0].slice(4));
+  if (!worth && !a) return "";
+  const cr0 = v => v == null ? "" : `${v < 0 ? "−" : ""}₹${num(Math.abs(v))}`, since = (v, w) => v != null && w > 0 && v > 0 ? pc((v / w - 1) * 100) : null, name = d => new Date(d + "T00:00").toLocaleDateString("en-GB", {month: "short", year: "numeric"});
+  const words = [worth ? `Worth ₹${num(worth)} crore on the market.` : "", sum == null ? "" : sum > 0 ? `In the last four quarters it earned ₹${num(sum)} crore${worth ? `: at today's price you pay for ${num(worth / sum)} years of that profit` : ""}.` : `It lost ₹${num(-sum)} crore in the last four quarters.`,
+    b ? [since(a[1], b[1]) ? `Sales ${since(a[1], b[1])} against the same quarter a year before` : "", since(a[2], b[2]) ? `profit ${since(a[2], b[2])}` : ""].filter(Boolean).join(", ") + "." : ""].filter(x => x.length > 1);
+  return `<h2>The company</h2><ul class="dots">${words.map(x => `<li>${x}</li>`).join("")}</ul>${a ? more("Sales and profit, quarter by quarter", `<table><thead><tr><th>Quarter up to</th><th class="n">Sales</th><th class="n">Profit</th></tr></thead><tbody>${q.map(r => `<tr><td>${name(r[0])}</td><td class="n">${cr0(r[1])}</td><td class="n">${r[2] < 0 ? `<span class="dn">${cr0(r[2])}</span>` : cr0(r[2])}</td></tr>`).join("")}</tbody></table><p class="mute">In crore rupees, from the company's reports to NSE.</p>`) : ""}`;
+}
+function stock(s) {
+  const f = fact(s), n = D.stocks.s[s] ? ranked().indexOf(s) + 1 : 0;
+  if (!n && !f.length) { $("hero").innerHTML = `<h1>${esc(s)}</h1><p>This stock is not traded on NSE at the moment. <a href="#stocks">Find another one</a></p>`; $("main").innerHTML = trades(every().filter(t => t.s === s)); return; }
+  const [p, c] = last(s), [, kind, money, , , w1, m1, m3, y1, hi, lo, , a200, taken, usual] = f, since = v => pc((p / v - 1) * 100), mine = every().filter(t => t.s === s), said = D.market.news.filter(x => x[0] === s), held = [...(NOW.held || []), ...(NOW.funds || [])].find(x => x.s === s);
+  const spans = [[w1, "a week"], [m1, "a month"], [m3, "three months"], [y1, "a year"]].filter(x => x[0]).map(x => `${since(x[0])} in ${x[1]}`);
+  $("hero").innerHTML = `<p><a href="#stocks">All stocks</a></p><h1>${called(s)}</h1><p><b>${px(p)}</b>, ${D.market.s[s] ? `${pc(c)} ${D.market.open ? `today at ${clock(D.market.at)}` : `on ${short(D.market.at.slice(0, 10))}`}` : "not traded today"}. <span class="mute">${esc(s)}${kind >= 0 ? ", " + esc(D.stocks.kinds[kind]) : ""}</span></p>`;
+  $("main").innerHTML = `<div id="chartbox">${chips("zoom", SET.zoom, [["21", "1 month"], ["63", "3 months"], ["125", "6 months"], ["250", "1 year"]])}<div id="chart"><p class="mute">The chart is loading</p></div><p class="mute"><i class="dash" style="background:#b07d00"></i>average of 20 days <i class="dash" style="background:#4b62d8"></i>of 50 days. One candle is one day.</p></div>
+    ${held ? `<h2>We hold it</h2><p>${num(held.q)} ${FUND[s] ? "units" : "shares"}, bought on ${short(held.on)} at ${px(held.buy)}. Result up to ${short(NOW.day)}: ${pm(held.pnl)}.${held.why ? " Why: " + esc(held.why) + "." : ""}</p>` : ""}
+    <h2>In plain words</h2><ul class="dots">${[spans.length ? `Its price: ${list(spans)}.` : "", hi ? `${p >= hi * .995 ? `At its highest price of a year (${px(hi)}).` : `${num((1 - p / hi) * 100)}% below its highest price of a year (${px(hi)}), ${num((p / lo - 1) * 100)}% above its lowest (${px(lo)}).`}` : "",
+      a200 ? `${p > a200 ? "Above" : "Below"} its average price of 200 days (${px(a200)}): the long trend points ${p > a200 ? "up" : "down"}.` : "", usual ? `On a normal day it moves ${num(usual, 1)}%.${Math.abs(c) > 3 * usual ? " Today is not a normal day." : ""}` : "",
+      money ? `₹${cr(money)} are traded on a normal day${n && !isFund(s) ? `: number ${num(n)} of all stocks` : ""}.` : "", taken ? `Of 100 traded shares ${taken} are really taken home. The others are bought and sold on the same day.` : ""].filter(Boolean).map(x => `<li>${x}</li>`).join("")}</ul>
+    ${firm(s, f[15])}${mine.length ? `<h2>Our trades in it</h2>${trades(mine)}` : ""}${said.length ? `<h2>News from the company</h2><ul class="rows">${said.map(paper).join("")}</ul>` : ""}
+    <h2>More about it</h2><p><a href="https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(s.replace(/[&-]/g, "_"))}" target="_blank" rel="noopener noreferrer">Live chart, minute by minute</a> (TradingView)</p><p><a href="https://www.screener.in/company/${encodeURIComponent(s)}/" target="_blank" rel="noopener noreferrer">Sales, profits and debts</a> (Screener)</p><p><a href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(s)}" target="_blank" rel="noopener noreferrer">Its page at NSE</a></p>`;
+  draw(s);
+}
+
+// ---------------------------------------------------------------- day trades: every day of them, one at a time
+const METHOD = {intra_brain_short: "our day brain (sell first)", intra_orb15: "a break above the first 15 minutes", intra_vwap_pb: "a dip to the average price of the day", intra_candle_sr: "a rising candle at an old low"};
+const START = "2026-12-28", clockOf = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+let DEALT = null;
+function dealt() {                                                                   // the newest first; the practice days before the test in the same form
+  if (DEALT) return DEALT;
+  const old = {}, ideas = Object.fromEntries(kind("past").filter(r => r.style === "ideas").map(r => [r.day, r]));
+  for (const r of kind("past")) if (r.style === "day" && r.net != null) (old[r.day] ||= []).push({s: r.s, q: r.q, short: r.short, sold: r.px, back: r.out, from: r.at, at: r.to.slice(11), how: r.why, net: r.net, path: r.path, stop: r.stop, by: r.by});
+  const past = Object.entries(old).map(([day, trades]) => ({day, trades, net: trades.reduce((a, t) => a + t.net, 0), ideas: ideas[day]}));
+  return DEALT = [...DAYS.filter(d => d.trades?.some(t => t.sold)), ...past.filter(p => !DAYS.some(d => d.day === p.day && d.trades?.length))].sort((a, b) => b.day.localeCompare(a.day));
+}
+const costs = d => d.trades.filter(t => t.sold).reduce((a, t) => a + (t.short === false ? t.back - t.sold : t.sold - t.back) * t.q - t.net, 0);
+const sumOf = t => { const up = t.back - t.sold, win = t.short === false ? up : -up; return `. It ${up < 0 ? "fell" : "rose"} ${px(up)} a share. ${num(t.q)} shares: ${pm(win * t.q)}, minus ${rs(costs({trades: [t]}))} charges`; };
+const wonOf = d => `${d.trades.filter(t => t.net > 0).length} of ${d.trades.filter(t => t.sold).length}`;
+const spark = (t, day) => { const a = course({trades: [t]}); if (a.length < 3) return ""; const hi = Math.max(1, ...a), lo = Math.min(-1, ...a), y = v => ((hi - v) / (hi - lo) * 100).toFixed(1);
+  return `<svg class="spark" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(t.s)} on ${short(day)}: best ${rs(Math.max(...a))}, worst ${rs(Math.min(...a))}, at the end ${rs(t.net)}"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}"/><polyline points="${a.map((v, i) => `${(i / 72 * 100).toFixed(1)},${y(v)}`).join(" ")}"/></svg>`; };
+function intraday() {
+  const a = dealt(), test = a.filter(d => d.day >= START), fin = test.filter(d => d.state !== "live"), before = a.filter(d => d.day < START), sum = b => b.reduce((x, d) => x + d.net, 0), on = test.find(d => d.state === "live");
+  if (!a.length) { $("hero").innerHTML = "<h1>Day trades</h1><p>The first ones come with the next trading day.</p>"; $("main").innerHTML = ""; return; }
+  const d = a.find(x => x.day === SET.deal) || a[0], t = d.trades.filter(x => x.sold), pt = Object.fromEntries((d.plan?.trades || []).map(x => [x.s, x])), cost = costs(d), left = Object.entries(d.plan?.refused || {}), skip = Object.entries(d.ideas?.skip || {}).sort((x, y) => y[1] - x[1]);
+  $("hero").innerHTML = `<h1>Day trades: ${pm(sum(fin))} in ${many(fin.length, "day")}</h1><p>₹1 lakh, four trades a day, ₹25,000 each, all charges paid.${fin.length ? ` That is ${pm(sum(fin) / fin.length)} a day.` : ""} The aim is ₹100 to ₹500.${on ? ` Today so far: ${pm(on.net)}.` : ""}</p><p>We sell first and buy back later. When the price falls in between, we win.</p>`;
+  const table = b => `<table><thead><tr><th>Day</th><th class="n">Won</th><th class="n">Charges</th><th class="n">Result</th></tr></thead><tbody>${b.map(x => `<tr><td><button class="link" data-set="deal:${x.day}">${short(x.day)}</button></td><td class="n">${wonOf(x)}</td><td class="n">${rs(costs(x))}</td><td class="n">${pm(x.net)}${x.state === "live" ? "<small>so far</small>" : ""}</td></tr>`).join("")}</tbody></table>`;
+  const by = {}; for (const x of before) for (const r of x.trades) { const m = by[r.by || ""] ||= [0, 0, 0]; m[0]++; m[1] += r.net > 0; m[2] += r.net; }
+  $("main").innerHTML = chips("deal", d.day, a.slice(0, 6).map(x => [x.day, x.state === "live" ? "Today" : short(x.day)])) + `<h2 id="deal">${long(d.day)}: ${pm(d.net)}${d.state === "live" ? " so far" : ""}</h2>
+    <p>${wonOf(d)} trades ${d.state === "live" ? "in profit" : "won"}. Before charges ${pm(d.net + cost)}, charges ${rs(cost)}.${d.plan?.expected ? ` The brain expected ${rs(d.plan.expected)}.` : ""}</p>${picture(d)}
+    <ul class="rows">${t.map(x => row(`<a href="#stock-${encodeURIComponent(x.s)}">${esc(x.s)}</a>`, pm(x.net), [
+      `${x.short === false ? "Bought" : "Sold"} at ${px(x.sold)}, ${x.from || "9:15"}. ${x.how === "open" ? `Now ${px(x.back)}` : `${x.short === false ? "Sold" : "Bought back"} at ${px(x.back)}, ${esc(x.at)} (${esc(x.how)})`}. ${many(x.q, "share")}`, spark(x, d.day),
+      `<span class="mute">Stop-loss ${px(x.stop || x.sold * 1.03)}${sumOf(x)}${x.by ? `. Found by ${esc(METHOD[x.by] || x.by)}` : ""}</span>`, pt[x.s]?.why ? "Why chosen: " + esc(pt[x.s].why) : ""])).join("")}</ul>
+    ${left.length ? `<h3>Left out for safety</h3><ul class="rows">${left.map(([s, w]) => row(esc(s), "", ["It is " + esc(w) + ": brokers refuse to sell it first"])).join("")}</ul>` : ""}
+    ${skip.length ? `<h3>${num(d.ideas.n)} ideas, ${num(skip.reduce((x, y) => x + y[1], 0))} skipped for safety</h3><table><tbody>${skip.map(([w, n]) => `<tr><td>${esc(w)}</td><td class="n">${num(n)}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${DAYS.some(x => x.day === d.day) ? `<p><a href="#day-${d.day}">The whole day, with news, losses and lessons</a></p>` : ""}
+    <h2>Every day since the start</h2>${table(test)}
+    <h2>Practice days before the test${before.length ? `: ${pm(sum(before))}` : ""}</h2>${before.length ? `<p>Made by the first chart rules, which are switched off. They do not count for the test.</p>${table(before)}<h3>By rule</h3><table><tbody>${Object.entries(by).sort((x, y) => y[1][2] - x[1][2]).map(([k, v]) => `<tr><td>${esc(METHOD[k] || k || "Not written down")}</td><td class="n">${v[1]} of ${v[0]} won</td><td class="n">${pm(v[2])}</td></tr>`).join("")}</tbody></table>`
+      : `<p>The day trades of 7 to 15 December stand only on the phone and the laptop. Each sends them here by itself with its next update: the phone at 3:00 at night, the laptop at 8:30 in the morning when it is switched on.</p>`}
+    <p><a href="#rules">How a day trade works, and what the test years say</a></p>`;
+}
+
+// ---------------------------------------------------------------- every trade in one list
+function every() {
+  const out = [];
+  for (const d of DAYS) {
+    for (const t of d.trades || []) if (t.sold) out.push({k: "day", day: d.day, on: d.day, s: t.s, net: t.net, q: t.q, open: t.how === "open", line: t.how === "open" ? `Sold at ${px(t.sold)}, now ${px(t.back)}` : `Sold at ${px(t.sold)}, bought back at ${px(t.back)} (${esc(t.how)})`});
+    for (const o of d.orders || []) if (o.do === "sell") { const b = DAYS.flatMap(x => (x.orders || []).filter(y => y.do === "buy" && y.s === o.s && x.day < d.day).map(y => [x.day, y.px])).at(-1); out.push({k: "swing", day: d.day, on: b?.[0], s: o.s, net: o.pnl, q: o.q, line: `${b ? `Bought ${short(b[0])} at ${px(b[1])}, sold` : "Sold"} at ${px(o.px)}${o.why ? `. ${esc(o.why)}` : ""}`}); }
+  }
+  for (const x of [...(NOW.held || []), ...(NOW.funds || [])]) out.push({k: "swing", day: x.on, on: x.on, s: x.s, net: x.pnl, q: x.q, open: true, line: `Bought at ${px(x.buy)}, last price ${px(x.now)}`});
+  for (const r of OLD) {
+    const today = r.state === "open" && DAYS.flatMap(d => (d.sold_old || []).map(x => ({...x, day: d.day}))).find(x => x.s === r.s);          // sold today, the exact figure comes in the evening
+    if (today) out.push({k: "old", day: today.day, on: r.bought, s: r.s, q: r.q, net: today.pnl ?? r.pnl + (today.px - r.px) * r.q, line: `Bought ${short(r.bought)} at ${px(r.buy)}, sold at ${px(today.px)}`});
+    else out.push({k: "old", day: r.sold || r.bought, on: r.bought, s: r.s, net: r.pnl, q: r.q, open: r.state === "open", line: r.buy ? `Bought ${short(r.bought)} at ${px(r.buy)}, ${r.state === "open" ? "last price" : "sold at"} ${px(r.px)}${r.why ? ` (${esc(r.why)})` : ""}` : `Sold (${esc(r.why)})`});
+  }
+  for (const r of kind("past")) if (r.style !== "calls" && r.net != null) out.push({k: r.style === "swing" ? "old" : "past", day: (r.to || r.day).slice(0, 10), on: r.day, s: r.s, net: r.net, q: r.q,
+    line: `${r.short ? "Sold" : "Bought"} at ${px(r.px)}, ${r.at}, ${r.short ? "bought back" : "sold"} at ${px(r.out)}, ${r.to.slice(11)}${r.why ? ` (${esc(r.why)})` : ""}`});
+  return out.sort((a, b) => b.day.localeCompare(a.day) || b.net - a.net);
+}
+const trades = a => `<ul class="rows">${a.map(t => row(`<a href="#stock-${encodeURIComponent(t.s)}">${name(t.s)}</a> <span class="tag">${BOOK[t.k]}${t.open ? ", open" : ""}</span>`, pm(t.net), [`<span class="mute">${short(t.day)}</span> ${t.line}${t.q ? `, ${many(t.q, FUND[t.s] ? "unit" : "share")}` : ""}`])).join("")}</ul>`;
+function guesses() {
+  const c = kind("past").filter(r => r.style === "calls"), n = c.reduce((a, r) => a + r.of, 0);
+  return n ? `<p class="mute">The old program also guessed stocks for the next day, ${short(c[0].day)} to ${short(c.at(-1).day)}: ${num(c.reduce((a, r) => a + r.right, 0))} of ${num(n)} were right.</p>` : "";
+}
+function all() {
+  const a = every().filter(t => SET.book === "all" || t.k === SET.book), shown = a.filter(t => SET.won === "all" || (SET.won === "won" ? t.net > 0 : t.net < 0)), sum = b => b.reduce((x, t) => x + (t.net || 0), 0), won = a.filter(t => t.net > 0), lost = a.filter(t => t.net < 0);
+  $("hero").innerHTML = `<h1>${many(a.length, "trade")}, ${pm(sum(a))}</h1><p>After all charges, open ones at their last price. ${won.length} won ${rs(sum(won))}, ${lost.length} lost ${rs(-sum(lost))}.</p>`;
+  $("main").innerHTML = chips("book", SET.book, [["all", "All"], ["day", "Day trades"], ["swing", "Swing"], ["old", "Old swing"], ...(kind("past").length ? [["past", "Old day trades"]] : [])]) + chips("won", SET.won, [["all", "Won and lost"], ["won", "Won"], ["lost", "Lost"]]) + (shown.length ? trades(shown) : "<p>No trades here so far.</p>") + guesses();
+}
+
+// ---------------------------------------------------------------- the day as a picture: what the day trades had earned at every moment
+function course(d) {
+  const t = (d.trades || []).filter(x => x.path?.length > 2 && x.net != null), n = Math.max(0, ...t.map(x => x.path.length));
+  const at = (x, i) => { const gain = p => (x.short === false ? p - x.sold : x.sold - p) * x.q, cost = gain(x.back) - x.net, first = x.from ? Math.max(0, Math.ceil((clockOf(x.from) - 555) / 5)) : 0;
+    return i < first ? 0 : i === first ? -cost : i < x.path.length - (x.how === "open" ? 0 : 1) ? gain(x.path[i]) - cost : x.net; };
+  return t.length ? Array.from({length: n}, (_, i) => t.reduce((a, x) => a + at(x, i), 0)) : [];
+}
+const minute = i => { const m = 555 + 5 * i; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
+function picture(d) {
+  const a = course(d); if (a.length < 3) return "";
+  const hi = Math.max(100, ...a) * 1.08, lo = Math.min(-100, ...a) * 1.08, y = v => ((hi - v) / (hi - lo) * 100).toFixed(2), best = Math.max(...a), worst = Math.min(...a), spot = v => minute(a.indexOf(v));
+  return `<div class="pic" id="pic-${d.day}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="What the day trades had earned from 9:15 on. Best ${rs(best)}, worst ${rs(worst)}, at the end ${rs(a.at(-1))}"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}"/><polyline points="${a.map((v, i) => `${(i / 72 * 100).toFixed(2)},${y(v)}`).join(" ")}"/></svg>
+    <div class="axis"><span>9:15</span><span>12:15</span><span>15:15</span></div><p><button data-play="${d.day}">Play the day</button> <span class="said">Best moment ${pm(best)} at ${spot(best)}, worst ${pm(worst)} at ${spot(worst)}</span></p></div>`;
+}
+function play(id) {
+  const box = $("pic-" + id), d = dealt().find(x => x.day === id), a = course(d), line = box.querySelector("polyline"), said = box.querySelector(".said"), points = (line.dataset.all ||= line.getAttribute("points")).split(" "), end = said.dataset.end ||= said.innerHTML, start = performance.now();
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const step = now => { const k = Math.min(points.length, Math.ceil((now - start) / 7000 * points.length) || 1); line.setAttribute("points", points.slice(0, k).join(" ")); said.innerHTML = k < points.length ? `${minute(k - 1)}: ${pm(a[k - 1])}` : end; if (k < points.length && box.isConnected) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+// ---------------------------------------------------------------- the rules of the test, the plan, the words
+const cap = t => t[0].toUpperCase() + t.slice(1), tick = (ok, what, seen) => `<li class="tick">${ICON[ok ?? null]}<div><b>${esc(what)}</b><p>${seen}</p></div></li>`;
+const swung = s => (s.gain - (s.interest || 0)) / (s.before * (s.work || 1));                                // swing: on the money that takes risk, without the interest of the rest
+const running = d => (done().at(-1)?.money || 1e5) * (d.net / 1e5 + swung(d.swing)) / 2;        // the open day, counted like a finished one: website.chain
+const closeOf = d => +(/Nifty 50 .*? to ([\d,]+)\./.exec(d.market || "") || [])[1]?.replace(/,/g, "") || null;
+function board() {                                                                    // how far each rule of the 6-month test is, from the days themselves
+  const all = done(), first = all[0]; if (!first) return {day: "", swing: ""};
+  const fall = a => { let top = a[0], worst = 0; for (const v of a) { top = Math.max(top, v); worst = Math.min(worst, v / top - 1); } return worst * 100; };
+  const month = {}; let sum = 0; for (const d of all) (month[d.day.slice(0, 7)] = (month[d.day.slice(0, 7)] || 0) + d.net, sum += d.net);
+  const trades = all.reduce((a, d) => a + d.trades.filter(t => t.sold).length, 0), good = Object.values(month).filter(v => v > 0).length; let run = 1e5;
+  const f1 = fall([1e5, ...all.map(d => run += d.net)]), nav = all.at(-1).swing.nav, line2 = all.reduce((a, d) => [...a, a.at(-1) * (1 + swung(d.swing))], [1]), f2 = fall(line2), gain = (line2.at(-1) - 1) * 100;
+  const before = DAYS.filter(d => d.day < first.day).map(closeOf).filter(Boolean).at(-1), n = closeOf(all.at(-1)), nifty = before && n ? (n / before - 1) * 100 : null;
+  const line = (ok, what, seen) => tick(ok, what, seen), left = v => v <= -.05 ? "−" + num(-v, 1) : num(Math.max(v, 0), 1), small = v => Math.abs(v) < .05 ? "0.0%" : pct(v);
+  return {day: `<ul class="rows">${[line(sum > 0, "End in profit after all charges", `${pm(sum)} after ${many(all.length, "day")}`), line(good >= 4 || null, "At least 4 months in profit", `${good} so far, the month that is running included`), line(f1 > -10, "Never fall more than 10% below the best", `Worst so far: ${left(f1)}%`), line(trades >= 400 || null, "At least 400 finished trades", `${trades} so far`), line(null, "One minute after the open the price may not be more than 0.1% worse than ours", "Judged after the first 20 trades")].join("")}</ul>`,
+    swing: `<ul class="rows">${[line(gain > 0, "End in profit after all charges", `${pm(nav - first.swing.before)}, that is ${pct(gain)} on the money at risk`), nifty == null ? "" : line(gain > nifty, "Earn more than Nifty on the same days", `We ${small(gain)}, Nifty ${small(nifty)}`), line(f2 > -25, "Never fall more than 25% below the best", `Worst so far: ${left(f2)}%`)].join("")}</ul>`};
+}
+function years() {
+  const t = kind("years")[0]; if (!t) return "";
+  const head = (...a) => `<thead><tr>${a.map((x, i) => `<th${i ? ' class="n"' : ""}>${x}</th>`).join("")}</tr></thead>`, rows = (a, f) => `<tbody>${a.map(r => `<tr>${r.map((v, i) => `<td${i ? ' class="n"' : ""}>${i ? f(v) : esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>`, whole = v => v ? `<span class="${v < 0 ? "dn" : "up"}">${v < 0 ? "−" : "+"}${Math.abs(v)}%</span>` : "0%";
+  return `<h2>What the test years say</h2><p>Swing stocks: ${t.swing.filter(r => r[1] > 0).length} of ${t.swing.length} years in profit, ${t.swing.filter(r => r[1] > r[2]).length} better than Nifty. With gold beside them: ${t.gold[0]}% a year, worst fall ${Math.abs(t.gold[1])}%. With today's closer stop-loss of 20%: about 21% a year.</p>
+    ${more("Swing stocks, year by year", `<table>${head("Year", "Our rule", "Nifty")}${rows(t.swing, whole)}</table>`)}${more("When the market fell", `<table>${head("Fall", "Our rule", "Nifty")}${rows(t.falls, whole)}</table>`)}
+    <p>Day trades: ${pm(t.day_all[0])} a day on ₹1 lakh, ${t.won_days} of 100 days in profit. If every price is 0.1% worse: ${pm(t.day_all[1])}.</p>${more("Day trades, year by year", `<table>${head("Year", "A day", "0.1% worse prices")}${rows(t.day, pm)}</table>`)}
+    <p>We also broke the program on purpose, with past years and real faults.</p>${more(`${t.broken.length} faults we tried`, `<ul class="rows">${t.broken.map(x => tick(x[1] === x[2], cap(x[0]), `${x[1]} of ${x[2]} times the same result as without the fault`)).join("")}</ul>`)}`;
+}
+function rules() {
+  const p = kind("plan"), part = (s, t) => { const a = p.filter(x => x.state === s); return a.length ? `<h3>${t}</h3><ul class="dots">${a.map(x => `<li>${esc(x.text)}</li>`).join("")}</ul>` : ""; };
+  $("hero").innerHTML = `<h1>The test runs until 30 June</h1><p>It started on 28 December 2026 with paper money. These rules were written before the first trade and do not change. Only what passes may start with real money, and only you place orders.</p>`;
+  const b = board();
+  $("main").innerHTML = `<p>How it stands now. Only the result on 30 June counts.</p><div class="wide"><section><h2>Day trades must</h2>${b.day}
+    <p class="mute">Of 100 made-up half-years built from the past test, 95 ended in profit and about half passed all these rules.</p></section>
+    <section><h2>The swing book must</h2>${b.swing}<p class="mute">Of 100 past half-years since 2007, 79 ended in profit with the rule we use now.</p></section></div>
+    ${years()}
+    <h2>How a day trade works</h2><ul class="dots"><li>In the morning our brain compares 300 stocks: 452 formulas on prices and 80 facts from futures, options, delivery and company news.</li><li>It sells the 4 weakest at the open, ₹25,000 each. We do not own them: the broker lends them for the day.</li><li>They are bought back at 15:00 or 15:10. If they fell in between, we won.</li><li>If one rises 3%, it is bought back at once: the stop-loss.</li></ul>
+    <h2>The plan</h2>${part("now", "Now")}${part("later", "Later")}${more("Done", part("done", "").replace("<h3></h3>", ""))}
+    <h2>General lessons</h2><ul class="rows">${kind("lesson").map(x => row(esc(x.what), "", [esc(x.why), "What we do: " + esc(x.now)])).join("")}</ul>`;
+}
+const WORD = {"Day trade": "Bought and sold on the same day. Nothing is held overnight.", "Sell short": "Sell first, buy back later. It earns money when the price falls.", "Swing trade": "Bought and held for weeks, then sold.",
+  "Stop-loss": "A price at which we get out, so that a loss cannot grow.", "Paper money": "Practice with real prices and pretend money. No real order is placed.", "Charges": "Brokerage, taxes and fees. Every result here is after charges.",
+  "Nifty 50": "The average of India's 50 biggest companies. It shows how the whole market moves.", "Fear index": "India VIX. It shows how big a move traders expect. Below 13 is calm, above 20 is nervous.",
+  "Futures": "A bet on the price at the end of the month. Bought when somebody expects a rise, sold when somebody expects a fall.", "Open bets": "Futures that are still running. If they grow, new money comes in.", "Options": "A call wins when the price rises, a put when it falls.",
+  "Delivery": "Shares that are really taken home and not sold again on the same day.", "Average line": "The average price of the last days. A price above it means that the trend points up.", "Rank among the 200": "Our order of the 200 most traded stocks by their own strength. Number 1 is the strongest."};
+function words() {
+  $("hero").innerHTML = `<h1>What the words mean</h1><p>Short and simple.</p>`;
+  $("main").innerHTML = `<ul class="rows">${Object.entries(WORD).map(([k, v]) => row(k, "", [v])).join("")}</ul><h2>Check yourself</h2>${kind("quiz").map(x => `<div class="quiz"><p><b>${esc(x.q)}</b></p>${x.options.map((o, i) => `<button data-ok="${i === x.answer ? 1 : 0}">${esc(o)}</button>`).join("")}<p class="why" hidden>${esc(x.why)}</p></div>`).join("")}`;
+}
+
+// ---------------------------------------------------------------- routes
+const SUB = {market: [["market", "Now"], ["map", "Map"], ["news", "News"], ["bets", "Big traders"]], days: [["days", "Days"], ["intraday", "Day trades"], ["swing", "Swing"], ["all", "All trades"], ["losses", "Losses"]], fixes: [["fixes", "Fixes"], ["tests", "Tests"], ["rules", "Rules"], ["words", "Words"]]};
+const VIEW = {home, market, map, news, bets, stocks: stocks_, stock, days, intraday, swing, all, losses, fixes, tests, rules, words};
+const NEED = {market: ["market", "stocks"], map: ["market", "stocks"], news: ["market", "stocks"], bets: ["bets", "market", "stocks"], stocks: ["market", "stocks"], stock: ["market", "stocks"]};
+// the addresses of the old laptop website lead to the same things here
+const WAS = {momentum: "swing", trades: "all", replay: "intraday", predictions: "intraday", calls: "days", journal: "days", story: "days", fno: "bets", strategies: "tests", lab: "tests", chart: "stocks"};
+const D = {}, WAIT = {};
+const need = (...names) => Promise.all(names.map(n => WAIT[n] ||= read(n).then(x => { D[n] = x; if (n === "stocks") delete D.rank; }).catch(e => { delete WAIT[n]; throw e; })));
+let turn = 0;
+async function show(stay) {
+  const asked = decodeURIComponent(location.hash.slice(1)), h = WAS[asked] || asked, one = /^(day|stock)-(.+)$/.exec(h), v = one ? {day: "days", stock: "stock"}[one[1]] : VIEW[h] && h !== "stock" ? h : "home", mine = ++turn;
+  const top = v === "stock" ? "stocks" : Object.keys(SUB).find(k => SUB[k].some(x => x[0] === v)) || v;
+  document.querySelectorAll("#nav a").forEach(a => a.hash === "#" + top ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $("sub").innerHTML = (SUB[top] || []).map(([k, t]) => `<a href="#${k}"${k === v ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  if ((NEED[v] || []).some(n => !D[n])) {
+    $("hero").innerHTML = "<h1>Loading</h1>"; $("main").innerHTML = "";
+    try { await need(...NEED[v]); } catch (e) { if (mine === turn) { $("hero").innerHTML = "<h1>Not here yet</h1><p>This page fills with the next update. Please look again later.</p>"; console.error(e); } return; }
+    if (mine !== turn) return;
+  }
+  VIEW[v](one?.[2]);
+  if (!stay && one?.[1] !== "day" && parent === window) scrollTo(0, 0);
+}
+const LOCKED = location.hostname.endsWith(".github.io");
+addEventListener("hashchange", () => show());
+// Inside the dark website this file is one of its pages: same colours, no menu of its own, as high as its text, and its links lead to the pages around it.
+if (parent !== window) {
+  document.documentElement.classList.add("inside");
+  document.addEventListener("click", e => { const a = e.target.closest("a[href^='#']"); if (a) { e.preventDefault(); e.stopPropagation(); parent.LAB.open(a.hash); parent.scrollTo(0, 0); } }, true);
+  new ResizeObserver(() => { frameElement.style.height = document.body.scrollHeight + "px"; }).observe(document.body);
+} else if (LOCKED) location.replace("./" + location.hash);
+document.addEventListener("click", e => {
+  const x = k => e.target.closest(`[data-${k}]`), d = x("d"), g = x("go"), l = x("loss"), i = x("idea"), s = x("set"), p = x("play"), q = x("ok");
+  if (d) { picked = DAYS.find(y => y.day === d.dataset.d); show(true); }
+  else if (g) parent !== window ? parent.LAB.open(g.dataset.go) : location.hash = g.dataset.go;
+  else if (l) { lossOf = l.dataset.loss; show(true); }
+  else if (i) { ideaOf = i.dataset.idea; show(true); }
+  else if (p) play(p.dataset.play);
+  else if (q) { q.classList.add(q.dataset.ok === "1" ? "right" : "wrong"); q.parentElement.querySelector(".why").hidden = false; }
+  else if (s) {
+    const [k, w] = s.dataset.set.split(":"); SET[k] = w;
+    if (k !== "zoom") return show(true);
+    s.parentElement.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === s)); zoom();
+  }
+});
+document.addEventListener("input", e => { if (e.target.id === "find") { typed = e.target.value; $("main").innerHTML = found(); } });
+let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; if (location.hash === "#map") show(true); } });
+// The files on the free host are locked. The key comes with the private link, behind the # sign: the browser keeps it and never sends it anywhere.
+const keep = {get: () => { try { return localStorage.getItem("lab-key"); } catch { return null; } }, set: v => { try { localStorage.setItem("lab-key", v); } catch {} }};
+let key = null;
+async function read(file) {
+  if (parent !== window && ["records", "market"].includes(file)) return parent.LAB.seen(file);                                           // with the newest minute on top
+  if (!LOCKED) { const r = await fetch(file + ".json"); if (!r.ok) throw r.status; return r.json(); }
+  const h = /k=([\w-]{43})/.exec(location.hash);
+  key = h ? h[1] : key || keep.get() || parent !== window && parent.LAB.key;
+  if (!key) throw "locked";
+  const r = await fetch(file + ".bin", {cache: "no-cache"}); if (!r.ok) throw r.status;
+  const b = new Uint8Array(await r.arrayBuffer()), raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "="), c => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: b.slice(0, 12)}, await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]), b.slice(12)).catch(() => { throw "locked"; });
+  keep.set(key);
+  return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+function closed(e) {
+  if (e !== "locked") { $("hero").innerHTML = "<h1>The data did not load</h1><p>Please close the page and open it again.</p>"; console.error(e); return; }
+  $("hero").innerHTML = `<h1>This page is locked</h1><p>Open your private link once on this device. Or paste it here:</p><form id="open"><input id="paste" aria-label="Private link" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Open</button></form>`;
+  $("open").onsubmit = ev => { ev.preventDefault(); const m = /([\w-]{43})\s*$/.exec($("paste").value); if (m) { key = m[1]; load(); } };
+}
+let loaded = 0;
+function load(again) {
+  return read("records").then(async rows => {
+    loaded = Date.now(); if (again && rows[0].updated === NOW.updated) return;
+    if (again) for (const n of Object.keys(D)) { delete WAIT[n]; if (n !== "market") delete D[n]; }
+    if (again && D.market) await need("market").catch(console.error);
+    R = rows; NOW = kind("now")[0] || {}; DAYS = kind("day"); DEALT = null; OLD = kind("old");
+    $("when").textContent = NOW.updated ? `Updated ${short(NOW.updated.slice(0, 10))}, ${NOW.updated.slice(11, 16)}` : "";
+    if (!again || !["stocks", "words"].includes(location.hash.slice(1)) && !location.hash.startsWith("#stock-")) show(true);          // never while somebody types or looks at a chart
+  }).catch(e => again ? console.error(e) : closed(e));
+}
+load();
+window.renew = () => { if (loaded) load(true); };                                                                                      // the page around this one has new prices
+const newer = () => { if (LOCKED && loaded && !document.hidden && Date.now() - loaded > 120000) load(true); };
+document.addEventListener("visibilitychange", newer); setInterval(newer, 60000);                                                     // the newest figures while the page is open
+}
+</script>
+</body>
+</html>
