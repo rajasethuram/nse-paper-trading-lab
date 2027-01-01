@@ -236,8 +236,7 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
         v = momentum_book.view(con, b, good[-1].isoformat())
         out["momentum"][b] = {"nav": v["nav"][-1] if v["nav"] else None, "holding": sum(not p["fund"] for p in v["positions"]), "realised": v["realised"],
                               "positions": v["positions"], "brake": v["brake"], "orders": [{k: o[k] for k in ("decided_on", "half", "symbol", "side", "status", "qty", "target_value", "fill_date", "fill_price", "pnl", "note")}
-                                         for o in v["orders"] if o["decided_on"] >= good[-1].isoformat()
-                                                                      or o["fill_date"] == good[-1].isoformat()]}
+                                         for o in v["orders"] if still_news(o, good[-1].isoformat())]}
     if old:
         out["old_swing"] = old_swing(con, old, good[-1])
     late = {t["symbol"]: t["price_0916"] for t in (out["day_trades"] or [{"trades": []}])[-1]["trades"] if t["price_0916"]}
@@ -246,6 +245,11 @@ def run(con: sqlite3.Connection, upto: date, days: list[date] | None = None, old
     log(con, "info", "cloud", f"cloud day finished up to {good[-1]}")
     con.commit()
     return out
+
+
+def still_news(o: dict, day: str) -> bool:
+    """A swing order that belongs to the evening of `day`: decided or done that day, or still waiting (a stock without buyers waits for days)."""
+    return o["decided_on"] >= day or o["fill_date"] == day or o["status"] == "pending"
 
 
 def main_picks(day: date | None = None) -> None:

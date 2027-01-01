@@ -155,3 +155,9 @@ def test_without_an_answer_from_nse_nothing_is_said_about_news(monkeypatch):
     monkeypatch.setattr(c.why, "wrong", lambda con, d, items, filed: seen.append(filed))
     c.went_wrong(None, date(2026, 12, 30), [], [])
     assert seen == [None]
+
+
+def test_a_sale_that_found_no_buyers_stays_in_the_list_of_orders():
+    o = {"decided_on": "2026-12-30", "fill_date": None, "status": "pending"}
+    assert c.still_news(o, "2026-12-31") and c.still_news(o | {"status": "filled", "fill_date": "2026-12-31"}, "2026-12-31")
+    assert not c.still_news(o | {"status": "filled", "fill_date": "2026-12-30"}, "2026-12-31") and not c.still_news(o | {"status": "cancelled"}, "2026-12-31")
